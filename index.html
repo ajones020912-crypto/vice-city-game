@@ -6567,6 +6567,8 @@ function mpTick(dt){
 {const b=document.getElementById('multiplayerOpen');b.disabled=false;b.classList.remove('multiplayer-soon');b.setAttribute('aria-label','Multiplayer');b.textContent='MULTIPLAYER';
  b.onclick=()=>{document.getElementById('mpLobby').style.display='grid';mpStatus('Everyone joins the same shared city. No codes needed.');mpSetOnline('…');
   fetch('/api/online',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>j&&mpSetOnline(j.count)).catch(()=>mpStatus('Multiplayer needs the game to be opened from its server address.'))}}
+document.getElementById('mpBack').onclick=()=>{document.getElementById('mpLobby').style.display='none'};
+document.getElementById('mpHost').onclick=()=>mpConnect();
 document.getElementById('start').onclick=()=>{G.multiplayer=false;mpActive=false;begin(false)};
 document.getElementById('cont').onclick=()=>{G.multiplayer=false;mpActive=false;begin(true)};
 
