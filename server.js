@@ -72,8 +72,10 @@ const io = new Server(server, {
     credentials: true,
   },
   transports: ['websocket', 'polling'],
-  pingInterval: 10_000,
-  pingTimeout:  8_000,
+  // Socket.IO's defaults: browsers throttle timers in background tabs, so a short timeout drops players who
+  // just switch tabs for a moment
+  pingInterval: 25_000,
+  pingTimeout:  20_000,
   maxHttpBufferSize: 1e5,          // 100 KB – plenty for state packets
   allowEIO3: false,
 });
