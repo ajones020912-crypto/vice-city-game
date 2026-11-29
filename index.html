@@ -6459,75 +6459,117 @@ const baseCityQuality=setQuality;setQuality=function(q){baseCityQuality(q);scene
 // ---------- online multiplayer layer ----------
 let mpSocket=null,mpRoomCode='',mpSendTimer=0,mpPeers=new Map(),mpActive=false;
 const mpStatus=(msg)=>{const el=document.getElementById('mpStatus');if(el)el.textContent=msg};
-function mpMakeCar(){const g=new T.Group();const body=new T.Mesh(new T.BoxGeometry(2.2,.65,4.1),new T.MeshStandardMaterial({color:0xff5a9e,metalness:.35,roughness:.5}));body.position.y=.85;g.add(body);const top=new T.Mesh(new T.BoxGeometry(1.65,.65,1.9),new T.MeshStandardMaterial({color:0x263b50,metalness:.2,roughness:.35}));top.position.set(0,1.42,-.15);g.add(top);const wheelMat=new T.MeshStandardMaterial({color:0x111820,roughness:.95});for(const x of[-1,1])for(const z of[-1.25,1.25]){const w=new T.Mesh(new T.CylinderGeometry(.38,.38,.22,12),wheelMat);w.rotation.z=Math.PI/2;w.position.set(x*1.08,.42,z);g.add(w)}scene.add(g);g.visible=false;return g;}
-function mpMakeAvatar(name){
- const g=new T.Group();
- const shirt=new T.MeshStandardMaterial({color:0x36c9bd,roughness:.8});
- const skin=new T.MeshStandardMaterial({color:0xc98e68,roughness:.9});
- const dark=new T.MeshStandardMaterial({color:0x25364a,roughness:.9});
- const body=new T.Mesh(new T.CylinderGeometry(.34,.4,.85,10),shirt);body.position.y=1.05;g.add(body);
- const neck=new T.Mesh(new T.SphereGeometry(.28,12,10),shirt);neck.position.y=1.48;g.add(neck);
- const head=new T.Mesh(new T.SphereGeometry(.27,12,10),skin);head.position.y=1.82;g.add(head);
- for(const x of[-.17,.17]){const leg=new T.Mesh(new T.BoxGeometry(.19,.65,.2),dark);leg.position.set(x,.35,0);g.add(leg)}
- const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d');ctx.fillStyle='rgba(4,15,25,.82)';ctx.fillRect(8,12,496,104);ctx.strokeStyle='#69e7d6';ctx.lineWidth=5;ctx.strokeRect(8,12,496,104);ctx.fillStyle='#fff';ctx.font='bold 48px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(name||'PLAYER').slice(0,16),256,64);
- const tex=new T.CanvasTexture(c);const spr=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthTest:false}));spr.position.y=2.45;spr.scale.set(4.4,1.1,1);g.add(spr);g.userData.labelTex=tex;scene.add(g);return g;
-}
-function mpUpsert(id,data){if(!data||id===mpSocket?.id)return;let peer=mpPeers.get(id);if(!peer){peer={g:mpMakeAvatar(data.name||'PLAYER'),car:mpMakeCar(),target:new T.Vector3(),heading:0,name:data.name||'PLAYER'};mpPeers.set(id,peer)}peer.target.set(Number(data.x)||0,Number(data.y)||0,Number(data.z)||0);peer.heading=Number(data.h)||0;peer.name=data.name||peer.name;peer.vehicle=!!data.vehicle;peer.g.visible=!peer.vehicle;peer.car.visible=peer.vehicle;}
-function mpRemove(id){const p=mpPeers.get(id);if(!p)return;scene.remove(p.g);scene.remove(p.car);p.car.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});p.g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}});p.g.userData.labelTex?.dispose();mpPeers.delete(id)}
-function mpSetOnline(n){
- const el=document.getElementById('mpOnline');
- if(el)el.textContent='Players online: '+Math.max(0,Number(n)||0);
-}
+// MULTIPLAYER_V2: shared online city. Other players appear as the real Jason / Lucia models (walking / running
+// animation), inside the real vehicle model they are using (cars, boats, planes, with tilt and bank), with name tags
+// showing health and wanted level. Movement is smoothed with a short snapshot buffer and snaps after teleports.
+// Press Enter to chat. Keep-alive pings stop the server dropping players who pause the game.
+function mpLook(h,char){const c=CHAR[char==='lucia'?'lucia':'jason'];setHumanLook(h,{skin:c.skin,shirt:c.shirt,pants:c.pants,hair:c.hair,glasses:c.glasses,shoe:c.shoe,longHair:c.longHair})}
+function mpTag(peer){const key=[peer.name,peer.color,Math.round((peer.health??100)/5),peer.wanted|0].join('|');if(peer.tagKey===key)return;peer.tagKey=key;
+ const c=document.createElement('canvas');c.width=512;c.height=128;const x=c.getContext('2d'),col='#'+((peer.color||0x36c9bd)>>>0).toString(16).padStart(6,'0');
+ x.fillStyle='rgba(4,15,25,.82)';x.fillRect(8,14,496,100);x.strokeStyle=col;x.lineWidth=5;x.strokeRect(8,14,496,100);
+ x.fillStyle='#fff';x.font='bold 44px Arial';x.textAlign='center';x.textBaseline='middle';x.fillText(String(peer.name||'PLAYER').slice(0,16),256,52);
+ const hp=Math.max(0,Math.min(1,(peer.health??100)/100));x.fillStyle='#222';x.fillRect(156,88,200,10);x.fillStyle=hp>.4?'#3dce7a':hp>.2?'#e6b422':'#e04848';x.fillRect(156,88,200*hp,10);
+ if(peer.wanted>0){x.fillStyle='#ffd23a';x.font='bold 22px Arial';x.fillText('★'.repeat(Math.min(6,peer.wanted)),256,22)}
+ const old=peer.tex;peer.tex=new T.CanvasTexture(c);peer.tag.material.map=peer.tex;peer.tag.material.needsUpdate=true;if(old)old.dispose()}
+function mpUpsert(id,d){if(!d||id===mpSocket?.id)return;let p=mpPeers.get(id);const now=performance.now();
+ if(!p){const h=makeHuman({design:'jasonC',skin:CHAR.jason.skin,shirt:CHAR.jason.shirt,pants:CHAR.jason.pants,hair:CHAR.jason.hair});scene.add(h);
+  const tag=new T.Sprite(new T.SpriteMaterial({transparent:true,depthTest:false}));tag.scale.set(4.4,1.1,1);tag.renderOrder=9;scene.add(tag);
+  p={h,tag,buf:[],veh:null,vtk:'',vcol:-1,char:'',name:'PLAYER',color:0x36c9bd,health:100,wanted:0,spd:0,lastAt:now};mpPeers.set(id,p)}
+ if(d.name)p.name=d.name;if(d.color!=null)p.color=d.color;if(d.health!=null)p.health=d.health;if(d.wanted!=null)p.wanted=d.wanted;
+ const ch=d.char==='lucia'?'lucia':'jason';if(ch!==p.char){p.char=ch;mpLook(p.h,ch)}
+ // vehicle model follows the type and colour the other player is using
+ const tk=d.vehicle&&d.tk&&CAR_TYPES[d.tk]?d.tk:'',col=d.vcol|0;
+ if(tk!==p.vtk||(tk&&col!==p.vcol)){if(p.veh){scene.remove(p.veh.g);p.veh.g.traverse(o=>{if(o.geometry)o.geometry.dispose()})}p.veh=null;p.vtk=tk;p.vcol=col;
+  if(tk){try{p.veh=makeCarVisual(tk,col);scene.add(p.veh.g)}catch(e){console.warn('mp vehicle',tk,e);p.veh=null}}}
+ p.gear=d.gear;
+ const s={t:now,x:+d.x||0,y:+d.y||0,z:+d.z||0,h:+d.h||0,rx:+d.rx||0,rz:+d.rz||0,spd:+d.spd||0,veh:!!tk,far:!!d.far};
+ const last=p.buf[p.buf.length-1];if(last&&(Math.hypot(s.x-last.x,s.z-last.z)>80||last.veh!==s.veh))p.buf.length=0;   // teleport or got in/out: snap
+ p.buf.push(s);if(p.buf.length>12)p.buf.shift();p.lastAt=now;mpTag(p)}
+function mpRemove(id){const p=mpPeers.get(id);if(!p)return;scene.remove(p.h);scene.remove(p.tag);if(p.veh){scene.remove(p.veh.g)}if(p.tex)p.tex.dispose();p.tag.material.dispose();mpPeers.delete(id)}
+const mpAng=(a,b,t)=>{let d=b-a;while(d>Math.PI)d-=TAU;while(d<-Math.PI)d+=TAU;return a+d*t};
+function mpRenderPeers(dt){const now=performance.now(),rt=now-120;   // draw others ~120 ms in the past, between two real snapshots
+ for(const p of mpPeers.values()){const B=p.buf;if(!B.length)continue;let s;
+  if(B.length===1||rt<=B[0].t)s=B[0];else{let i=B.length-1;while(i>0&&B[i-1].t>rt)i--;const a=B[Math.max(0,i-1)],b=B[i];
+   if(rt>=b.t){const k=Math.min(.25,(rt-b.t)/1000),pa=B.length>1?B[B.length-2]:b,dtv=Math.max(.016,(b.t-pa.t)/1000);s={...b,x:b.x+(b.x-pa.x)/dtv*k,z:b.z+(b.z-pa.z)/dtv*k,y:b.y+(b.y-pa.y)/dtv*k}}
+   else{const t=(rt-a.t)/Math.max(1,b.t-a.t);s={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t,h:mpAng(a.h,b.h,t),rx:a.rx+(b.rx-a.rx)*t,rz:a.rz+(b.rz-a.rz)*t,spd:a.spd+(b.spd-a.spd)*t,veh:b.veh}}}
+  const far=Math.hypot(s.x-pl.x,s.z-pl.z)>900||pl.inside;
+  if(s.veh&&p.veh){p.h.visible=false;p.veh.g.visible=!far;p.veh.g.position.set(s.x,s.y,s.z);p.veh.g.rotation.set(0,s.h,0);p.veh.ch&&p.veh.ch.rotation.set(s.rx,0,s.rz);
+   if(p.gear!=null)p.veh.g.traverse(o=>{if(o.name&&o.name.startsWith('cs-gear'))o.visible=p.gear>.04});
+   const big=CAR_TYPES[p.vtk]?.L||4;p.tag.position.set(s.x,s.y+Math.min(14,2.4+big*.18),s.z)}
+  else{if(p.veh)p.veh.g.visible=false;p.h.visible=!far;p.h.position.set(s.x,s.y,s.z);p.h.rotation.y=s.h;try{animHuman(p.h,dt,{speed:s.spd,baseY:s.y})}catch(e){}p.tag.position.set(s.x,s.y+2.5,s.z)}
+  p.tag.visible=!far;if(now-p.lastAt>15000){p.h.visible=false;p.tag.visible=false;if(p.veh)p.veh.g.visible=false}}}   // stale: hide until they send again
+function mpSetOnline(n){const el=document.getElementById('mpOnline');if(el)el.textContent='Players online: '+Math.max(0,Number(n)||0)}
+function mpChatUI(){if(document.getElementById('mpChatBox'))return;const st=document.createElement('style');st.textContent=`
+ #mpChatBox{position:fixed;left:12px;bottom:84px;width:min(360px,80vw);display:flex;flex-direction:column;pointer-events:none;z-index:40;font-family:system-ui,sans-serif}
+ #mpChatLog{display:flex;flex-direction:column;gap:3px;max-height:200px;overflow:hidden}
+ .mp-chat-line{background:rgba(4,15,25,.72);color:#e8f4ff;padding:4px 8px;border-radius:6px;font-size:13px;line-height:1.3;border-left:3px solid #36c9bd;word-break:break-word;transition:opacity 1s}
+ .mp-chat-line b{margin-right:6px}#mpChatForm{display:none;pointer-events:auto;margin-top:4px}
+ #mpChatForm input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #2a4a5a;background:rgba(8,20,32,.92);color:#fff;font-size:14px;outline:none}
+ #mpChatHint{position:fixed;left:12px;bottom:62px;color:rgba(255,255,255,.5);font-size:11px;font-family:system-ui,sans-serif;pointer-events:none;z-index:40}`;document.head.appendChild(st);
+ const box=document.createElement('div');box.id='mpChatBox';box.innerHTML='<div id="mpChatLog"></div><form id="mpChatForm" autocomplete="off"><input id="mpChatInput" maxlength="140" placeholder="Say something… (Enter to send, Esc to cancel)"></form>';document.body.appendChild(box);
+ const hint=document.createElement('div');hint.id='mpChatHint';hint.textContent='Press Enter to chat';document.body.appendChild(hint);
+ const form=document.getElementById('mpChatForm'),input=document.getElementById('mpChatInput');
+ const close=()=>{form.style.display='none';hint.style.display='block';input.blur();setTimeout(()=>{if(G.state==='play')requestGameMouseLock()},50)};
+ input.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();close()}});input.addEventListener('keyup',e=>e.stopPropagation());
+ form.addEventListener('submit',e=>{e.preventDefault();const t=input.value.trim();if(t&&mpSocket?.connected)mpSocket.emit('chat',{text:t});input.value='';close()});
+ addEventListener('keydown',e=>{if(!mpActive||G.state!=='play'||e.key!=='Enter'||form.style.display==='block')return;e.preventDefault();for(const k in keys)keys[k]=false;form.style.display='block';hint.style.display='none';document.exitPointerLock?.();setTimeout(()=>input.focus(),0)})}
+function mpChat(m){const log=document.getElementById('mpChatLog');if(!log)return;const line=document.createElement('div');line.className='mp-chat-line';const col='#'+((m.color||0x36c9bd)>>>0).toString(16).padStart(6,'0');line.style.borderLeftColor=col;
+ const b=document.createElement('b');b.style.color=col;b.textContent=m.from||'?';line.appendChild(b);line.appendChild(document.createTextNode(m.text||''));log.appendChild(line);while(log.children.length>8)log.removeChild(log.firstChild);
+ setTimeout(()=>{line.style.opacity='0';setTimeout(()=>line.remove(),1000)},20000)}
 function mpConnect(){
  const name=(document.getElementById('mpName').value||'Player').trim().slice(0,16)||'Player';
  mpStatus('Connecting to the multiplayer server…');
  const load=()=>{
   if(!window.io){mpStatus('Could not load the online connection library. Make sure the game is deployed on its multiplayer server.');return}
-  if(mpSocket){mpSocket.disconnect();mpSocket=null}
-  mpSocket=window.io({transports:['websocket','polling']});
-  mpSocket.on('connect',()=>{mpStatus('Connected. Joining the shared world…');mpSocket.emit('join-world',{name})});
+  if(mpSocket){mpSocket.removeAllListeners();mpSocket.disconnect();mpSocket=null}
+  mpSocket=window.io({transports:['websocket','polling'],reconnection:true,reconnectionDelay:1000,reconnectionDelayMax:8000});
+  // 'connect' also fires after an automatic reconnect, so this re-joins the world too
+  mpSocket.on('connect',()=>{mpStatus('Connected. Joining the shared world…');mpSocket.emit('join-world',{name,char:pl.char})});
   mpSocket.on('connect_error',()=>mpStatus('Could not reach the server. Deploy as a Node Web Service, then open the hosted game URL.'));
+  mpSocket.on('disconnect',r=>{if(mpActive)toast('Connection lost — reconnecting…',3000);mpStatus('Disconnected ('+r+'). Reconnecting…')});
   mpSocket.on('room-error',d=>mpStatus(d?.message||'Could not join online.'));
   mpSocket.on('room-full',()=>mpStatus('The world is full right now. Try again in a moment.'));
   mpSocket.on('online-count',d=>mpSetOnline(d?.count));
   mpSocket.on('world-joined',d=>mpEntered(d));
-  mpSocket.on('player-joined',d=>{if(d?.id)mpUpsert(d.id,d.player);mpStatus((mpPeers.size+1)+' players in the city.')});
-  mpSocket.on('player-left',d=>{mpRemove(d.id);mpStatus(Math.max(1,mpPeers.size+1)+' players in the city.')});
+  mpSocket.on('player-joined',d=>{if(d?.id){mpUpsert(d.id,d.player);if(mpActive)toast('🌐 '+(d.player?.name||'A player')+' joined the city',2500)}});
+  mpSocket.on('player-left',d=>{mpRemove(d.id);if(mpActive&&d.name)toast('🌐 '+d.name+' left the city',2500)});
   mpSocket.on('state-update',d=>{if(d?.id)mpUpsert(d.id,d.player)});
+  mpSocket.on('chat',m=>mpChat(m));
+  mpSocket.on('chat-reject',()=>mpChat({from:'System',text:'Slow down — one message every second or so.',color:0xff6b6b}));
+  mpSocket.on('server-shutdown',d=>toast(d?.message||'Server restarting — you will reconnect automatically',5000));
  };
  if(window.io){load();return}
  let script=document.getElementById('socketIoClient');
- if(!script){
-  script=document.createElement('script');script.id='socketIoClient';script.src='/socket.io/socket.io.js';
-  script.onload=load;
-  script.onerror=()=>mpStatus('Multiplayer server not found. Open the game from its deployed server address.');
-  document.head.appendChild(script);
- }else{
-  script.addEventListener('load',load,{once:true});
-  if(script.dataset.failed)mpStatus('Multiplayer server not found.');
- }
+ if(!script){script=document.createElement('script');script.id='socketIoClient';script.src='/socket.io/socket.io.js';script.onload=load;
+  script.onerror=()=>mpStatus('Multiplayer server not found. Open the game from its deployed server address.');document.head.appendChild(script)}
+ else{script.addEventListener('load',load,{once:true});if(script.dataset.failed)mpStatus('Multiplayer server not found.')}
 }
-function mpEntered(d){
- mpActive=true;mpPeers.clear();
- (d.players||[]).forEach(p=>mpUpsert(p.id,p));
- mpSetOnline(d.count!=null?d.count:(mpPeers.size+1));
- mpStatus('You are online. Explore the shared city with everyone else.');
- document.getElementById('mpLobby').style.display='none';
+function mpEntered(d){const first=!mpActive;mpActive=true;for(const id of[...mpPeers.keys()])mpRemove(id);
+ (d.players||[]).forEach(p=>mpUpsert(p.id,p));mpSetOnline(d.count!=null?d.count:(mpPeers.size+1));
+ mpStatus('You are online. Explore the shared city with everyone else.');document.getElementById('mpLobby').style.display='none';
+ if(!first){toast('Reconnected · '+(mpPeers.size+1)+' player(s) online',3000);return}   // reconnect: keep playing where you are
  const ov=document.getElementById('overlay');if(ov)ov.style.display='none';
- G.multiplayer=true;begin(false);
- toast('Online · '+(d.count!=null?d.count:(mpPeers.size+1))+' player(s) in the city',4500);
-}
+ G.multiplayer=true;begin(false);mpChatUI();
+ toast('Online · '+(d.count!=null?d.count:(mpPeers.size+1))+' player(s) in the city · Enter to chat',4500)}
+let mpPingT=0;
 function mpTick(dt){
- if(!mpActive||!mpSocket?.connected||G.state!=='play')return;
- mpSendTimer+=dt;if(mpSendTimer<.06)return;mpSendTimer=0;
- const x=pl.car?pl.car.x:pl.x,z=pl.car?pl.car.z:pl.z,y=pl.car?pl.car.y:pl.y,h=pl.car?pl.car.h:pl.h;
- mpSocket.emit('player-state',{x,y,z,h,char:pl.char,vehicle:!!pl.car,name:(document.getElementById('mpName').value||'Player').trim().slice(0,16)});
- for(const peer of mpPeers.values()){peer.g.position.lerp(peer.target,.32);peer.car.position.lerp(peer.target,.32);peer.g.rotation.y+=(peer.heading-peer.g.rotation.y)*.3;peer.car.rotation.y+=(peer.heading-peer.car.rotation.y)*.3;}
-}
+ if(!mpActive||!mpSocket?.connected)return;
+ mpRenderPeers(dt);
+ mpPingT+=dt;if(mpPingT>5){mpPingT=0;mpSocket.emit('ping-alive')}   // keeps you in the world while paused or in a menu
+ if(G.state!=='play')return;
+ mpSendTimer+=dt;if(mpSendTimer<.066)return;mpSendTimer=0;   // ~15 updates a second
+ const c=pl.car,src=c?(c.g||c.v?.g):plH;
+ const st={x:src.position.x,y:src.position.y,z:src.position.z,h:src.rotation.y,char:pl.char,vehicle:!!c,health:Math.round(pl.hp),wanted:pl.wanted|0,weapon:pl.weapon||'fists',
+  spd:c?Math.round(c.speed||0):+(pl.walkSpd||0).toFixed(2),name:(document.getElementById('mpName').value||'Player').trim().slice(0,16)};
+ if(c){const ch=c.v&&c.v.ch;st.tk=c.tk;st.vcol=c.color|0;st.rx=ch?+ch.rotation.x.toFixed(3):0;st.rz=ch?+ch.rotation.z.toFixed(3):0;if(c.t.aircraft)st.gear=+(c.gear??1).toFixed(2)}
+ mpSocket.emit('player-state',st)}
 // Main menu and lobby controls.
-document.getElementById('multiplayerOpen').onclick=()=>{};document.getElementById('multiplayerOpen').disabled=true;
+{const b=document.getElementById('multiplayerOpen');b.disabled=false;b.classList.remove('multiplayer-soon');b.setAttribute('aria-label','Multiplayer');b.textContent='MULTIPLAYER';
+ b.onclick=()=>{document.getElementById('mpLobby').style.display='grid';mpStatus('Everyone joins the same shared city. No codes needed.');mpSetOnline('…');
+  fetch('/api/online',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>j&&mpSetOnline(j.count)).catch(()=>mpStatus('Multiplayer needs the game to be opened from its server address.'))}}
 document.getElementById('mpBack').onclick=()=>{document.getElementById('mpLobby').style.display='none'};
 document.getElementById('mpHost').onclick=()=>mpConnect();
+window.__mp={get active(){return mpActive},get peers(){return mpPeers},get socket(){return mpSocket}}; /* read-only handle for debugging and tests */
 document.getElementById('start').onclick=()=>{G.multiplayer=false;mpActive=false;begin(false)};
 document.getElementById('cont').onclick=()=>{G.multiplayer=false;mpActive=false;begin(true)};
 
@@ -7113,7 +7155,7 @@ G.gore=GORE;G.startNpcFight=startNpcFight;
   try{updateParticles(dt)}catch(e){}}
  const skip=e=>{if(I&&performance.now()>I.armAt){ /* ignore the click that started the game */e.preventDefault&&e.preventDefault();endIntro()}};
  addEventListener('keydown',skip,true);addEventListener('mousedown',skip,true);addEventListener('touchstart',skip,{capture:true,passive:false});
- const beginOrig=begin;begin=function(cont){const r=beginOrig.apply(this,arguments);try{if(!cont&&!G.noIntro)startIntro()}catch(e){console.error('intro',e);endIntro()}return r};
+ const beginOrig=begin;begin=function(cont){const r=beginOrig.apply(this,arguments);try{if(!cont&&!G.noIntro&&!G.multiplayer)startIntro() /* no intro when joining an online world */}catch(e){console.error('intro',e);endIntro()}return r};
  Object.assign(G,{introTick,endIntro,startIntro,introActive:()=>!!I});
 }
 {const simAP=simulate;simulate=function(dt){try{updateAirportTraffic(Number.isFinite(dt)?dt:0)}catch(e){console.error('airport traffic',e)}const r=simAP.apply(this,arguments);try{updateAirportPolice(Number.isFinite(dt)?dt:0)}catch(e){console.error('airport police',e)}return r}}
