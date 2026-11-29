@@ -218,6 +218,13 @@ function publicPlayer(p, full = false) {
     base.wanted = p.wanted;
     base.weapon = p.weapon;
     base.anim   = p.anim || 'idle';
+    base.tk = p.tk || '';
+    base.vcol = p.vcol || 0;
+    base.rx = p.rx || 0;
+    base.rz = p.rz || 0;
+    base.spd = p.spd || 0;
+    if (p.gear != null) base.gear = p.gear;
+    if (p.tp) base.tp = true;
   }
   return base;
 }
@@ -250,8 +257,8 @@ function validateState(p, data, now) {
     return { ok: false, reason: 'non-finite' };
   }
 
-  // Clamp to a generous world bounds (adjust if your map is larger)
-  if (Math.abs(x) > 5000 || Math.abs(z) > 5000 || y < -50 || y > 400) {
+  // World bounds: the map is 16 km across (±8000 m) and aircraft fly well above the city
+  if (Math.abs(x) > 8200 || Math.abs(z) > 8200 || y < -60 || y > 3000) {
     return { ok: false, reason: 'out-of-bounds' };
   }
 
@@ -264,8 +271,10 @@ function validateState(p, data, now) {
     const maxSpd = p.vehicle ? cfg.maxSpeedVehicle : cfg.maxSpeedOnFoot;
 
     if (dist > cfg.maxTeleport && speed > maxSpd * 1.8) {
-      log.debug(`Soft reject teleport for ${p.name}: ${dist.toFixed(1)} m in ${dt.toFixed(2)}s`);
-      return { ok: false, reason: 'teleport' };
+      // Respawning, taking an aircraft out of the garage, entering buildings and missions all move the player
+      // instantly, so a jump is accepted and flagged; other clients snap the avatar instead of sliding it.
+      log.debug(`teleport for ${p.name}: ${dist.toFixed(1)} m in ${dt.toFixed(2)}s`);
+      return { ok: true, x, y, z, h, tp: true };
     }
   }
 
@@ -346,7 +355,9 @@ io.on('connection', (socket) => {
       const baseName = sanitizeName(payload.name);
       const name = uniqueName(baseName, socket.id);
       const now = Date.now();
-      const color = ACCENT_COLORS[players.size % ACCENT_COLORS.length];
+      const used = new Map(ACCENT_COLORS.map(c => [c, 0]));
+      for (const q of players.values()) used.set(q.color, (used.get(q.color) || 0) + 1);
+      const color = [...used.entries()].sort((a, b) => a[1] - b[1])[0][0];
 
       /** @type {Player} */
       const player = {
@@ -360,7 +371,8 @@ io.on('connection', (socket) => {
         vehicleColor: 0,
         health: 100,
         wanted: 0,
-        weapon: 0,
+        weapon: 'fists',
+        tk: '', vcol: 0, rx: 0, rz: 0, spd: 0, gear: null, tp: false,
         anim: 'idle',
         joinedAt: now,
         lastStateAt: now,
@@ -442,9 +454,15 @@ io.on('connection', (socket) => {
     if (Number.isFinite(data.wanted)) {
       p.wanted = Math.max(0, Math.min(6, data.wanted | 0));
     }
-    if (Number.isFinite(data.weapon)) {
-      p.weapon = Math.max(0, Math.min(10, data.weapon | 0));
-    }
+    if (typeof data.weapon === 'string') p.weapon = data.weapon.replace(/[^a-z]/gi, '').slice(0, 12);
+    // vehicle model, colour and attitude so others see the real car / boat / plane, tilted and banked
+    p.tk = p.vehicle && typeof data.tk === 'string' ? data.tk.replace(/[^\w]/g, '').slice(0, 24) : '';
+    p.vcol = Number.isFinite(data.vcol) ? data.vcol | 0 : 0;
+    p.rx = Number.isFinite(data.rx) ? Math.max(-1.6, Math.min(1.6, data.rx)) : 0;
+    p.rz = Number.isFinite(data.rz) ? Math.max(-1.6, Math.min(1.6, data.rz)) : 0;
+    p.spd = Number.isFinite(data.spd) ? Math.max(0, Math.min(200, data.spd)) : 0;
+    p.gear = Number.isFinite(data.gear) ? Math.max(0, Math.min(1, data.gear)) : null;
+    p.tp = !!check.tp;
     if (typeof data.anim === 'string') {
       p.anim = data.anim.slice(0, 16);
     }
