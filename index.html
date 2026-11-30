@@ -4560,17 +4560,18 @@ function pickSidewalk(){ // random sidewalk spot near the player
   if(Math.hypot(x-pl.x,z-pl.z)<32)continue;if(heightAt(x,z)<WL+.2)continue;let bad=false;for(const c of queryCols(x,z,.6))if(circleBox([x,z],.5,c))bad=true;if(!bad)return[x,z]}
  return null}
 function updatePopulation(dt){popT-=dt;if(popT>0)return;popT=.35;
- const target=[16,26,36][G.quality];let n=0;for(const p of peds)if(p.active)n++;
+ const target=[16,26,36,44][G.quality]??36;/* MIAMI_TRAFFIC_V1: Ultra (quality 3) used to get no entry here, so nothing spawned */let n=0;for(const p of peds)if(p.active)n++;
  if(n<target){const s=pickSidewalk();if(s)activatePed(s[0],s[1],false)}
  gangPopulation();
  // traffic & parked
  let tc=0,pc=0;for(const c of cars){if(c.mode==='traffic')tc++;else if(c.mode==='parked'&&!c.owned&&!c.keep)pc++}
- const tt=[8,16,24][G.quality],pt=[8,14,20][G.quality];
- if(tc<tt)spawnTraffic(false);if(pc<pt)spawnTraffic(true);
+ // MIAMI_TRAFFIC_V1: about twice the traffic, refilled up to three cars at a time so busy roads stay busy
+ const tt=[20,36,52,66][G.quality]??52,pt=[12,22,30,36][G.quality]??30;
+ for(let k=0;k<3&&tc<tt;k++)if(spawnTraffic(false))tc++;for(let k=0;k<2&&pc<pt;k++)if(spawnTraffic(true))pc++;
  // despawn far cars
  for(let i=cars.length-1;i>=0;i--){const c=cars[i];if(c.owned&&G.ownedCar===c&&!c.dead)continue;const d=Math.hypot(c.x-pl.x,c.z-pl.z);
   if(c.mode==='wreck'){c.wreckT-=.35;if(c.wreckT<0||d>330){removeCar(c)}continue}
-  if(d>(c.mode==='cop'?420:310)&&c.mode!=='player'&&!c.keep)removeCar(c)}
+  if(d>(c.mode==='cop'?420:c.mode==='traffic'?270:310)&&c.mode!=='player'&&!c.keep)removeCar(c)}
  // cop population
  // POLICE_PATROLS_V1: a few patrol cars always roam near the player, obeying traffic lights. One star sends no
  // chase car: patrols only move in if they see you on foot nearby, and then they arrest rather than shoot.
@@ -4618,8 +4619,12 @@ function astar(a,b){if(a===b)return[a];const open=[a],g=new Map([[a,0]]),f=new M
   closed.add(n);for(const e of n.edges){if(closed.has(e.to))continue;const ng=g.get(n)+e.len;if(!g.has(e.to)||ng<g.get(e.to)){came.set(e.to,n);g.set(e.to,ng);f.set(e.to,ng+Math.hypot(e.to.x-b.x,e.to.z-b.z));if(!open.includes(e.to))open.push(e.to)}}}
  return null}
 function spawnTraffic(parked){
- const range=parked?170:250;let tries=0;
- while(tries++<10){const r=roads[Math.floor(Math.random()*roads.length)];if(r.type==='dirt'&&Math.random()<.7)continue;
+ const range=parked?160:200;let tries=0;   /* MIAMI_TRAFFIC_V1: spawn moving traffic closer so what you can see is denser */
+ // only roads that actually pass near the player (picking from the whole map wasted almost every try), weighted by how
+ // much of each road is in range
+ const near=[];let tot=0;for(const r of roads){const lo=Math.min(r.a,r.b),hi=Math.max(r.a,r.b),[cc,pp]=r.o==='h'?[pl.z,pl.x]:[pl.x,pl.z];if(Math.abs(r.c-cc)>range)continue;const len=Math.min(hi,pp+range)-Math.max(lo,pp-range);if(len>30){near.push([r,len]);tot+=len}}
+ if(!near.length)return null;
+ while(tries++<14){let k=Math.random()*tot,r=near[0][0];for(const [q,len] of near){k-=len;if(k<=0){r=q;break}}if(r.type==='dirt'&&Math.random()<.7)continue;if(!parked&&r.type==='city'&&r.w<=12&&Math.random()<.55)continue;   /* side streets are quieter than the avenues */
   let p;if(r.o==='h'){if(Math.abs(r.c-pl.z)>range)continue;p=pl.x+(Math.random()*2-1)*range;if(p<r.a+15||p>r.b-15)continue}else{if(Math.abs(r.c-pl.x)>range)continue;p=pl.z+(Math.random()*2-1)*range;if(p<r.a+15||p>r.b-15)continue}
   const dir=Math.random()<.5?1:-1,lane=r.type==='hwy'?(Math.random()<.5?0:1):0;let pos,h;
   if(parked){if(r.type==='hwy')continue;const side=Math.random()<.5?-1:1,lat=r.c+side*(r.hw-1.25);pos=r.o==='h'?[p,lat]:[lat,p];h=r.o==='h'?(dir>0?Math.PI/2:-Math.PI/2):(dir>0?0:Math.PI)}
@@ -4627,9 +4632,11 @@ function spawnTraffic(parked){
   if(Math.hypot(pos[0]-pl.x,pos[1]-pl.z)<(parked?35:75))continue;if(heightAt(pos[0],pos[1])<WL+.3)continue;
   let busy=false;for(const c of cars)if((c.x-pos[0])**2+(c.z-pos[1])**2<64){busy=true;break}if(busy)continue;
   for(const c of nearIntersections(pos[0],pos[1],r))busy=true;if(busy)continue;
-  // Traffic and parked-car mix: supercar 10%, sedan 50%, SUV 20%, van 10%, taxi 10%.
-  const w=Math.random(),tk=w<.10?'sports':w<.60?'sedan':w<.80?'suv':w<.90?'van':'taxi';
-  const car=spawnCar(tk,pos[0],pos[1],h,parked?'parked':'traffic');
+  // MIAMI_TRAFFIC_V1: a Miami mix: SUVs and flashy sports cars, the odd supercar, plenty of taxis, fewer plain sedans;
+  // about a third of the cars in Miami Vice pastels (taxis stay yellow)
+  const w=Math.random(),tk=w<.30?'sedan':w<.52?'suv':w<.68?'sports':w<.72?'rareCoupe':w<.84?'taxi':w<.92?'van':'sedan';
+  const PASTEL=[0xff8fc7,0x5ce1e6,0x9be7c4,0xc5a3ff,0xffc49b,0xff6f61,0xf7f7f2,0x7fd1ff,0xffe08a];
+  const car=spawnCar(tk,pos[0],pos[1],h,parked?'parked':'traffic',tk!=='taxi'&&tk!=='rareCoupe'&&Math.random()<.33?PASTEL[(Math.random()*PASTEL.length)|0]:undefined);
   if(!parked){car.occ='ai';const sp=LIM[r.type]*(.8+Math.random()*.4);car.ai={rs:{road:r,dir,lane,s:p},route:[],vmax:sp,path:null,rev:0,stuck:0};car.vx=Math.sin(h)*sp*.7;car.vz=Math.cos(h)*sp*.7;extendRoute(car)}
   else{car.hp*=.8+Math.random()*.2}
   return car}
