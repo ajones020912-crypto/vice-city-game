@@ -64,12 +64,12 @@ function recordBrowserErrors(page,errors){
  // Cover two complete burst cycles so the result does not depend on time spent in the shop.
  try{for(let i=0;i<280;i++){h.tick(.1);const bias=h.drivingBias(c);active||=Math.abs(bias)>0;quiet||=bias===0;if(h.drivingBias({t:{},speed:15})!==0)throw Error('NPC vehicle affected');c.t.aircraft=true;if(h.drivingBias(c)!==0)throw Error('Aircraft handling affected');delete c.t.aircraft;c.t.boat=true;if(h.drivingBias(c)!==0)throw Error('Boat handling affected');delete c.t.boat;}if(!active||!quiet)throw Error('Expected both an intoxicated steering disturbance and an unaffected interval');}finally{G.pl.car=old;}
  G.pl.alcohol.reducedFX=true;h.tick(.2);if(parseFloat(h.api.renderer.domElement.style.getPropertyValue('--vc-alcohol-blur'))!==0)throw Error('Reduced blur option failed');h.drawMap();h.drawMini();});checks.push('Intermittent high-level player-road-vehicle steering bias; NPC, aircraft and boat exclusion; reduced-visual-effects option; both map renderers execute');
- await page.keyboard.press('c');await page.waitForFunction(()=>G.pl.char==='lucia'&&G.plH.userData.luciaSculptedHead);
- const luciaRig=await page.evaluate(()=>{const u=G.plH.userData;return {head:u.headP.parent===u.spine&&u.headP.children.some(m=>m.isMesh&&m.geometry.attributes.position.count>10000),arms:u.A.length,legs:u.Lg.length,denim:!!G.plH.getObjectByName('lucia-seamless-denim')?.isSkinnedMesh};});
+ await page.keyboard.press('c');await page.waitForFunction(()=>G.pl.char==='lucia'&&G.plH.userData.referenceLead==='luciaC');
+ const luciaRig=await page.evaluate(()=>{const u=G.plH.userData;return {head:u.headP.parent===u.spine&&u.luciaPhotoReferenceVersion===1&&!u.luciaSculptedHead,arms:u.A.length,legs:u.Lg.length,denim:!!G.plH.getObjectByName('lucia-seamless-denim')?.isSkinnedMesh};});
  assert.deepStrictEqual(luciaRig,{head:true,arms:2,legs:2,denim:true});
  if(process.env.VC_TEST_SCREENSHOTS)fs.writeFileSync(path.join(process.env.VC_TEST_SCREENSHOTS,'lucia-portrait.png'),Buffer.from(await page.evaluate(captureLucia),'base64'));
  await page.keyboard.press('c');await page.waitForFunction(()=>G.pl.char==='jason'&&G.plH.userData.referenceLead==='jasonC'&&!G.plH.userData.luciaSculptedHead);
- checks.push('Playable Lucia switches to sculpted head on the original rig and back to Jason; skinned garments remain intact');
+ checks.push('Playable Lucia switches to the restored head on the original rig and back to Jason; skinned garments remain intact');
  const duiResult=await page.evaluate(()=>{
   const h=__vcLiquorTest,p=G.pl,car=G.spawnCar('sedan',0,0,0,'parked');
   const require=(condition,message)=>{if(!condition)throw Error(message);};
