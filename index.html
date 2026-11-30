@@ -1623,7 +1623,7 @@ function collideNearbyCars(){const grid=new Map();for(const a of cars){const gx=
 const CITY_LOTS=[];
 function cityLotCluster(a,b,c,e,H,style,mode,southEdge){
  const W=c-a,D=e-b,rec={x0:a,z0:b,x1:c,z1:e,cells:[],lawns:[]};CITY_LOTS.push(rec);
- const mk=(x0,z0,x1,z1,h,st,edgeS)=>{if(seaD((x0+x1)/2,(z0+z1)/2)>-6||[[x0,z0],[x1,z0],[x0,z1],[x1,z1]].some(([u,v])=>seaD(u,v)>-1))return; /* MIAMI_BAY_COAST_V1: never build in the water */const natural=st==='brick'||st==='concrete';const q={x0,z0,x1,z1,cx:(x0+x1)/2,cz:(z0+z1)/2,H:h,style:st,col:natural?[1-rnd()*.06,1-rnd()*.07,1-rnd()*.08]:undefined,mode,edgeS,cityId:mode==='port'?'port':'dt'};parcels.push(q);rec.cells.push(q)};
+ const mk=(x0,z0,x1,z1,h,st,edgeS)=>{if((x1>AFB.cx-AFB.rx-20&&x0<AFB.cx+AFB.rx+20&&z1>AFB.cz-AFB.rz-20&&z0<AFB.cz+AFB.rz+20)/* AFB_CLEAR_V1: never on the air base */||seaD((x0+x1)/2,(z0+z1)/2)>-6||[[x0,z0],[x1,z0],[x0,z1],[x1,z1]].some(([u,v])=>seaD(u,v)>-1))return; /* MIAMI_BAY_COAST_V1: never build in the water */const natural=st==='brick'||st==='concrete';const q={x0,z0,x1,z1,cx:(x0+x1)/2,cz:(z0+z1)/2,H:h,style:st,col:natural?[1-rnd()*.06,1-rnd()*.07,1-rnd()*.08]:undefined,mode,edgeS,cityId:mode==='port'?'port':'dt'};parcels.push(q);rec.cells.push(q)};
  if(W<46||D<46){mk(a,b,c,e,H,style,southEdge);return}
  if(H>58){ // tower: a footprint of 34-50 m, set back from the lot edges, with a plaza around it
   const tw=Math.min(W-14,34+rnd()*16),td=Math.min(D-14,34+rnd()*16),ox=(rnd()-.5)*(W-tw-14),oz=(rnd()-.5)*(D-td-14),mx=(a+c)/2+ox,mz=(b+e)/2+oz;
@@ -2488,6 +2488,10 @@ defineRoads=function(){
  for(const x of[-2000,-1080,-60])addRoad('v',x,-1610,-380,18,'hwy');   // the two city ones continue existing streets
  for(const z of[-1610,-1690,-1770,-1850,-1930])addRoad('h',z,-2450,z===-1930?280:420,z===-1770?16:14,'city',z===-1770);   // bay drive ... ocean drive
  for(let x=-2400;x<=300;x+=90)addRoad('v',x,-1930,-1610,12,'city');
+ // AFB_CLEAR_V1: the city street grid also covered Salton Memorial Island and ran across the air base runway
+ for(let i=roads.length-1;i>=0;i--){const r=roads[i];if(r.type!=='city')continue;const lo=Math.min(r.a,r.b),hi=Math.max(r.a,r.b),hw=r.hw||r.w/2,B={x0:AFB.cx-AFB.rx-15,x1:AFB.cx+AFB.rx+15,z0:AFB.cz-AFB.rz-15,z1:AFB.cz+AFB.rz+15};
+  const [c0,c1,a0,a1]=r.o==='h'?[B.z0,B.z1,B.x0,B.x1]:[B.x0,B.x1,B.z0,B.z1];if(r.c<c0-hw||r.c>c1+hw||hi<a0||lo>a1)continue;
+  const before=a0-lo,after=hi-a1;roads.splice(i,1);if(before>20)addRoad(r.o,r.c,lo,a0,r.w,r.type,r.sig);if(after>20)addRoad(r.o,r.c,a1,hi,r.w,r.type,r.sig)}
  // VCIA_MIA_LAYOUT_V1: roads that run into the airport are cut short at its fence; roads entirely inside it are dropped.
  {const A={x0:200,x1:1440,z0:470,z1:1320},pad=6;for(let i=roads.length-1;i>=0;i--){const r=roads[i],hw=r.hw||r.w/2,lo=Math.min(r.a,r.b),hi=Math.max(r.a,r.b),[c0,c1,a0,a1]=r.o==='h'?[A.z0,A.z1,A.x0,A.x1]:[A.x0,A.x1,A.z0,A.z1];
   if(r.c<c0-hw||r.c>c1+hw||hi<a0-hw||lo>a1+hw)continue;const before=a0-hw-pad-lo,after=hi-(a1+hw+pad);
@@ -2706,7 +2710,7 @@ for(const k of['taxi','police']){const b=CAR_TYPES[CAR_TYPES[k].base];CAR_TYPES[
 CAR_TYPES.airportPolice=Object.assign({},CAR_TYPES.police,{name:'Airport Police',colors:[0xf4f6f8],hp:150}); // AIRPORT_POLICE_V1
 CAR_TYPES.propPlane={name:'Prop plane',aircraft:true,L:9.5,W:11.5,wb:3,wr:.2,mass:1800,power:1,top:48,grip:2,steer:.55,hp:180,colors:[0xe8e5d8,0x2e6fa8,0xd94b45]};
 CAR_TYPES.smallJet={name:'Small jet',aircraft:true,L:14,W:13,wb:4,wr:.2,mass:4200,power:1,top:72,grip:2,steer:.42,hp:240,colors:[0xf1f3f5,0x26384d,0xb8c7d8]};
-CAR_TYPES.fighterJet={name:'Fighter jet',aircraft:true,aiOnly:true,L:19,W:13.6,wb:5,wr:.3,mass:19000,power:1,top:125,grip:2,steer:.6,hp:320,colors:[0x7c858d,0x6f777e]};
+CAR_TYPES.fighterJet={name:'Fighter jet',aircraft:true,L:19,W:13.6,wb:5,wr:.3,mass:19000,power:1,top:125,grip:2,steer:.6,hp:320,colors:[0x7c858d,0x6f777e]};
 CAR_TYPES.a321neo={name:'Airbus A321neo',aircraft:true,airliner:true,L:44.5,W:35.8,wb:18,wr:.5,mass:80000,power:1,top:95,grip:2,steer:.35,hp:520,colors:[0x1e7fd6,0xff4f9a,0x20b6a4]};
 CAR_TYPES.b737={name:'Boeing 737-800',aircraft:true,airliner:true,L:39.5,W:35.8,wb:15.6,wr:.5,mass:70000,power:1,top:92,grip:2,steer:.38,hp:480,colors:[0xe8492f,0x2a4b8d,0xf2b134]};
 CAR_TYPES.concorde={name:'Concorde',aircraft:true,airliner:true,L:61.7,W:25.6,wb:32,wr:.55,mass:110000,power:1,top:135,grip:2,steer:.3,hp:640,colors:[0x1d3f8f,0xc8102e,0x111111]};
@@ -4129,7 +4133,7 @@ function updateAlarms(){if(G.state!=='play'){muteAlarms();return}const now=perfo
 function muteAlarms(){for(const a of ALARMS)a.h&&a.h.set(0,0)}
 {const pauseBeforeAlarms=pauseGame;pauseGame=function(){const r=pauseBeforeAlarms.apply(this,arguments);if(G.state!=='play')muteAlarms();return r}}
 function tryEnterCar(c){
- if(!c||c.dead||pl.car||c.t.aiOnly)return;
+ if(!c||c.dead||pl.car||c.fighter)return;
  if(G.breakin){if(G.breakin.c===c)return;G.breakin=null}
  if(c.occ&&c.occ!=='player'){if(c.speed>4){toast('Too fast: you can only carjack a stopped car',1600);return}
   G.breakin={c,t:0,need:1.1,jack:true,alarm:false,rang:false};return}
@@ -4148,10 +4152,10 @@ function updateBreakin(dt){const b=G.breakin;if(!b)return;const c=b.c;
  if(b.alarm&&!b.rang&&b.t>b.need*(b.alarmAt||.4)){b.rang=true;startAlarm(c);addWanted(1,'alarm');toast('🚨 Car alarm!',1600);}
  if(b.t>=b.need){G.breakin=null;c.lockRoll=1;enterCar(c);
   // PLANE_THEFT_STARS_V1: stealing a light plane is 2 stars, a commercial airliner is 4 (never lowers a higher level)
-  if(c.t.aircraft&&pl.car===c){const want=c.t.airliner?4:2;if((pl.wanted||0)<want){addCrime(Math.max(.1,WANTED_AT[want]-(pl.crime||0)));toast(c.t.airliner?'🚨 Stolen airliner: airport and city police are responding':'🚨 Stolen aircraft reported',2400)}}}
+  if(c.t.aircraft&&pl.car===c){const mil=c.tk==='fighterJet',want=mil?5:c.t.airliner?4:2;if((pl.wanted||0)<want){addCrime(Math.max(.1,WANTED_AT[want]-(pl.crime||0)));toast(mil?'🚨 Military jet stolen from Salton Memorial AFB!':c.t.airliner?'🚨 Stolen airliner: airport and city police are responding':'🚨 Stolen aircraft reported',2400)}if(mil)toast('✈ Fighter jet: hold the left mouse button to fire the cannon',4200)}}
 }
 function enterCar(c){
- if(!c||pl.car||c.dead||c.t.aiOnly)return;
+ if(!c||pl.car||c.dead||c.fighter)return;
  if(c.occ&&c.occ!=='player'){ // carjack
   if(c.cops>0)addWanted(2,'jack');else addWanted(c.mode==='parked'?0:1,'jack');
   const p=activatePed(c.x+Math.cos(c.h)*2.4,c.z-Math.sin(c.h)*2.4);if(p){p.flee(c.x,c.z,10)}toast('Carjacked!');
@@ -4165,7 +4169,7 @@ function ejectPlayer(force){const c=pl.car;if(!c)return;const sn=Math.sin(c.h),c
  pl.y=heightAt(pl.x,pl.z)+(force?.5:0);pl.vx=c.vx*(force?1:0);pl.vz=c.vz*(force?1:0);pl.vy=force?4:0;
  c.occ=null;if(c.mode==='player'){c.mode=c.dead?'wreck':'parked'}c.inp.thr=0;c.inp.steer=0;c.inp.hb=0;pl.car=null;plH.visible=true;
  $('#vehicle').textContent='On foot';$('#speedo').style.display='none';audio.door();G.hudDirty=true;camYaw=c.h+Math.PI;}
-function nearestCar(maxD=4.6){let best=null,bd=maxD;for(const c of cars){if(c.dead||c.t.aiOnly)continue;const d=vehicleUnlockDistance(c);if(d<bd){bd=d;best=c}}return best}
+function nearestCar(maxD=4.6){let best=null,bd=maxD;for(const c of cars){if(c.dead||c.fighter)continue;const d=vehicleUnlockDistance(c);if(d<bd){bd=d;best=c}}return best}
 function playerOnFoot(dt){
  const f=(keys['w']||keys['arrowup']?1:0)-(keys['s']||keys['arrowdown']?1:0),sd=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0);
  const run=keys['shift'],aiming=pl.weapon!=='fists'&&(mouseDown||pl.aim>0);
@@ -4688,7 +4692,8 @@ function castRay(ox,oy,oz,dx,dy,dz,range,skipPlayerCar){
  for(const p of allPeds()){if(!p.active||p.dead)continue;if((p.x-ox)**2+(p.z-oz)**2>(best+2)**2)continue;
   let t=raySphere(ox,oy,oz,dx,dy,dz,p.x,p.y+1.62*p.scale,p.z,.22);if(t>0&&t<best){best=t;kind='ped';obj=p;head=true}
   t=raySphere(ox,oy,oz,dx,dy,dz,p.x,p.y+.95*p.scale,p.z,.55);if(t>0&&t<best){best=t;kind='ped';obj=p;head=false}}
- for(const c of cars){if(c===pl.car&&skipPlayerCar)continue;if((c.x-ox)**2+(c.z-oz)**2>(best+4)**2)continue;
+ for(const c of cars){if(c===pl.car&&skipPlayerCar)continue;if((c.x-ox)**2+(c.z-oz)**2>(best+4+(c.t.aircraft?c.t.L*.6:0))**2)continue;
+  if(c.t.aircraft&&G.acSpheres){for(const sp of G.acSpheres(c)){   /* the hitbox code lives in its own block, so it is reached through G */const t=raySphere(ox,oy,oz,dx,dy,dz,sp[0],sp[1],sp[2],sp[3]);if(t>0&&t<best){best=t;kind='car';obj=c}}continue}
   for(const off of[-1.3,0,1.3]){const t=raySphere(ox,oy,oz,dx,dy,dz,c.x+Math.sin(c.h)*off,c.y+.85,c.z+Math.cos(c.h)*off,1.25);if(t>0&&t<best){best=t;kind='car';obj=c}}}
  if(heli.active&&!heli.dead){const t=raySphere(ox,oy,oz,dx,dy,dz,heli.x,heli.y,heli.z,2.6);if(t>0&&t<best){best=t;kind='heli';obj=heli}}
  for(const a of gators){if(a.dead)continue;if((a.x-ox)**2+(a.z-oz)**2>(best+3)**2)continue;const t=raySphere(ox,oy,oz,dx,dy,dz,a.x,a.g.position.y+.35,a.z,1.15);if(t>0&&t<best){best=t;kind='gator';obj=a}}
@@ -7158,6 +7163,39 @@ G.gore=GORE;G.startNpcFight=startNpcFight;
  const beginOrig=begin;begin=function(cont){const r=beginOrig.apply(this,arguments);try{if(!cont&&!G.noIntro&&!G.multiplayer)startIntro() /* no intro when joining an online world */}catch(e){console.error('intro',e);endIntro()}return r};
  Object.assign(G,{introTick,endIntro,startIntro,introActive:()=>!!I});
 }
+
+// AIRCRAFT_HITBOX_V1: aircraft are hit by a set of spheres laid along their real fuselage and wings (measured once per
+// model from its 3D mesh) at their actual height in the air, so bullets and mid-air collisions connect with planes.
+const AC_HIT={};
+function acLayout(c){if(AC_HIT[c.tk])return AC_HIT[c.tk];const g=c.v&&c.v.g;if(!g)return null;
+ const p=g.position.clone(),ry=g.rotation.y,chr=c.v.ch?c.v.ch.rotation.clone():null;g.position.set(0,0,0);g.rotation.y=0;if(chr)c.v.ch.rotation.set(0,0,0);g.updateMatrixWorld(true);
+ const b=new T.Box3().setFromObject(g);g.position.copy(p);g.rotation.y=ry;if(chr)c.v.ch.rotation.copy(chr);g.updateMatrixWorld(true);
+ const H=b.max.y-b.min.y,rF=clamp(H*.22,.9,3.6),yF=b.min.y+H*.45,pts=[];
+ for(let z=b.min.z+rF;z<=b.max.z-rF+.01;z+=rF*1.2)pts.push([0,yF,z,rF]);   // fuselage
+ const rW=Math.max(1.1,rF*.85),Lz=b.max.z-b.min.z,zc=(b.min.z+b.max.z)/2;
+ for(const f of[-.2,-.08,.04]){const zW=zc+f*Lz;for(let x=rF;x<=b.max.x-rW*.6+.01;x+=rW*1.3){pts.push([x,yF,zW,rW]);pts.push([-x,yF,zW,rW])}}   // wings, three rows across the chord
+ return AC_HIT[c.tk]=pts}
+function acSpheres(c){const L=acLayout(c);if(!L)return[];const sn=Math.sin(c.h),cs=Math.cos(c.h),sp=Math.sin(-(c.pitch||0));
+ return L.map(([lx,ly,lz,r])=>[c.x+lx*cs+lz*sn,c.y+ly+lz*sp,c.z-lx*sn+lz*cs,r])}
+// FIGHTER_FLYABLE_V1: the player's fighter has a nose cannon (hold the left mouse button); shot-down jets fall out of
+// the sky; aircraft that touch in the air are both destroyed.
+const FCAN={t:0};
+function fighterCannon(dt){const c=pl.car;FCAN.t-=dt;if(!c||c.tk!=='fighterJet'||c.dead||!(mouseDown||FCAN.force)||FCAN.t>0)return;FCAN.t=.075;
+ const ap=c.ap||0,h=c.h,dx=Math.sin(h)*Math.cos(ap),dy=Math.sin(ap),dz=Math.cos(h)*Math.cos(ap),L0=acLayout(c),yc=L0&&L0.length?L0[0][1]:.5,ox=c.x+dx*10,oy=c.y+yc+dy*10,oz=c.z+dz*10;
+ const r=castRay(ox,oy,oz,dx,dy,dz,900,true),d=r.t;audio.shot&&audio.shot('smg');G.shake=Math.max(G.shake||0,.08);
+ emit(ox,oy,oz,dx*480+(c.vx||0),dy*480+(c.vy||0),dz*480+(c.vz||0),.45,.22,.14,[1,.85,.4],[1,.5,.2],0,1);
+ if(r.kind==='car'&&r.obj){damageCar(r.obj,16,'shot');emit(ox+dx*d,oy+dy*d,oz+dz*d,0,2,0,.4,.6,.3,[1,.7,.3],[.4,.4,.4],0,1)}
+ else if(r.kind==='ped'&&r.obj){hurtPed(r.obj,60,ox,oz,'gun',true)}
+ else if(r.kind==='world'&&d<900)emit(ox+dx*d,oy+dy*d,oz+dz*d,0,3,0,.6,.5,.4,[.9,.8,.6],[.5,.5,.5],0,1)}
+function aircraftMidair(){const me=pl.car;if(!me||!me.t.aircraft||me.dead||!me.airborne)return;const ms=acSpheres(me);
+ for(const o of cars){if(o===me||o.dead||!o.t.aircraft)continue;const reach=(me.t.L+o.t.L)*.6;if(Math.abs(o.x-me.x)>reach||Math.abs(o.z-me.z)>reach||Math.abs(o.y-me.y)>reach)continue;
+  const os=acSpheres(o);let hit=false;for(const a of ms){for(const b of os){if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<a[3]+b[3]){hit=true;break}}if(hit)break}
+  if(hit){damageCar(o,9999,'crash');damageCar(me,9999,'crash');toast('💥 Mid-air collision!',2000);return}}}
+function fallingWrecks(dt){for(const c of cars){if(!c.dead||!c.fighter)continue;const g=heightAt(c.x,c.z);if(c.y<=g+.5){c.y=g;c.vx=c.vz=c.vy=0;continue}
+ c.vy=(c.vy||0)-9.8*dt;c.x+=(c.vx||0)*dt;c.z+=(c.vz||0)*dt;c.vx*=1-dt*.3;c.vz*=1-dt*.3;c.y=Math.max(g,c.y+c.vy*dt);c.pitch=Math.min(1.2,(c.pitch||0)+dt*.4);c.roll=(c.roll||0)+dt*1.5;c.place&&c.place();
+ if(Math.random()<dt*20)emit(c.x,c.y+1,c.z,0,2,0,1.6,.9,.6,[.25,.25,.27],[.1,.1,.1],0,.9)}}
+{const simFF=simulate;simulate=function(dt){const r=simFF.apply(this,arguments);try{const t=Number.isFinite(dt)?Math.min(dt,.1):0;if(G.state==='play'){fighterCannon(t);aircraftMidair()}fallingWrecks(t)}catch(e){console.error('fighter',e)}return r}}
+G.acSpheres=acSpheres;G.aircraftMidair=aircraftMidair;G.setCannon=v=>{FCAN.force=!!v};   /* lets tests hold the trigger */
 {const simAP=simulate;simulate=function(dt){try{updateAirportTraffic(Number.isFinite(dt)?dt:0)}catch(e){console.error('airport traffic',e)}const r=simAP.apply(this,arguments);try{updateAirportPolice(Number.isFinite(dt)?dt:0)}catch(e){console.error('airport police',e)}return r}}
 // POLICE_DIALOGUE_V1: officers talk out loud. Each line is spoken with the browser's voice and written as a subtitle at
 // the bottom of the screen (O toggles the voice). Lines come from
