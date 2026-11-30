@@ -17,6 +17,61 @@ function captureLucia(){
  [0,.67,1.5].forEach((angle,i)=>{camera.position.set(.69*Math.sin(angle),.223,.69*Math.cos(angle));camera.lookAt(0,.198,-.018);renderer.render(scene,camera);ctx.drawImage(renderer.domElement,i*432,0);});
  renderer.dispose();renderer.forceContextLoss();return sheet.toDataURL().split(',')[1];
 }
+function testExpressways(){
+ const w=G.cityExpressways,pl=G.pl,h=__vcLiquorTest,check=(ok,msg)=>{if(!ok)throw Error(msg);};
+ const [,,ramp,south]=w.routes;
+ check(w.routes.length===4,`Expressway placement rejected: ${JSON.stringify(w.rejected)}`);
+ const stacked=[0,13,24].map(y=>w.ground(380,-420,y));
+ check(stacked[0]<1&&stacked[1]>12&&stacked[1]<14&&stacked[2]>23,'Underpass and decks did not stay separate');
+ const under=G.spawnCar('sedan',380,-414,Math.PI/2,'parked');under.vx=14;h.originals.stepCar(under,1/30);
+ check(under.y<1,'Street traffic was lifted onto the high deck');
+ const car=G.spawnCar('sedan',-226,-424,Math.PI/2,'parked');G.enterCar(car);car.inp.thr=1;
+ for(let i=0;i<1200&&car.x<0;i++)h.originals.stepCar(car,1/60);
+ check(car.x>=0&&car.y>12&&!car.dead,`Could not drive up the approach: ${car.x},${car.y}`);
+ car.x=50;car.z=-411;car.y=13.066;car.h=0;car.vx=0;car.vz=18;car.inp.thr=0;
+ for(let i=0;i<12;i++)h.originals.stepCar(car,1/60);
+ check(car.z<-409&&car.y>12&&car.vz<1,'Outside guardrail did not contain the car');
+ const steps=[];
+ for(const r of [ramp,south]){
+  const start=r.points[0];car.x=start.x;car.y=start.y;car.z=start.z;car.h=Math.atan2(start.nz,-start.nx);car.vx=car.vz=car.yr=car.steer=0;
+  let j=1;
+  for(let i=0;i<3600&&j<r.points.length;i++){
+   const p=r.points[j],d=Math.hypot(p.x-car.x,p.z-car.z);
+   if(d<8&&j<r.points.length-1){j++;continue;}
+   if(d<2.2&&j===r.points.length-1){j++;break;}
+   const angle=Math.atan2(p.x-car.x,p.z-car.z)-car.h,err=Math.atan2(Math.sin(angle),Math.cos(angle));
+   car.inp.steer=Math.max(-1,Math.min(1,err*2.65));car.inp.thr=car.speed>9?0:.56;
+   h.originals.stepCar(car,1/60);
+  }
+  check(j===r.points.length&&Math.abs(car.y-r.points.at(-1).y)<1&&!car.dead,`Connector ${r.id} did not reach its merge: ${j}/${r.points.length}, ${car.x},${car.y},${car.z}`);
+  steps.push(r.id);
+ }
+ pl.x=car.x;pl.z=car.z;pl.y=car.y;
+ check(h.saveGame(false),'Expressway save failed');
+ const saved=h.readSave();check(saved.expresswayY>12&&saved.car.expresswayY>12,'Save lost the upper road level');
+ h.applySave(saved);check(pl.car?.y>12&&pl.y>12,'Load moved the vehicle down to street level');
+ const loaded=pl.car;G.ejectPlayer();loaded.g.parent?.remove(loaded.g);G.cars.splice(G.cars.indexOf(loaded),1);G.ownedCar=null;
+ return {routes:w.routes.map(r=>[r.id,Math.round(r.length)]),supports:w.supports,stacked,connectors:steps,guardrail:true};
+}
+function captureExpresswayMaps(){
+ const h=__vcLiquorTest,pl=G.pl,prev=[pl.x,pl.z];pl.x=380;pl.z=-420;
+ function gold(id,colors){
+  const c=document.getElementById(id),a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;
+  for(let i=0;i<a.length;i+=4)if(colors.every((v,j)=>Math.abs(v-a[i+j])<=3))n++;
+  if(n<25)throw Error(`New highway strokes not visible on ${id}: ${n}`);
+  return c;
+ }
+ try{h.drawMap();h.drawMini();
+  const full=gold('mapc',[245,223,154]);gold('minic',[226,195,128]);
+  return full.toDataURL().split(',')[1];
+ }finally{[pl.x,pl.z]=prev;}
+}
+function captureExpressways(){
+ const T=window.THREE,renderer=G.renderer,old=G.scene.fog;
+ const camera=new T.PerspectiveCamera(47,renderer.domElement.width/renderer.domElement.height,1,1800);
+ camera.position.set(723,260,-745);camera.lookAt(365,1,-411);
+ try{G.scene.fog=null;renderer.render(G.scene,camera);return renderer.domElement.toDataURL().split(',')[1];}finally{G.scene.fog=old;}
+}
 function trackStoreSigns(){
  const draw=CanvasRenderingContext2D.prototype.fillText,names=new WeakMap();window.__storeSigns=[];
  CanvasRenderingContext2D.prototype.fillText=function(text,x,y){
@@ -70,6 +125,14 @@ function recordBrowserErrors(page,errors){
  if(process.env.VC_TEST_SCREENSHOTS)fs.writeFileSync(path.join(process.env.VC_TEST_SCREENSHOTS,'lucia-portrait.png'),Buffer.from(await page.evaluate(captureLucia),'base64'));
  await page.keyboard.press('c');await page.waitForFunction(()=>G.pl.char==='jason'&&G.plH.userData.referenceLead==='jasonC'&&!G.plH.userData.luciaSculptedHead);
  checks.push('Playable Lucia switches to the restored head on the original rig and back to Jason; skinned garments remain intact');
+ report.expressways=await page.evaluate(testExpressways);
+ checks.push('Native road car climbs the approach, meets the guardrail and drives both curved connectors; lower street traffic and both elevated decks stay separate; save and load preserve the deck');
+ const mapImage=await page.evaluate(captureExpresswayMaps);
+ checks.push('The full map and minimap both render the new gold expressways');
+ if(process.env.VC_TEST_SCREENSHOTS){
+  fs.writeFileSync(path.join(process.env.VC_TEST_SCREENSHOTS,'vice-city-highway-map.png'),Buffer.from(mapImage,'base64'));
+  fs.writeFileSync(path.join(process.env.VC_TEST_SCREENSHOTS,'vice-city-expressways.png'),Buffer.from(await page.evaluate(captureExpressways),'base64'));
+ }
  const duiResult=await page.evaluate(()=>{
   const h=__vcLiquorTest,p=G.pl,car=G.spawnCar('sedan',0,0,0,'parked');
   const require=(condition,message)=>{if(!condition)throw Error(message);};
