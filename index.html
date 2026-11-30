@@ -343,7 +343,7 @@ small{color:#b9cce0}
 <script src="js/one-hand-hit.js?v=1"></script>
 <script src="js/gun-animation.js?v=1"></script>
 <script src="js/liquor-stores.js?v=2"></script>
-<script src="js/city-expressways.js?v=1"></script>
+<script src="js/city-expressways.js?v=2"></script>
 <script>// VC_FULL_MAP_ZOOM_4X_V1
 (()=>{'use strict';
 if(!window.THREE){document.querySelector('.card').innerHTML='<h2>Could not load 3D engine</h2><p>Check your internet connection and reload.</p>';return;}
@@ -1562,10 +1562,13 @@ function initPalm(){
  PALM.frond=fb.toGeometry();
 }
 // PALM_TREES_RESTORED: palms are back across the map (they had been switched off).
-function palm(x,z,s=1){const rot=rnd()*TAU,bx=Math.cos(rot)*PALM.top[0]*s,bz=Math.sin(rot)*PALM.top[0]*s;
- bakeG('plain',PALM.trunk,x,0,z,-rot,s,s,s,WH);
- const nf=9+Math.floor(rnd()*3);for(let i=0;i<nf;i++){bakeG('palm',PALM.frond,x+bx,PALM.top[1]*s,z+bz,i/nf*TAU+rnd()*.4,s*(.85+rnd()*.3),s,s,[.8+rnd()*.3,.85+rnd()*.2,.8],0,rr(-.15,.35))}
- addCol(x-.3,z-.3,x+.3,z+.3,6)}
+function palm(x,z,s=1,place=true){const rot=rnd()*TAU,bx=Math.cos(rot)*PALM.top[0]*s,bz=Math.sin(rot)*PALM.top[0]*s;
+ if(place)bakeG('plain',PALM.trunk,x,0,z,-rot,s,s,s,WH);
+ // Keep seeded scenery draws unchanged when a palm falls inside a traffic lane.
+ const nf=9+Math.floor(rnd()*3);for(let i=0;i<nf;i++){
+  const angle=i/nf*TAU+rnd()*.4,width=s*(.85+rnd()*.3),color=[.8+rnd()*.3,.85+rnd()*.2,.8],tilt=rr(-.15,.35);
+  if(place)bakeG('palm',PALM.frond,x+bx,PALM.top[1]*s,z+bz,angle,width,s,s,color,0,tilt);}
+ if(place)addCol(x-.3,z-.3,x+.3,z+.3,6)}
 function oak(x,z,s=1){bakeG('plain',GEO.cyl6,x,0,z,0,.28*s,3.4*s,.28*s,[.34,.26,.18]);for(let i=0;i<4;i++){const a=rnd()*TAU;bakeG('plain',GEO.ico,x+Math.cos(a)*1.3*s,3.6*s+rnd()*1.2*s,z+Math.sin(a)*1.3*s,rnd()*6,2.1*s,1.6*s,2.1*s,[.16+rnd()*.12,.4+rnd()*.15,.14])}addCol(x-.3,z-.3,x+.3,z+.3,6)}
 function cypress(x,z,s=1){const h=7+rnd()*5;bakeG('plain',GEO.cyl6,x,0,z,0,.55*s,h*s,.3*s,[.4,.34,.27]);bakeG('plain',GEO.cyl6,x,0,z,0,.95*s,1.2*s,.95*s,[.36,.3,.24]);
  for(let i=0;i<3;i++)bakeG('plain',GEO.ico,x+rr(-1,1),h*s+rr(-.5,1),z+rr(-1,1),rnd()*6,rr(2.4,3.4)*s,1.2*s,rr(2.4,3.4)*s,[.2+rnd()*.06,.34+rnd()*.08,.22]);
@@ -1801,8 +1804,8 @@ function portExtras(){
  decks.push({x0:-1100,x1:-470,z0:1015,z1:1040,y:.35});bakeG('plain',GEO.box,-785,0,1027,0,630,.45,25,[.52,.5,.46]);
 }
 function beachProps(){
- for(let x=-1200;x<1600;x+=12+rnd()*10){const z=shoreZ(x)+rr(8,28);if(rnd()<.5)palm(x,z,rr(.8,1.1));if(rnd()<.35){const c=pick([[1,.3,.4],[.2,.7,1],[1,.85,.2],[.3,.9,.6],[1,1,1]]);bakeG('plain',GEO.cyl6,x+3,0,z+3,0,.05,2.4,.05,[.9,.9,.9]);bakeG('plain',GEO.cone,x+3,2.2,z+3,0,1.9,.6,1.9,c);bakeG('plain',GEO.box,x+3.8,.05,z+4.5,0,1.1,.06,2,pick([[1,.4,.5],[.3,.6,1],[1,.9,.3]]))}
-  if(rnd()<.04){bakeG('plain',GEO.box,x,0,z,0,2.2,3.2,2.2,[.95,.95,.9]);bakeG('plain',GEO.box,x,3.2,z,0,3,.3,3,[1,.25,.25]);bakeG('plain',GEO.box,x,0,z-1.2,0,.2,4,.2,[.9,.9,.9]);addCol(x-1,z-1,x+1,z+1,3)}}
+ for(let x=-1200;x<1600;x+=12+rnd()*10){const z=shoreZ(x)+rr(8,28);if(rnd()<.5)palm(x,z,rr(.8,1.1),!nearRoad(x,z,1));if(rnd()<.35){const c=pick([[1,.3,.4],[.2,.7,1],[1,.85,.2],[.3,.9,.6],[1,1,1]]),towel=pick([[1,.4,.5],[.3,.6,1],[1,.9,.3]]);if(!nearRoad(x+3,z+3,2)){bakeG('plain',GEO.cyl6,x+3,0,z+3,0,.05,2.4,.05,[.9,.9,.9]);bakeG('plain',GEO.cone,x+3,2.2,z+3,0,1.9,.6,1.9,c);bakeG('plain',GEO.box,x+3.8,.05,z+4.5,0,1.1,.06,2,towel)}}
+  if(rnd()<.04&&!nearRoad(x,z,2)){bakeG('plain',GEO.box,x,0,z,0,2.2,3.2,2.2,[.95,.95,.9]);bakeG('plain',GEO.box,x,3.2,z,0,3,.3,3,[1,.25,.25]);bakeG('plain',GEO.box,x,0,z-1.2,0,.2,4,.2,[.9,.9,.9]);addCol(x-1,z-1,x+1,z+1,3)}}
  // VICE BEACH BOARDWALK (MIAMI_BAY_COAST_V1): a timber promenade along Meridian Beach's ocean shore, following the
  // curve of the coast ~18 m inside the waterline, with piers out to sea, kiosks, benches, lamps and a lit Ferris wheel.
  const bwX0=-2250,bwX1=250,bwZ=x=>VCB.shoreO(x)+18,step=10,wood=[.48,.31,.18],plank=[.69,.49,.29],railC=[.34,.23,.15];
@@ -2481,6 +2484,7 @@ function pgHitsBox(x0,z0,x1,z1,margin=0){return PG.paths.some(p=>p.points.some((
 const pgOldDefineRoads=defineRoads;
 defineRoads=function(){
  pgOldDefineRoads();PG.paths=[];PG.homes=[];PG.signs=[];
+ const continuity=G.streetContinuity={airportFragments:0,portFragments:0,joinedEndpoints:[]};
  // Remove every road segment entering Palmetto Grove.
  const noRoadZones=[{x0:-345,x1:425,z0:445,z1:1115}]; // Palmetto Grove
  // MIAMI_BAY_COAST_V1: causeways across the bay and the barrier island's streets
@@ -2494,7 +2498,11 @@ defineRoads=function(){
  // VCIA_MIA_LAYOUT_V1: roads that run into the airport are cut short at its fence; roads entirely inside it are dropped.
  {const A={x0:200,x1:1440,z0:470,z1:1320},pad=6;for(let i=roads.length-1;i>=0;i--){const r=roads[i],hw=r.hw||r.w/2,lo=Math.min(r.a,r.b),hi=Math.max(r.a,r.b),[c0,c1,a0,a1]=r.o==='h'?[A.z0,A.z1,A.x0,A.x1]:[A.x0,A.x1,A.z0,A.z1];
   if(r.c<c0-hw||r.c>c1+hw||hi<a0-hw||lo>a1+hw)continue;const before=a0-hw-pad-lo,after=hi-(a1+hw+pad);
-  if(before<20&&after<20){roads.splice(i,1);continue}if(before>=after){r.a=lo;r.b=a0-hw-pad}else{r.a=a1+hw+pad;r.b=hi}}}
+  const keep=[];
+  if(before>=20)keep.push({...r,a:lo,b:a0-hw-pad,cross:[]});
+  if(after>=20)keep.push({...r,id:keep.length?roadId++:r.id,a:a1+hw+pad,b:hi,cross:[]});
+  if(keep.length===2)continuity.airportFragments++;
+  roads.splice(i,1,...keep)}}
  for(let i=roads.length-1;i>=0;i--){const r=roads[i],lo=Math.min(r.a,r.b),hi=Math.max(r.a,r.b),crosses=noRoadZones.some(zone=>r.o==='h'?(r.c>=zone.z0-r.hw&&r.c<=zone.z1+r.hw&&hi>=zone.x0-r.hw&&lo<=zone.x1+r.hw):(r.c>=zone.x0-r.hw&&r.c<=zone.x1+r.hw&&hi>=zone.z0-r.hw&&lo<=zone.z1+r.hw));if(crosses)roads.splice(i,1)}
  // PORT_VICE_CITY_MAINLAND_ROADS_FIX_V4:
  // Mainland grid roads are east of the island in world z (left side of the rotated map).
@@ -2504,12 +2512,20 @@ defineRoads=function(){
    const lo=Math.min(r.a,r.b),hi=Math.max(r.a,r.b),isH=r.o==='h';
    const crosses=isH?(r.c>=z0-r.hw&&r.c<=z1+r.hw&&hi>=x0-r.hw&&lo<=x1+r.hw):(r.c>=x0-r.hw&&r.c<=x1+r.hw&&hi>=z0-r.hw&&lo<=z1+r.hw);
    if(!crosses){filtered.push(r);continue}
-   const step=3,n=Math.max(1,Math.ceil((hi-lo)/step));let run=null;
+   // Keep existing mainland approaches outside the restricted corridor. Previously this
+   // test replaced the entire road, including the untouched neighborhoods beyond it.
+   const low=(isH?x0:z0)-r.hw,high=(isH?x1:z1)+r.hw;
+   const keep=(a,b)=>{if(b-a>Math.max(12,r.hw*1.5))filtered.push({...r,id:roadId++,a,b,cross:[]});};
+   const count=filtered.length;keep(lo,Math.min(hi,low));keep(Math.max(lo,high),hi);
+   continuity.portFragments+=filtered.length-count;
+   const start=Math.max(lo,low),end=Math.min(hi,high);
+   if(end<=start)continue;
+   const step=3,n=Math.max(1,Math.ceil((end-start)/step));let run=null;
    for(let j=0;j<=n;j++){
-    const t=lo+(hi-lo)*j/n,px=isH?t:r.c,pz=isH?r.c:t,onIsland=hhIsle(px,pz)<-(r.hw+8);
+    const t=start+(end-start)*j/n,px=isH?t:r.c,pz=isH?r.c:t,onIsland=hhIsle(px,pz)<-(r.hw+8);
     if(onIsland&&run===null)run=t;
-    if((!onIsland||j===n)&&run!==null){const finish=onIsland&&j===n?t:lo+(hi-lo)*(j-1)/n;
-     if(finish-run>Math.max(12,r.hw*1.5))filtered.push({...r,a:run,b:finish,cross:[]});run=null}
+    if((!onIsland||j===n)&&run!==null){const finish=onIsland&&j===n?t:start+(end-start)*(j-1)/n;
+     keep(run,finish);run=null}
    }
   }
   roads.length=0;roads.push(...filtered);
@@ -2526,6 +2542,28 @@ defineRoads=function(){
    if(r.type==='hwy'||(r.type==='city'&&g.type==='dirt'))g.type=r.type;g.sig=g.sig||!!r.sig;
   }
   roads.length=0;for(const g of groups)roads.push({...g.base,c:g.c,a:g.lo,b:g.hi,w:g.w,hw:g.hw,type:g.type,sig:g.sig,cross:[]});
+ }
+ // Coastal sampling leaves some paved T-junctions a few metres short of the centerline.
+ // Only extend them to a real intersecting road, and only over dry unprotected land.
+ const metro=roads.filter(r=>r.type==='city'||r.type==='hwy');
+ const protectedLand=(x,z)=>(x>57&&x<183&&z>27&&z<153)||(x>188&&x<1452&&z>456&&z<1334)||(x>-357&&x<435&&z>432&&z<1127)||(x>1440&&x<2830&&z>-315&&z<1465)||(Math.abs(x-AFB.cx)<AFB.rx+15&&Math.abs(z-AFB.cz)<AFB.rz+15);
+ for(const r of metro){
+  if(r.type!=='city')continue;
+  for(const [key,dir] of [['a',-1],['b',1]]){
+   const p=r[key],horizontal=r.o==='h',xy=(q,off=0)=>horizontal?[q,r.c+off]:[r.c+off,q];
+   const [x,z]=xy(p);if(x< -2450||x>2050||z< -1960||z>1460)continue;
+   const crosses=metro.filter(q=>q.o!==r.o&&r.c>=q.a&&r.c<=q.b);
+   if(crosses.some(q=>Math.abs(p-q.c)<1))continue;
+   const reviewed=horizontal?(r.c>=-840&&r.c<=240&&p>=158&&p<=220):(r.c>=540&&r.c<=1200&&p>=-412&&p<=-370);
+   const reach=reviewed?76:14, target=crosses.filter(q=>(q.c-p)*dir>0&&(q.c-p)*dir<=reach).sort((a,b)=>Math.abs(a.c-p)-Math.abs(b.c-p))[0];
+   if(!target)continue;
+   let clear=true;
+   for(let i=0;i<=7&&clear;i++)for(const m of [-r.hw,0,r.hw]){
+    const [px,pz]=xy(lerp(p,target.c,i/7),m);
+    if(protectedLand(px,pz)||seaD(px,pz)>-1){clear=false;break;}
+   }
+   if(clear){r[key]=target.c;continuity.joinedEndpoints.push({road:r.id,end:key,from:p,to:target.c,x,z});}
+  }
  }
 };
 const pgOldNearRoad=nearRoad;nearRoad=function(x,z,m=0){return pgOldNearRoad(x,z,m)||pgNear(x,z,m)};
@@ -2633,7 +2671,7 @@ function worldSteps(){const buildOne=p=>{if(p.style==='house')buildHouse(p);else
   ['Traffic lights, airports and air base',4,()=>{buildSignals();buildAirport();buildWestAirport();buildAFB();spawnAirportPlanes()}],
   ['Palmetto Grove cleared',4,()=>{PG.paths=[];PG.homes=[];PG.signs=[];}],
   ['Carving city rivers',2,()=>buildCityRivers()],
-  ['Building the city expressways',2,()=>{G.cityExpressways=window.VCCityExpressways.build({T,world,heightAt,queryCols,footprintHitsRoad,addCol});}],
+  ['Building the city expressways',2,()=>{G.cityExpressways=window.VCCityExpressways.build({T,world,heightAt,queryCols,footprintHitsRoad,addCol,roads});}],
   ['Drawing the map',7,{pre:mapCacheLoad,post:mapCacheSave,gen:function*(){yield* buildBaseMapGen();LOADPRE.map=true;buildBaseMap()}}]]}
 function buildWorld(){for(const [,,f] of worldSteps()){if(typeof f==='function')f();else if(f.gen){for(const _ of f.gen());}else for(const p of f.each())f.fn(p)}}
 const nextPaint=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));

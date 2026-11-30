@@ -25,26 +25,62 @@
  }
  function layout(){
   const main=(y,approach)=> (s,len)=>.066+y*smooth(Math.min(s,len-s)/approach);
-  const north=ribbon('i1','Vice City Expressway',[[-220,-420],[20,-420],[245,-420],[410,-420],[660,-420],[890,-420],[1170,-420],[1500,-420]],22,main(13,160));
-  const cross=ribbon('gulf','Gulf Expressway',[[380,-955],[380,-745],[380,-550],[380,-420],[380,-220],[380,25],[380,160],[380,282]],27,main(24,310));
+  const cityGrade=main(13,148),gulfGrade=main(24,310);
+  const north=ribbon('i1','Vice City Expressway',[[-220,-420],[20,-420],[245,-420],[410,-420],[660,-420],[890,-420],[1170,-420],[1500,-420]],22,cityGrade);
+  const cross=ribbon('gulf','Gulf Expressway',[[380,-955],[380,-745],[380,-550],[380,-420],[380,-220],[380,25],[380,160],[380,282]],27,gulfGrade);
   const link=(a,b)=>(s,len)=>mix(a+.066,b+.066,smooth((s-38)/(len-76)));
+  function offRamp(number,name,parent,start,end,side,wide,final,target){
+   const horizontal=parent.id==='i1',base=horizontal?-420:380,lo=horizontal?parent.points[0].x:parent.points[0].z;
+   const dir=Math.sign(end-start),lead=horizontal?7.5:10.5,length=Math.abs(end-start);
+   const main=p=>(horizontal?cityGrade:gulfGrade)(p-lo,parent.length);
+   const points=[];let routeLength=0;
+   for(let i=0,n=Math.ceil(length/3);i<=n;i++){
+    const t=i/n,p=mix(start,end,t),offset=lead+(wide-lead)*smooth(t/.27)+(final-wide)*smooth((t-.30)/.70);
+    const x=horizontal?p:base+side*offset,z=horizontal?base+side*offset:p;
+    if(i)routeLength+=Math.hypot(x-points[i-1].x,z-points[i-1].z);
+    const y=t<.22?main(p):mix(main(mix(start,end,.22)),.066,smooth((t-.22)/.70));
+    points.push({x,y,z,s:routeLength});
+   }
+   for(let i=0;i<points.length;i++){
+    const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],d=Math.hypot(b.x-a.x,b.z-a.z);
+    Object.assign(points[i],{nx:(a.z-b.z)/d,nz:(b.x-a.x)/d});
+   }
+   return {id:`exit-${number}`,name,width:8.2,length:routeLength,points,ramp:true,exit:{number,parent:parent.id,dir,before:Math.abs(start-lo)-dir*52,target}};
+  }
   return [
    north,cross,
    ribbon('nw','North connector',[[170,-413],[235,-412],[333,-376],[368,-312],[372,-260],[373,-235]],8,link(13,24),true),
-   ribbon('se','South connector',[[388,-640],[390,-600],[397,-559],[425,-500],[484,-454],[564,-434],[670,-427],[710,-427]],8,link(24,13),true)
+   ribbon('se','South connector',[[388,-640],[390,-600],[397,-559],[425,-500],[484,-454],[564,-434],[670,-427],[710,-427]],8,link(24,13),true),
+   offRamp('1A','Bay Causeway',north,20,275,-1,22,80,['h',-500,275]),
+   offRamp('1A','Bay Causeway',north,100,430,-1,25,80,['h',-500,430]),
+   offRamp('1A','Bay Causeway',north,40,220,-1,16,80,['h',-500,220]),
+   offRamp('1B','Downtown',north,1150,895,1,22,60,['h',-360,895]),
+   offRamp('1B','Downtown',north,830,575,1,19,60,['h',-360,575]),
+   offRamp('1B','Downtown',north,1100,890,1,22,60,['h',-360,890]),
+   offRamp('2A','Southside',cross,-165,165,1,34,40,['v',420,165]),
+   offRamp('2A','Southside',cross,-95,235,1,34,40,['v',420,235]),
+   offRamp('2A','Southside',cross,-105,120,1,25,40,['v',420,120])
   ];
  }
  function build(api){
-  const {T,world,heightAt,queryCols,footprintHitsRoad,addCol}=api,hash=new Map();
+  const {T,world,heightAt,queryCols,footprintHitsRoad,addCol,roads=[]}=api,hash=new Map();
   const planned=layout(),routes=[];
   const sample=(a,b,t,k)=>mix(a[k],b[k],t);
   const offset=(p,d)=>[p.x+p.nx*d,p.y,p.z+p.nz*d];
   const blocker=(x,z,y,low)=>queryCols(x,z,1).find(c=>x+.65>c.x0&&x-.65<c.x1&&z+.65>c.z0&&z-.65<c.z1&&heightAt(x,z)+c.h>y-(low?.15:1.8));
   for(const spec of planned){
+   if(routes.some(r=>r.id===spec.id))continue;
    const conflicts=[];
+   if((spec.id==='nw'||spec.id==='se')&&routes.length<2){spec.conflicts=[{tag:'missing expressway connection'}];continue;}
+   if(spec.exit){
+    const [o,c,at]=spec.exit.target;
+    if(!routes.some(r=>r.id===spec.exit.parent)||!roads.some(r=>r.o===o&&Math.abs(r.c-c)<.8&&r.a<at-6&&r.b>at+6)){
+     spec.conflicts=[{tag:'missing parent or surface connection'}];continue;
+    }
+   }
    checks: for(const p of spec.points)for(const d of [-.5,-.25,0,.25,.5].map(f=>f*spec.width)){
     const [x,y,z]=offset(p,d),base=heightAt(x,z),hit=blocker(x,z,y,y<3);
-    if(base>y+1||hit){conflicts.push({x,z,y,base,tag:hit?.tag,height:hit?.h});if(conflicts.length===8)break checks;}
+    if(base>y+1||hit||(spec.exit&&p.s>spec.length-18&&base<-.35)){conflicts.push({x,z,y,base,tag:hit?.tag,height:hit?.h});if(conflicts.length===8)break checks;}
    }
    if(!conflicts.length)routes.push(spec);
    else spec.conflicts=conflicts.slice(0,8);
@@ -143,7 +179,8 @@
     addCol(x-.95,z-.95,x+.95,z+.95,h,'expressway-pier');supports++;break;
    }
   }}
-  if(typeof document!=='undefined')for(const [id,near,label,sub] of [['i1',350,'VICE CITY EXPRESSWAY','GULF JUNCTION  •  KEEP RIGHT'],['gulf',260,'GULF EXPRESSWAY','VICE CITY  •  THROUGH TRAFFIC']]){
+  const exitSigns=routes.filter(r=>r.exit).map(r=>[r.exit.parent,r.exit.before,`EXIT ${r.exit.number}  ${r.name.toUpperCase()}`,'KEEP RIGHT',r.exit.dir]);
+  if(typeof document!=='undefined')for(const [id,near,label,sub,dir=1] of [['i1',350,'VICE CITY EXPRESSWAY','GULF JUNCTION  •  KEEP RIGHT'],['gulf',260,'GULF EXPRESSWAY','VICE CITY  •  THROUGH TRAFFIC'],...exitSigns]){
    const road=routes.find(r=>r.id===id);if(!road)continue;const p=road.points.find(p=>p.s>=near);
    const canvas=document.createElement('canvas');canvas.width=768;canvas.height=208;const ctx=canvas.getContext('2d');
    ctx.fillStyle='#15533a';ctx.fillRect(0,0,768,208);ctx.strokeStyle='#e8f3e8';ctx.lineWidth=5;ctx.strokeRect(10,10,748,188);
@@ -151,7 +188,7 @@
    ctx.font='bold 31px Arial';ctx.fillText(sub,384,156,715);
    const texture=new T.CanvasTexture(canvas);texture.encoding=T.sRGBEncoding;
    const panel=new T.Mesh(new T.PlaneGeometry(11.8,3.2),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide,toneMapped:false}));
-   panel.position.set(p.x,p.y+6,p.z);panel.rotation.y=Math.atan2(-p.nz,p.nx);group.add(panel);
+   panel.position.set(p.x,p.y+6,p.z);panel.rotation.y=Math.atan2(-p.nz,p.nx)+(dir<0?Math.PI:0);group.add(panel);
    for(const side of [-1,1]){
     const [x,y,z]=offset(p,side*(road.width/2-.18)),post=new T.Mesh(pierGeo,pierMat);
     post.position.set(x,y+3.05,z);post.scale.set(.33,6.1,.33);group.add(post);
@@ -181,9 +218,17 @@
      line(road,-d,gold,road.width*.44,1.15);line(road,d,gold,road.width*.44,1.15);
     }
    }
+   if(scale>=(radar?.55:.28))for(const {exit,points} of routes){
+    if(!exit)continue;const p=points[Math.floor(points.length*.63)];
+    if(!visible(p,p))continue;
+    const [x,y]=project(p.x,p.z),w=radar?19:25,h=radar?11:15;
+    ctx.fillStyle='#22493c';ctx.strokeStyle='#e0ce91';ctx.lineWidth=1;
+    ctx.fillRect(x-w/2,y-h/2,w,h);ctx.strokeRect(x-w/2,y-h/2,w,h);
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff1c7';ctx.font=`bold ${radar?8:10}px Arial`;ctx.fillText(exit.number,x,y+.5);
+   }
    ctx.restore();
   }
-  return {routes,rejected:planned.filter(r=>r.conflicts).map(({id,conflicts})=>({id,conflicts})),supports,group,ground,edge,find,paint};
+  return {routes,rejected:planned.filter(r=>r.conflicts&&!routes.some(b=>b.id===r.id)).map(({id,conflicts})=>({id,conflicts})),supports,group,ground,edge,find,paint};
  }
  root.VCCityExpressways={layout,build};
 })(typeof window!=='undefined'?window:globalThis);
