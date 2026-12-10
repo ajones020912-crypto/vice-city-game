@@ -42,7 +42,7 @@ public class FollowCamera : MonoBehaviour
             pitch = Mathf.Clamp(pitch - my * sensitivity, minPitch, maxPitch);
         }
         mouseIdle = Mathf.Abs(mx) + Mathf.Abs(my) > .01f ? 0f : mouseIdle + dt;
-        zoom = Mathf.Clamp(zoom - Input.mouseScrollDelta.y * 0.1f, 0.5f, 3f);
+        if (car != null) zoom = Mathf.Clamp(zoom - Input.mouseScrollDelta.y * 0.1f, 0.5f, 3f);   // on foot the wheel switches weapons
 
         Vector3 focus; float want, height;
         if (car != null)
@@ -63,7 +63,7 @@ public class FollowCamera : MonoBehaviour
         else
         {
             Quaternion r0 = Quaternion.Euler(0, yaw, 0);
-            want = 4.4f * zoom;
+            want = (Combat.Instance && Combat.Instance.Aiming ? 2.6f : 4.4f) * zoom;
             height = .2f * Mathf.Min(1.5f, zoom);
             focus = target.position + Vector3.up * .65f + r0 * Vector3.right * .25f; // controller centre is 1 m above the feet
         }
@@ -78,5 +78,7 @@ public class FollowCamera : MonoBehaviour
         init = true;
         transform.position = focus + back * distS + Vector3.up * height * (distS / want);
         transform.LookAt(focus);
+        float sh = GameState.shake;   // G.shake: crashes, explosions, gunfire
+        if (sh > 0) transform.position += new Vector3(Random.value - .5f, Random.value - .5f, Random.value - .5f) * sh * .5f;
     }
 }

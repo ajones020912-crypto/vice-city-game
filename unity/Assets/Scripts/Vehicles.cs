@@ -8,8 +8,11 @@ using UnityEngine.Networking;
 // Cars: loads the car models (StreamingAssets/World/ai/cars/<type>.glb, body paint recoloured per car) and handling
 // values (World/cars/cars.json), spawns the cars the game parks at the start, keeps the streets filled with moving
 // traffic and parked cars like updatePopulation does, steps every car with CarSim, and handles getting in and out
-// like the game: E near a car (within 4.6 m) to get in, E again to get out (below 12 m/s).
-// Driving: W/S throttle and brake/reverse, A/D steer, Space handbrake.
+// like the game: E near a car (within 4.6 m) to get in (pulling the driver out of a stopped car is a crime),
+// E again to get out (below 12 m/s). Driving: W/S throttle and brake/reverse, A/D steer, Space handbrake.
+// Cars take damage from crashes, gunfire and blasts (damageCar), smoke below 40 HP and explode at 0 (explodeCar),
+// burn for 22 s and are cleared 30 s later. Police patrol cars roam near the player; from two stars more police cars
+// join the chase (spawnCopCar, the cop branch in TrafficAI).
 public class Vehicles : MonoBehaviour
 {
     [Serializable] class Parked { public string tk, color; public float x, y, z, h; }
@@ -83,6 +86,7 @@ public class Vehicles : MonoBehaviour
         var cc = go.AddComponent<CarController>();
         cc.tk = tk; cc.color = color; cc.mode = mode;
         cc.sim = new CarSim { t = t, x = x, y = Mathf.Max(y, CarSim.Surface != null ? CarSim.Surface(x, z) : y), z = z, h = h, hb = 1 };
+        cc.hp = t.hp > 0 ? t.hp : 100;
         cc.Place();
         cars.Add(cc);
         AttachModel(cc);
@@ -122,12 +126,13 @@ public class Vehicles : MonoBehaviour
             float best = 4.6f;
             foreach (var c in cars)
             {
+                if (c.dead) continue;
                 float d = Mathf.Sqrt((c.sim.x - px) * (c.sim.x - px) + (c.sim.z - pz) * (c.sim.z - pz));
                 if (d < best) { best = d; NearCar = c; }
             }
         }
 
-        if (Input.GetKeyDown(KeyCode.E))
+        if (Input.GetKeyDown(KeyCode.E) && GameState.alive)
         {
             if (PlayerCar != null) { if (PlayerCar.sim.Speed < 12f) Exit(); }
             else if (NearCar != null) Enter(NearCar);
@@ -139,24 +144,38 @@ public class Vehicles : MonoBehaviour
         foreach (var c in cars)
         {
             var s = c.sim;
-            if (c == PlayerCar)
+            if (c == PlayerCar && GameState.alive)
             {
                 s.thr = (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1 : 0) - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1 : 0);
                 s.steerIn = (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0) - (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0);
                 s.hb = Input.GetKey(KeyCode.Space) ? 1 : 0;
             }
-            else if (c.ai != null) TrafficAI.Control(c, dt, px, pz, onFoot);
+            else if (c.ai != null && !c.dead) TrafficAI.Control(c, dt, px, pz, onFoot);
             else { s.thr = 0; s.steerIn = 0; if (c.occ == null) s.hb = s.Speed < 8f ? 1 : 0; }
-            if (c == PlayerCar || c.ai != null || s.Speed > .05f || s.thr != 0) s.Step(dt);
+            if (c == PlayerCar || c.ai != null || s.Speed > .05f || s.thr != 0)
+            {
+                s.Step(dt);
+                if (s.hit > 2.5f) CarImpact(c, s.hit);
+            }
+            CarEffects(c, dt);
             if (s.Speed > 1.5f)
             {
-                if (Peds.Instance) Peds.Instance.CarHitPeds(s, c == PlayerCar);
+                if (Peds.Instance && !c.dead) Peds.Instance.CarHitPeds(s, c == PlayerCar);
                 if (onFoot && c != PlayerCar) CarHitsPlayer(s, px, pz);
             }
         }
         for (int i = 0; i < cars.Count; i++)
             for (int j = i + 1; j < cars.Count; j++)
-                CarSim.Collide(cars[i].sim, cars[j].sim);
+            {
+                var a = cars[i]; var b = cars[j];
+                float imp = CarSim.Collide(a.sim, b.sim);
+                if (imp > 3)
+                {
+                    float ma = a.sim.t.mass, mb = b.sim.t.mass;
+                    DamageCar(a, (imp - 3) * 2.2f * mb / ma, "crash"); DamageCar(b, (imp - 3) * 2.2f * ma / mb, "crash");
+                    if (a == PlayerCar || b == PlayerCar) GameState.shake = Mathf.Max(GameState.shake, Mathf.Min(1, imp / 12));
+                }
+            }
         foreach (var c in cars) c.Place();
 
         if (PlayerCar != null && player) player.position = PlayerCar.transform.position + Vector3.up * 1f;
@@ -193,10 +212,113 @@ public class Vehicles : MonoBehaviour
         for (int k = 0; k < 2 && pc < pt; k++) if (SpawnTraffic(true, px, pz) != null) pc++;
         for (int i = cars.Count - 1; i >= 0; i--)
         {
-            var c = cars[i]; if (c == PlayerCar || c.keep) continue;
+            var c = cars[i]; if (c == PlayerCar) continue;
             float d = Mathf.Sqrt((c.sim.x - px) * (c.sim.x - px) + (c.sim.z - pz) * (c.sim.z - pz));
-            if (d > (c.mode == "cop" ? 420 : c.mode == "traffic" ? 270 : 310)) Remove(c);
+            if (c.mode == "wreck") { c.wreckT -= .35f; if (c.wreckT < 0 || d > 330) Remove(c); continue; }
+            if (c.keep) continue;
+            if ((c.ai != null && c.ai.remove) || d > (c.mode == "cop" ? 420 : c.mode == "traffic" ? 270 : 310)) Remove(c);
         }
+        // POLICE_PATROLS_V1: a few patrol cars always roam near the player; from two stars more cars join the chase
+        int wanted = GameState.wanted, cc = 0, patrols = 0;
+        foreach (var c in cars) if (c.mode == "cop" && !c.dead) { cc++; if (c.ai != null && c.ai.patrol) patrols++; }
+        int wantCars = new[] { 0, 0, 2, 3, 4, 5, 7 }[Mathf.Min(6, wanted)];
+        if (cc < wantCars && wanted > 1) SpawnCopCar(px, pz);
+        int wantPatrol = new[] { 2, 2, 3, 3 }[q];
+        if (patrols < wantPatrol && !InsideInterior)
+        {
+            var pcar = SpawnCopCar(px, pz);
+            if (pcar != null) { pcar.ai.patrol = true; pcar.ai.offduty = wanted < 2; pcar.sim.vx *= .6f; pcar.sim.vz *= .6f; }
+        }
+        if (wanted == 0)
+            foreach (var c in cars)
+                if (c.mode == "cop" && !c.dead)
+                {
+                    if (c.ai != null) c.ai.offduty = true;
+                    if (c.parkedCop) { c.mode = "parked"; c.parkedCop = false; c.ai = null; }
+                }
+    }
+
+    // ---- spawnCopCar: a police car on a road 110-260 m from the player, two officers inside
+    CarController SpawnCopCar(float px, float pz)
+    {
+        var roads = RoadNet.roads; if (roads.Length == 0 || !types.ContainsKey("police")) return null;
+        for (int tries = 0; tries < 12; tries++)
+        {
+            var r = roads[UnityEngine.Random.Range(0, roads.Length)]; if (r.type == "dirt") continue;
+            float p;
+            if (r.h) { if (Mathf.Abs(r.c - pz) > 230) continue; p = px + (UnityEngine.Random.value * 2 - 1) * 230; if (p < r.a + 15 || p > r.b - 15) continue; }
+            else { if (Mathf.Abs(r.c - px) > 230) continue; p = pz + (UnityEngine.Random.value * 2 - 1) * 230; if (p < r.a + 15 || p > r.b - 15) continue; }
+            int dir = UnityEngine.Random.value < .5f ? 1 : -1, lane = r.type == "hwy" ? (UnityEngine.Random.value < .5f ? 0 : 1) : 0;
+            var pos = RoadNet.LanePt(r, dir, lane, p); float d = Vector2.Distance(pos, new Vector2(px, pz));
+            if (d < 110 || d > 260) continue;
+            if (CarSim.Surface(pos.x, pos.y) < CarSim.WaterLevel + .3f) continue;
+            bool busy = false;
+            foreach (var c in cars) if ((c.sim.x - pos.x) * (c.sim.x - pos.x) + (c.sim.z - pos.y) * (c.sim.z - pos.y) < 64) { busy = true; break; }
+            if (busy) continue;
+            float h = r.h ? (dir > 0 ? Mathf.PI / 2 : -Mathf.PI / 2) : (dir > 0 ? 0 : Mathf.PI);
+            var car = Spawn("police", Convert.ToInt32(types["police"].colors[0], 16), pos.x, 0, pos.y, h, "cop");
+            if (car == null) return null;
+            car.occ = "cop"; car.cops = 2; car.keep = false;
+            car.ai = new TrafficAI.AI { rs = new TrafficAI.RS { road = r, dir = dir, lane = lane, s = p }, vmax = 30, cop = true };
+            car.sim.vx = Mathf.Sin(h) * 15; car.sim.vz = Mathf.Cos(h) * 15; car.sim.hb = 0;
+            TrafficAI.ExtendRoute(car.ai);
+            return car;
+        }
+        return null;
+    }
+
+    // ---- carImpact / damageCar / explodeCar
+    void CarImpact(CarController c, float imp)
+    {
+        DamageCar(c, (imp - 2.5f) * (c == PlayerCar ? 3 : 2.6f), "crash");
+        var s = c.sim;
+        if (imp > 4) for (int i = 0; i < 6; i++) FX.Emit(s.x + Mathf.Sin(s.h) * 2, s.y + .6f, s.z + Mathf.Cos(s.h) * 2, (UnityEngine.Random.value - .5f) * 6, UnityEngine.Random.value * 3, (UnityEngine.Random.value - .5f) * 6, .4f, .2f, .05f, FX.SPK, FX.FIRE2, 9, 1);
+        if (c == PlayerCar) GameState.shake = Mathf.Max(GameState.shake, Mathf.Min(1, imp / 14));
+    }
+
+    public void DamageCar(CarController c, float d, string src)
+    {
+        if (c == null || c.dead || d <= 0) return;
+        c.hp -= d;
+        if (c.hp <= 0) ExplodeCar(c, src);
+    }
+
+    public void ExplodeCar(CarController c, string src)
+    {
+        if (c.dead) return;
+        var s = c.sim;
+        c.dead = true; c.hp = 0; c.fire = 22; c.mode = c == PlayerCar ? "player" : "wreck";
+        FX.Explosion(s.x, s.y, s.z, 1); GameState.shake = 1;
+        c.Wreck();
+        s.vx *= .3f; s.vz *= .3f;
+        if (c == PlayerCar) { Exit(true); GameState.HurtPlayer(src == "crash" ? 35 : src == "water" ? 100 : 50); }
+        else if (c.occ != null && c.occ != "player" && src != "water") { if (c.cops > 0) GameState.AddCrime(6); GameState.AddCrime(2); }
+        c.mode = "wreck"; c.occ = null; c.ai = null; c.wreckT = 30; c.parkedCop = false;
+        if (Peds.Instance)
+            foreach (var p in Peds.Instance.peds)
+                if (p.active && !p.dead && Mathf.Sqrt((p.x - s.x) * (p.x - s.x) + (p.z - s.z) * (p.z - s.z)) < 7) Peds.Instance.Hurt(p, 80, s.x, s.z, "blast", false);
+        foreach (var o in cars.ToArray())
+        {
+            if (o == c || o.dead) continue;
+            float d = Mathf.Sqrt((o.sim.x - s.x) * (o.sim.x - s.x) + (o.sim.z - s.z) * (o.sim.z - s.z));
+            if (d < 8 && d > .01f) { float k = 1 - d / 8; o.sim.vx += (o.sim.x - s.x) / d * k * 10; o.sim.vz += (o.sim.z - s.z) / d * k * 10; DamageCar(o, 90 * k, "blast"); }
+        }
+        if (PlayerCar == null && Mathf.Sqrt((PX - s.x) * (PX - s.x) + (PZ - s.z) * (PZ - s.z)) < 7) GameState.HurtPlayer(40);
+    }
+
+    // engine smoke below 40 HP, flames while a wreck burns, flashing lights on police cars that are on a call
+    void CarEffects(CarController c, float dt)
+    {
+        var s = c.sim; float sn = Mathf.Sin(s.h), cs = Mathf.Cos(s.h);
+        if (c.hp < 40 && !c.dead && UnityEngine.Random.value < dt * 10 * (1 - c.hp / 40))
+            FX.Emit(s.x + sn * 1.8f, s.y + 1, s.z + cs * 1.8f, 0, 1.5f, 0, 1.6f, .4f, 1.8f, FX.SMK, FX.SMK2, -.6f, .6f);
+        if (c.fire > 0)
+        {
+            c.fire -= dt;
+            FX.Emit(s.x + (UnityEngine.Random.value - .5f) * 1.5f, s.y + .8f, s.z + (UnityEngine.Random.value - .5f) * 1.5f, 0, 2 + UnityEngine.Random.value * 2, 0, .6f, .7f, .2f, FX.FIRE, FX.FIRE2, -1, .8f);
+            if (UnityEngine.Random.value < dt * 8) FX.Emit(s.x, s.y + 1.4f, s.z, 0, 2, 0, 2, .8f, 2.5f, FX.SMK, FX.SMK2, -.6f, .5f);
+        }
+        if (c.tk == "police") c.Siren(!c.dead && (c.mode == "cop" || c.parkedCop) && c.ai != null && !c.ai.offduty && GameState.wanted > 0);
     }
 
     readonly List<(RoadNet.Road r, float len)> near = new List<(RoadNet.Road, float)>();
@@ -239,6 +361,7 @@ public class Vehicles : MonoBehaviour
             int color = tk != "taxi" && tk != "rareCoupe" && UnityEngine.Random.value < .33f ? PASTEL[UnityEngine.Random.Range(0, PASTEL.Length)]
                 : Convert.ToInt32(t.colors[UnityEngine.Random.Range(0, t.colors.Length)], 16);
             var car = Spawn(tk, color, pos.x, 0, pos.y, h, parked ? "parked" : "traffic");
+            if (parked) car.hp *= .8f + UnityEngine.Random.value * .2f;
             if (!parked)
             {
                 car.occ = "ai";
@@ -254,6 +377,16 @@ public class Vehicles : MonoBehaviour
 
     void Enter(CarController c)
     {
+        if (c.dead) return;
+        if (c.occ != null && c.occ != "player")
+        {   // carjack (a stopped car only)
+            if (c.sim.Speed > 4) { GameState.Toast("Too fast: you can only carjack a stopped car", 1600); return; }
+            GameState.AddCrime(c.cops > 0 ? 4 : c.mode == "parked" ? .6f : 2);
+            var s = c.sim;
+            if (Peds.Instance) { var p = Peds.Instance.Activate(s.x + Mathf.Cos(s.h) * 2.4f, s.z - Mathf.Sin(s.h) * 2.4f); if (p != null) Peds.Instance.Flee(p, s.x, s.z, 10); }
+            GameState.Toast("Carjacked!");
+            c.cops = 0;
+        }
         PlayerCar = c;
         c.sim.playerDriven = true;
         c.mode = "player"; c.occ = "player"; c.ai = null; c.keep = true;
@@ -264,11 +397,11 @@ public class Vehicles : MonoBehaviour
         if (follow) follow.Drive(c);
     }
 
-    void Exit()
+    public void Exit(bool force = false)
     {
-        var c = PlayerCar; var s = c.sim;
+        var c = PlayerCar; if (c == null) return; var s = c.sim;
         PlayerCar = null; s.playerDriven = false; s.thr = 0; s.steerIn = 0; s.hb = 1;
-        c.mode = "parked"; c.occ = null; c.keep = false;
+        c.mode = c.dead ? "wreck" : "parked"; c.occ = null; c.keep = false;
         float sn = Mathf.Sin(s.h), cs = Mathf.Cos(s.h);
         float gx = s.x, gz = s.z;
         foreach (var side in new[] { 1f, -1f, 2.6f, -2.6f })
@@ -284,6 +417,7 @@ public class Vehicles : MonoBehaviour
         var cc = player.GetComponent<CharacterController>();
         if (cc) cc.enabled = true;
         player.GetComponent<PlayerController>().enabled = true;
+        if (force) player.GetComponent<PlayerController>().Knock(new Vector3(-s.vx, 4, s.vz));
         var model = player.GetComponent<PlayerModel>();
         foreach (var r in player.GetComponentsInChildren<Renderer>()) r.enabled = !(model && model.placeholder == r && model.Loaded);
         if (follow) follow.Walk(-s.h * Mathf.Rad2Deg);

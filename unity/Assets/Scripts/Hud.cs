@@ -75,6 +75,25 @@ public class Hud : MonoBehaviour
 
         // damage flash
         if (GameState.flash > 0) { GUI.color = new Color(1, 0, 0, Mathf.Min(.35f, GameState.flash) * .8f); GUI.DrawTexture(new Rect(0, 0, W, H), white); GUI.color = Color.white; }
+        // crosshair (#cross): on foot with a gun
+        if (GameState.alive && car == null && GameState.weapon != "fists")
+        {
+            GUI.color = new Color(1, 1, 1, .85f);
+            GUI.DrawTexture(new Rect(W / 2 - 1, H / 2 - 11, 2, 22), white); GUI.DrawTexture(new Rect(W / 2 - 11, H / 2 - 1, 22, 2), white);
+            GUI.color = Color.white;
+        }
+        // WASTED / BUSTED (#big) and the respawn fade
+        if (!string.IsNullOrEmpty(GameState.banner))
+        {
+            GUI.color = new Color(0, 0, 0, .4f); GUI.DrawTexture(new Rect(0, 0, W, H), white); GUI.color = Color.white;
+            var big = new GUIStyle(GUI.skin.label) { fontSize = 64, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            string t = string.Join(" ", GameState.banner.ToCharArray());
+            big.normal.textColor = Color.black;
+            GUI.Label(new Rect(0, 4, W, H), t, big);
+            big.normal.textColor = GameState.bannerColor;
+            GUI.Label(new Rect(0, 0, W, H), t, big);
+        }
+        if (GameState.fade > 0) { GUI.color = new Color(0, 0, 0, GameState.fade); GUI.DrawTexture(new Rect(0, 0, W, H), white); GUI.color = Color.white; }
 
         // ---- status panel
         var P = new Rect(12, 12, 271, 300);
@@ -111,9 +130,9 @@ public class Hud : MonoBehaviour
         }
         y += 34;
         var wpnStyle = new GUIStyle(txt); wpnStyle.normal.textColor = C("#ffe17a");
-        GUI.Label(new Rect(x, y, w, 20), GameState.weapon == "fists" ? "Fists" : GameState.weapon, wpnStyle); y += 24;
+        GUI.Label(new Rect(x, y, w, 20), GameState.weapon == "fists" ? "Fists" : GameState.WEAP[GameState.weapon].name + " · " + GameState.ammo[GameState.weapon], wpnStyle); y += 24;
         var zoneStyle = new GUIStyle(txt) { fontSize = 12 }; zoneStyle.normal.textColor = C("#d7e3ea");
-        GUI.Label(new Rect(x, y, w, 16), RoadNet.ZoneName(gx, gz) + (car != null ? " · HP 100%" : ""), zoneStyle);
+        GUI.Label(new Rect(x, y, w, 16), RoadNet.ZoneName(gx, gz) + (car != null ? " · HP " + Mathf.Max(0, Mathf.RoundToInt(car.hp / Mathf.Max(1, car.sim.t.hp) * 100)) + "%" : ""), zoneStyle);
 
         // ---- minimap
         float heading = car != null ? car.sim.h : (player ? -player.eulerAngles.y * Mathf.Deg2Rad : 0);

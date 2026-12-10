@@ -29,8 +29,13 @@ public class PlayerController : MonoBehaviour
         if (input.sqrMagnitude > 1f) input.Normalize();
         if (!GameState.alive) input = Vector3.zero;
 
-        float speed = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? runSpeed : walkSpeed;
-        if (input.sqrMagnitude > .001f)
+        bool run = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        float speed = run ? runSpeed : walkSpeed;
+        var combat = Combat.Instance;
+        if (combat && combat.Aiming && !run) speed = 3f;
+        if (combat && combat.FaceCamera && cam)   // aiming / shooting: face where the camera looks
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(fwd), Mathf.Min(1, 14 * Time.deltaTime));
+        else if (input.sqrMagnitude > .001f)
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(input), turnSpeed * Time.deltaTime);
 
         if (cc.isGrounded)

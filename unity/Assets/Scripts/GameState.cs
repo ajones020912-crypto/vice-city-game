@@ -12,7 +12,25 @@ public static class GameState
     public static int cash = 500, rep = 0, wanted = 0;
     public static float hp = 100, armor = 0, crime = 0, profScore = 0, lastHit = 99, sightT = 0;
     public static string weapon = "fists", charName = "JASON", profile = "Professional";
-    public static bool alive = true;
+    public static bool alive = true, busted;
+    public static float shake;         // G.shake: camera shake 0-1
+
+    // ---- weapons (WEAP in index.html)
+    public class Weap { public string key, name; public float dmg, rate, spread; public int pellets = 1; }
+    public static readonly Dictionary<string, Weap> WEAP = new Dictionary<string, Weap>
+    {
+        { "fists", new Weap { key = "fists", name = "Fists", dmg = 14, rate = .42f } },
+        { "pistol", new Weap { key = "pistol", name = "Pistol", dmg = 30, rate = .3f, spread = .012f } },
+        { "smg", new Weap { key = "smg", name = "SMG", dmg = 14, rate = .085f, spread = .03f } },
+        { "shot", new Weap { key = "shot", name = "Shotgun", dmg = 13, pellets = 8, rate = .85f, spread = .07f } },
+        { "rifle", new Weap { key = "rifle", name = "Rifle", dmg = 26, rate = .11f, spread = .009f } },
+    };
+    public static readonly string[] WeaponOrder = { "fists", "pistol", "smg", "shot", "rifle" };
+    public static readonly HashSet<string> owned = new HashSet<string> { "fists" };
+    public static readonly Dictionary<string, int> ammo = new Dictionary<string, int> { { "pistol", 0 }, { "smg", 0 }, { "shot", 0 }, { "rifle", 0 } };
+
+    // ---- big centre banner (WASTED / BUSTED) and the black fade used when respawning
+    public static string banner; public static Color bannerColor; public static float fade;
     public static float flash;         // G.flash: red damage flash
 
     // ---- notices (toast in the game)
@@ -49,7 +67,7 @@ public static class GameState
         sightT = 0;
     }
 
-    public static void ClearWanted() { crime = 0; wanted = 0; }
+    public static void ClearWanted() { crime = 0; wanted = 0; sightT = 0; }
 
     public static void UpdateProfile()
     {

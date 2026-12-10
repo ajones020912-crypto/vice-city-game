@@ -75,6 +75,10 @@ public static class HumanModels
         return o;
     }
 
+    // copOpts / gangOpts (Harbor Kings, Port Calusa)
+    public static Look CopLook() => new Look { skin = P(SKIN), shirt = 0x1b2a4d, pants = 0x141a2a, hair = 0x1d1410, cap = 0x101830, shoe = 0x101010, style = "police", role = "police officer", design = "officer" };
+    public static Look GangLook() => new Look { skin = P(SKIN), shirt = 0x6a2fb3, pants = 0x1a1a22, hair = 0x1d1410, cap = 0x6a2fb3, glasses = Random.value < .6f, shoe = 0x101010, style = "gang", role = "gang member", design = "harbor" };
+
     static readonly Dictionary<string, string> PedDesigns = new Dictionary<string, string> { ["beach"] = "tourist", ["female"] = "jogger", ["business"] = "office", ["police"] = "officer", ["gang"] = "harbor" };
     public static string DesignFor(string style) => PedDesigns.TryGetValue(style, out var d) ? d : P(new[] { "tourist", "office", "jogger", "fisherman" });
 

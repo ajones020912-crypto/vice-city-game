@@ -1,9 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Pedestrians, ported from the browser game's Ped class and updatePopulation (index.html "PEDESTRIANS & COPS"):
-// people appear on sidewalks 32-115 m from the player, wander along their heading, step out of the way of cars,
-// get knocked down or killed by cars, flee from danger, drop cash when they die and despawn beyond 150 m.
+// People, ported from the browser game's Ped class, hurtPed, updatePopulation and the gang code (index.html
+// "PEDESTRIANS & COPS", "gangs"):
+// - pedestrians appear on sidewalks 32-115 m from the player, wander along their heading, step out of the way of cars,
+//   get knocked down or killed by cars, flee from danger (gunfire, punches), drop cash when they die, despawn past 150 m;
+// - police officers (out of police cars) chase you: at one star they run up and arrest you (stand still within 1.9 m for
+//   1.1 s = BUSTED), at two or more they shoot from up to 28 m;
+// - Harbor Kings gang members roam Port Calusa and open fire when you come within 16 m or hurt one of them.
 // Game coordinates throughout (Unity x = -game x).
 public class Peds : MonoBehaviour
 {
@@ -13,19 +17,21 @@ public class Peds : MonoBehaviour
     public class Ped
     {
         public GameObject go; public HumanRig rig; public string design;
-        public bool active, dead, cop, gang;
-        public string state = "idle";
-        public float x, y, z, vx, vz, dir, hp, t, tx, tz, speed = 1.4f, scale = 1, fx, fz, punchT;
+        public bool active, dead, cop, gang, hostile, aimNow;
+        public string state = "idle", gun;
+        public float x, y, z, vx, vz, dir, hp, t, tx, tz, speed = 1.4f, scale = 1, fx, fz, punchT, fireT, bust;
         public HumanModels.Look look;
     }
     public readonly List<Ped> peds = new List<Ped>();
-    float popT;
+    float popT, gangWarn, arrestWarn;
     const float SW = 1.4f;
 
     void Awake() { Instance = this; }
 
     public float PX => player ? -player.position.x : 0;
     public float PZ => player ? player.position.z : 0;
+    float PY => player ? player.position.y - 1f : 0;
+    static bool PlayerInCar => Vehicles.Instance && Vehicles.Instance.PlayerCar;
 
     static float H(float x, float z) => CarSim.Surface != null ? CarSim.Surface(x, z) : 0;
 
@@ -34,16 +40,22 @@ public class Peds : MonoBehaviour
         if (WorldLoader.Instance == null || !WorldLoader.Instance.Ready || !RoadNet.Ready) return;
         float dt = Mathf.Min(Time.deltaTime, .05f);
         Population(dt);
-        foreach (var p in peds) if (p.active) UpdatePed(p, dt);
+        for (int i = 0; i < peds.Count; i++) if (peds[i].active) UpdatePed(peds[i], dt);
     }
 
-    // ---- population (updatePopulation, pickSidewalk)
+    // ---- population (updatePopulation, pickSidewalk, gangPopulation)
     void Population(float dt)
     {
         popT -= dt; if (popT > 0) return; popT = .35f;
-        int target = new[] { 16, 26, 36, 44 }[Mathf.Clamp(GameState.quality, 0, 3)], n = 0;
-        foreach (var p in peds) if (p.active) n++;
-        if (n < target && !Vehicles.InsideInterior) { var s = PickSidewalk(); if (s.HasValue) Activate(s.Value.x, s.Value.y); }
+        int target = new[] { 16, 26, 36, 44 }[Mathf.Clamp(GameState.quality, 0, 3)], n = 0, g = 0;
+        foreach (var p in peds) { if (!p.active) continue; if (p.gang) { if (!p.dead) g++; } else if (!p.cop) n++; }
+        if (Vehicles.InsideInterior) return;
+        if (n < target) { var s = PickSidewalk(); if (s.HasValue) Activate(s.Value.x, s.Value.y); }
+        if (RoadNet.ZoneName(PX, PZ) == "PORT CALUSA" && g < 6)
+        {
+            var q = PickSidewalk();
+            if (q.HasValue && RoadNet.ZoneName(q.Value.x, q.Value.y) == "PORT CALUSA") ActivateGang(q.Value.x, q.Value.y);
+        }
     }
 
     Vector2? PickSidewalk()
@@ -66,26 +78,45 @@ public class Peds : MonoBehaviour
 
     static float Dist(float ax, float az, float bx, float bz) => Mathf.Sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz));
 
-    public Ped Activate(float x, float z)
+    // activatePed / activateGang: reuse an inactive person of the same model, else make one (pool limits as in the game)
+    Ped Get(HumanModels.Look look, bool cop, bool gang)
     {
-        var look = HumanModels.RandomLook(x, z);
-        Ped p = peds.Find(q => !q.active && q.design == look.design);
+        int limit = cop ? 14 : gang ? 12 : 46, count = 0;
+        foreach (var q in peds) if (q.cop == cop && q.gang == gang) count++;
+        Ped p = peds.Find(q => !q.active && q.design == look.design && q.cop == cop && q.gang == gang);
         if (p == null)
         {
-            if (peds.Count >= 46)
+            if (count >= limit)
             {
-                var old = peds.Find(q => !q.active); if (old == null) return null;
+                var old = peds.Find(q => !q.active && q.cop == cop && q.gang == gang); if (old == null) return null;
                 Destroy(old.go); peds.Remove(old);
             }
-            p = new Ped { design = look.design, go = new GameObject("Ped " + look.design) };
+            p = new Ped { design = look.design, cop = cop, gang = gang, go = new GameObject((cop ? "Cop " : gang ? "Gang " : "Ped ") + look.design) };
             p.go.transform.SetParent(transform, false);
-            var ped = p; Spawn(ped);
+            Spawn(p);
             peds.Add(p);
         }
         p.look = look;
         if (p.rig) HumanModels.Apply(p.rig, look);
-        Init(p, x, z);
         return p;
+    }
+
+    public Ped Activate(float x, float z)
+    {
+        var p = Get(HumanModels.RandomLook(x, z), false, false); if (p == null) return null;
+        Init(p, x, z); return p;
+    }
+
+    public Ped ActivateCop(float x, float z)
+    {
+        var p = Get(HumanModels.CopLook(), true, false); if (p == null) return null;
+        Init(p, x, z); p.state = "chase"; p.speed = 6; return p;
+    }
+
+    public Ped ActivateGang(float x, float z)
+    {
+        var p = Get(HumanModels.GangLook(), false, true); if (p == null) return null;
+        Init(p, x, z); p.state = "gang"; return p;
     }
 
     async void Spawn(Ped p)
@@ -97,14 +128,17 @@ public class Peds : MonoBehaviour
 
     void Init(Ped p, float x, float z)
     {
-        p.active = true; p.dead = false; p.x = x; p.z = z; p.y = H(x, z); p.vx = p.vz = 0; p.hp = 70; p.state = "walk"; p.t = 0; p.punchT = 0;
-        p.speed = 1.1f + Random.value * .7f; p.scale = .93f + Random.value * .12f;
+        p.active = true; p.dead = false; p.x = x; p.z = z; p.y = H(x, z); p.vx = p.vz = 0; p.hp = p.cop ? 110 : 70; p.state = "walk"; p.t = 0; p.punchT = 0;
+        p.fireT = Random.value; p.bust = 0; p.hostile = false; p.aimNow = false;
+        if (p.gang) { p.scale = 1; p.hp = 90; p.speed = 1.2f + Random.value * .4f; p.gun = Random.value < .35f ? "smg" : "pistol"; }
+        else if (p.cop) { p.scale = 1; p.gun = "pistol"; }
+        else { p.speed = 1.1f + Random.value * .7f; p.scale = .93f + Random.value * .12f; p.gun = null; }
         p.go.transform.localScale = Vector3.one * p.scale; p.go.SetActive(true);
         if (p.rig) p.rig.SetVisible(true);
         p.dir = Random.value * Mathf.PI * 2; Pick(p);
     }
 
-    void Kill(Ped p) { p.active = false; p.go.SetActive(false); }
+    public void Kill(Ped p) { p.active = false; p.go.SetActive(false); }
 
     void Pick(Ped p)
     {
@@ -118,11 +152,14 @@ public class Peds : MonoBehaviour
         p.state = "flee"; p.fx = fx; p.fz = fz; p.t = t; p.speed = 5.8f;
     }
 
+    // after a respawn the police stop chasing (respawn in index.html)
+    public void StandDown() { foreach (var p in peds) if (p.active && p.cop && !p.dead) { p.state = "walk"; p.speed = 1.3f; Pick(p); } }
+
     void UpdatePed(Ped p, float dt)
     {
         float px = PX, pz = PZ, d2 = (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz);
         if (d2 > 150 * 150) { Kill(p); return; }
-        bool visible = d2 < 125 * 125;
+        bool visible = d2 < 125 * 125, aim = false;
         if (p.punchT > 0) p.punchT -= dt;
         if (p.dead)
         {
@@ -134,7 +171,11 @@ public class Peds : MonoBehaviour
         else if (p.state == "down")
         {
             p.t -= dt; p.vx *= 1 - 3 * dt; p.vz *= 1 - 3 * dt; p.x += p.vx * dt; p.z += p.vz * dt;
-            if (p.t < 0) { p.state = "flee"; p.t = 8; p.speed = 5.8f; p.fx = p.x - p.vx; p.fz = p.z - p.vz; }
+            if (p.t < 0)
+            {
+                if (p.gang) { p.state = "gang"; p.hostile = true; }
+                else { p.state = "flee"; p.t = 8; p.speed = 5.8f; p.fx = p.x - p.vx; p.fz = p.z - p.vz; }
+            }
         }
         else if (p.state == "flee")
         {
@@ -157,6 +198,8 @@ public class Peds : MonoBehaviour
                     if (rx * rx + rz * rz < 64) { float f = rx * c.vx + rz * c.vz; if (f > 0 && Mathf.Sqrt(rx * rx + rz * rz) < 7) { Flee(p, c.x, c.z, 3); break; } }
                 }
         }
+        else if (p.state == "chase") { CopUpdate(p, dt); aim = p.aimNow; }
+        else if (p.state == "gang") { GangUpdate(p, dt); aim = p.aimNow; }
         if (!p.dead && p.state != "down")
         {
             p.x += p.vx * dt; p.z += p.vz * dt;
@@ -169,8 +212,8 @@ public class Peds : MonoBehaviour
         // render
         var tr = p.go.transform;
         tr.position = new Vector3(-p.x, p.y, p.z);
-        float want = (p.dead || p.state == "down") ? -tr.eulerAngles.y * Mathf.Deg2Rad : p.dir;
         float cur = -tr.eulerAngles.y * Mathf.Deg2Rad;
+        float want = (p.dead || p.state == "down") ? cur : p.dir;
         cur += Mathf.DeltaAngle(cur * Mathf.Rad2Deg, want * Mathf.Rad2Deg) * Mathf.Deg2Rad * Mathf.Min(1, dt * 10);
         tr.rotation = Quaternion.Euler(0, -cur * Mathf.Rad2Deg, 0);
         if (p.rig)
@@ -179,28 +222,118 @@ public class Peds : MonoBehaviour
             if (visible)
             {
                 if (p.state == "down") p.rig.Animate(dt, 0, true, downTilt: -1.3f);
-                else p.rig.Animate(dt, p.dead ? 0 : Mathf.Sqrt(p.vx * p.vx + p.vz * p.vz), p.dead, false, p.punchT > 0 ? 1 - p.punchT / .35f : 0, p.cop ? "pistol" : null);
+                else p.rig.Animate(dt, p.dead ? 0 : Mathf.Sqrt(p.vx * p.vx + p.vz * p.vz), p.dead, aim, p.punchT > 0 ? 1 - p.punchT / .35f : 0, p.gun);
             }
         }
+    }
+
+    // ---- Ped.gangUpdate
+    void GangUpdate(Ped p, float dt)
+    {
+        float dx = PX - p.x, dz = PZ - p.z, d = Mathf.Sqrt(dx * dx + dz * dz); p.aimNow = false;
+        bool alive = GameState.alive && !Vehicles.InsideInterior;
+        if (!alive) p.hostile = false;
+        if (!p.hostile && d < 16 && alive)
+        {
+            p.hostile = true;
+            if (!(gangWarn > GameState.time)) { GameState.Toast("⚠ Harbor Kings turf — they're armed!", 2400); gangWarn = GameState.time + 25; }
+        }
+        if (p.hostile && d < 70)
+        {
+            p.dir = Mathf.Atan2(dx, dz);
+            if (d > 11) { p.vx = dx / d * 4.2f; p.vz = dz / d * 4.2f; }
+            else { float k = Mathf.Sin(GameState.time * .8f + p.x) * 1.6f; p.vx = Mathf.Cos(p.dir) * k; p.vz = -Mathf.Sin(p.dir) * k; }
+            if (d < 40)
+            {
+                p.aimNow = true; p.fireT -= dt;
+                if (p.fireT <= 0)
+                {
+                    p.fireT = (p.gun == "smg" ? .35f : .9f) + Random.value * .7f;
+                    var car = Vehicles.Instance ? Vehicles.Instance.PlayerCar : null;
+                    float acc = Mathf.Clamp(1 - d / 45, .05f, .4f) * (car != null && car.sim.Speed > 10 ? .5f : 1);
+                    MuzzleFlash(p);
+                    if (Random.value < acc) { if (car != null) { Vehicles.Instance.DamageCar(car, 3, "shot"); GameState.HurtPlayer(1.5f); } else GameState.HurtPlayer(4 + Random.value * 3); }
+                }
+            }
+            return;
+        }
+        float ex = p.tx - p.x, ez = p.tz - p.z, l = Mathf.Sqrt(ex * ex + ez * ez); p.t -= dt;
+        if (l < 1.5f || p.t < 0) { Pick(p); ex = p.tx - p.x; ez = p.tz - p.z; }
+        float L = Mathf.Sqrt(ex * ex + ez * ez); if (L < 1e-4f) L = 1;
+        p.vx = ex / L * p.speed; p.vz = ez / L * p.speed; p.dir = Mathf.Atan2(ex, ez);
+    }
+
+    // ---- Ped.copUpdate
+    void CopUpdate(Ped p, float dt)
+    {
+        float dx = PX - p.x, dz = PZ - p.z, d = Mathf.Sqrt(dx * dx + dz * dz); p.aimNow = false; p.dir = Mathf.Atan2(dx, dz);
+        bool inCar = PlayerInCar, alive = GameState.alive, inside = Vehicles.InsideInterior;
+        if (GameState.wanted <= 0) { p.state = "walk"; p.speed = 1.3f; Pick(p); return; }
+        if (GameState.wanted == 1)
+        {
+            float reach = 1.9f;
+            if (inCar || inside || !alive || d > 60) { p.vx = p.vz = 0; p.bust = Mathf.Max(0, p.bust - dt); return; }
+            if (d > reach - .5f) { p.vx = dx / d * 5.4f; p.vz = dz / d * 5.4f; } else p.vx = p.vz = 0;
+            if (d < 4 && !(arrestWarn > GameState.time)) { GameState.Toast("👮 \"Police! Stay where you are!\"", 1800); arrestWarn = GameState.time + 6; }
+            if (d < reach) { p.bust += dt; if (p.bust > 1.1f && !GameState.busted && Combat.Instance) Combat.Instance.Bust(); } else p.bust = Mathf.Max(0, p.bust - dt);
+            return;
+        }
+        float stopD = inCar ? 6 : 11;
+        if (d > stopD) { p.vx = dx / d * 6.2f; p.vz = dz / d * 6.2f; } else p.vx = p.vz = 0;
+        if (d < 28 && alive && !inside)
+        {
+            p.aimNow = true; p.fireT -= dt;
+            if (p.fireT <= 0)
+            {
+                p.fireT = (GameState.wanted >= 3 ? .7f : 1.2f) + Random.value * .6f;
+                var car = Vehicles.Instance ? Vehicles.Instance.PlayerCar : null;
+                float acc = Mathf.Clamp(1 - d / 32, .05f, .5f) * (car != null && car.sim.Speed > 10 ? .5f : 1);
+                MuzzleFlash(p);
+                if (Random.value < acc) { if (car != null) { Vehicles.Instance.DamageCar(car, 3, "shot"); GameState.HurtPlayer(2); } else GameState.HurtPlayer(5 + Random.value * 3); }
+            }
+        }
+        if (d < 1.9f && !inCar && alive) { p.bust += dt; if (p.bust > 1.1f && !GameState.busted && Combat.Instance) Combat.Instance.Bust(); }
+        else p.bust = Mathf.Max(0, p.bust - dt);
+    }
+
+    static void MuzzleFlash(Ped p)
+    {
+        FX.Emit(p.x + Mathf.Sin(p.dir) * .6f, p.y + 1.4f, p.z + Mathf.Cos(p.dir) * .6f, 0, 0, 0, .08f, .4f, .2f, FX.SPK, FX.SPK, 0, 1);
+        Combat.GunSound(p.x, p.y, p.z);
     }
 
     public void Die(Ped p, float sx, float sz, string src)
     {
         if (p.dead) return;
-        p.dead = true; p.state = "dead"; p.t = 12;
+        p.dead = true; p.state = "dead"; p.t = 12; p.aimNow = false;
         float dx = p.x - sx, dz = p.z - sz, l = Mathf.Sqrt(dx * dx + dz * dz); if (l < 1e-4f) l = 1;
         p.vx = dx / l * (src == "car" ? 5 : 2.5f); p.vz = dz / l * (src == "car" ? 5 : 2.5f);
         if (src == "water") p.t = 1;
-        if (!p.cop && !p.gang && Random.value < .55f) Pickups.Drop("cash", p.x, p.z, 5 + Random.Range(0, 60));
+        if (p.gang) { if (Random.value < .6f) Pickups.Drop("ammo", p.x, p.z, 15); Pickups.Drop("cash", p.x + .5f, p.z, 40 + Random.Range(0, 100)); }
+        else if (p.cop) { if (Random.value < .7f) Pickups.Drop("ammo", p.x, p.z, 12); Pickups.Drop("cash", p.x + .5f, p.z, 30 + Random.Range(0, 80)); }
+        else if (Random.value < .55f) Pickups.Drop("cash", p.x, p.z, 5 + Random.Range(0, 60));
     }
 
-    // hurtPed (car, punch, gun)
+    void AlertGang(Ped p) { foreach (var g in peds) if (g.active && g.gang && !g.dead && Dist(g.x, g.z, p.x, p.z) < 45) g.hostile = true; }
+
+    bool CopsNear(float r) { foreach (var c in peds) if (c.active && c.cop && !c.dead && Dist(c.x, c.z, PX, PZ) < r) return true; return false; }
+
+    // hurtPed (car, punch, gun, blast)
     public void Hurt(Ped p, float d, float sx, float sz, string src, bool byPlayer)
     {
         if (p.dead) return;
         p.hp -= d;
-        if (byPlayer) GameState.AddCrime(p.hp <= 0 ? 1.6f : .8f);
-        if (p.hp <= 0) { Die(p, sx, sz, src); if (byPlayer) GameState.AddCrime(1.4f); }
+        if (byPlayer) { if (p.cop) GameState.AddCrime(src == "gun" || src == "punch" ? 3 : 2); else if (p.gang) AlertGang(p); else GameState.AddCrime(p.hp <= 0 ? 1.6f : .8f); }
+        if (p.hp <= 0)
+        {
+            Die(p, sx, sz, src);
+            if (byPlayer)
+            {
+                if (p.cop) GameState.AddCrime(6);
+                else if (p.gang) { AlertGang(p); if (CopsNear(60)) GameState.AddCrime(.6f); }
+                else GameState.AddCrime(1.4f);
+            }
+        }
         else if (src == "car")
         {
             p.state = "down"; p.t = 1.5f + Random.value * 2;
@@ -209,7 +342,7 @@ public class Peds : MonoBehaviour
         }
         else if (!p.cop) Flee(p, sx, sz, 10);
         if (src == "gun" || src == "punch")
-            foreach (var o in peds) if (o.active && !o.dead && o != p && !o.cop && (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z) < 400) Flee(o, p.x, p.z, 9);
+            foreach (var o in peds) if (o.active && !o.dead && o != p && !o.cop && !o.gang && (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z) < 400) Flee(o, p.x, p.z, 9);
     }
 
     // carHitPeds: anyone in the car's footprint at more than 2.2 m/s gets hit

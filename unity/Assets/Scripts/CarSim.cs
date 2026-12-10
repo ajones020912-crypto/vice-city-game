@@ -18,6 +18,7 @@ public class CarSim
     public float x, y, z, h, vx, vz, yr, steer, wheelRot, lastAcc, vf, vl;
     public float thr, steerIn, hb; // inputs
     public bool braking, playerDriven;
+    public float hit;              // hardest wall impact (m/s) in the last Step, for crash damage
     public float Speed => Mathf.Sqrt(vx * vx + vz * vz);
 
     public static Func<float, float, float> Surface;   // game-space ground height (heightAt)
@@ -78,7 +79,7 @@ public class CarSim
 
         // static collisions against the game's building boxes
         Circles();
-        float r = hw + .08f;
+        float r = hw + .08f; hit = 0;
         for (int k = 0; k < 3; k++)
         {
             float px = circles[k, 0], pz = circles[k, 1];
@@ -90,7 +91,7 @@ public class CarSim
                 if (vn < 0)
                 {
                     vx -= 1.3f * vn * nx; vz -= 1.3f * vn * nz; vx *= .985f; vz *= .985f;
-                    float imp = -vn, nl = nx * cs - nz * sn, off = (k - 1) * -(t.L / 2f - .95f);
+                    float imp = -vn; hit = Mathf.Max(hit, imp); float nl = nx * cs - nz * sn, off = (k - 1) * -(t.L / 2f - .95f);
                     yr += off * nl * imp * .035f;
                 }
             }
@@ -109,10 +110,10 @@ public class CarSim
     }
 
     // Port of carCarCollide: three circles per car, mass-weighted push apart and impulse.
-    public static void Collide(CarSim a, CarSim b)
+    public static float Collide(CarSim a, CarSim b)
     {
-        float dx = b.x - a.x, dz = b.z - a.z;
-        if (dx * dx + dz * dz > 36f || Mathf.Abs(a.y - b.y) > 1.8f) return;
+        float imp = 0, dx = b.x - a.x, dz = b.z - a.z;
+        if (dx * dx + dz * dz > 36f || Mathf.Abs(a.y - b.y) > 1.8f) return 0;
         var ca = (float[,])a.Circles().Clone(); var cb = b.Circles();
         float r = a.t.W / 2f + b.t.W / 2f + .16f;
         for (int i = 0; i < 3; i++)
@@ -126,9 +127,11 @@ public class CarSim
                 float vrel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
                 if (vrel < 0)
                 {
+                    imp = Mathf.Max(imp, -vrel);
                     float j2 = -1.25f * vrel / (1f / ma + 1f / mb);
                     a.vx += j2 / ma * nx; a.vz += j2 / ma * nz; b.vx -= j2 / mb * nx; b.vz -= j2 / mb * nz;
                 }
             }
+        return imp;
     }
 }

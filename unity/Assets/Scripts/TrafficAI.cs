@@ -12,8 +12,10 @@ public static class TrafficAI
     public class AI
     {
         public RS rs; public readonly List<Pt> route = new List<Pt>();
-        public float vmax, rev, stuck;
+        public float vmax, rev, stuck, tPlan;
         public List<RoadNet.Node> path;
+        // police (spawnCopCar / the cop branch of controlAI)
+        public bool cop, offduty, patrol, direct, unloaded, remove;
     }
 
     // ---- pickTurn
@@ -94,26 +96,69 @@ public static class TrafficAI
         }
     }
 
-    // ---- controlAI (civilian traffic)
+    // ---- controlAI (traffic and police)
     public static void Control(CarController cc, float dt, float px, float pz, bool playerOnFoot)
     {
         var ai = cc.ai; var c = cc.sim; if (ai == null) return;
         var t = c.t; float sn = Mathf.Sin(c.h), cs = Mathf.Cos(c.h);
-        float vmax = ai.vmax, tx, tz;
+        float vmax = ai.vmax, tx = 0, tz = 0; bool direct = false;
+        // police behaviour: patrol until you are wanted, then route to you with A* and drive straight at you when close;
+        // on foot within 16 m the car stops and the officers get out
+        if (ai.cop)
+        {
+            var pcar = Vehicles.Instance.PlayerCar; bool inCar = pcar != null; int wanted = GameState.wanted;
+            float dp = Mathf.Sqrt((px - c.x) * (px - c.x) + (pz - c.z) * (pz - c.z));
+            if (wanted >= 2) ai.offduty = false;
+            else if (wanted == 1 && !cc.parkedCop) { bool sees = !inCar && GameState.alive && !Vehicles.InsideInterior && dp < 70; ai.offduty = !sees; if (!sees) ai.direct = false; }
+            if (ai.offduty) { vmax = 14; if (dp > (ai.patrol ? 320 : 150) && wanted == 0) { ai.remove = true; c.thr = 0; c.hb = 1; return; } }
+            else
+            {
+                vmax = Mathf.Clamp((inCar ? pcar.sim.Speed + 6 : 20) + 8, 16, 36);
+                ai.tPlan -= dt;
+                if (ai.tPlan <= 0 && dp > 38)
+                {
+                    ai.tPlan = 2.2f;
+                    int k = ai.route.FindIndex(q => q.rs != null);
+                    if (k >= 0) { ai.route.RemoveRange(k + 1, ai.route.Count - k - 1); ai.rs = ai.route[k].rs.Copy(); }
+                    var nx = RoadNet.NextCross(ai.rs.road, ai.rs.dir, ai.rs.s); var b = RoadNet.NodeNear(px, pz);
+                    var path = nx != null && b != null ? RoadNet.AStar(nx.node, b) : null; if (path != null) ai.path = path;
+                }
+                bool plWet = CarSim.Surface(px, pz) < CarSim.WaterLevel + .15f;
+                if (dp < 45 && !ai.direct && !plWet) ai.direct = true;
+                if (dp > 70 || plWet) ai.direct = false;
+                if (ai.direct)
+                {
+                    direct = true; tx = px; tz = pz;
+                    if (!inCar && dp < 16)
+                    {
+                        vmax = 0;
+                        if (c.Speed < 2 && !ai.unloaded)
+                        {
+                            ai.unloaded = true;
+                            if (Peds.Instance) for (int i = 0; i < cc.cops; i++) Peds.Instance.ActivateCop(c.x + Mathf.Cos(c.h) * (2.5f + i), c.z - Mathf.Sin(c.h) * (2.5f + i));
+                            cc.cops = 0; cc.occ = null; ai.offduty = false; cc.mode = "cop"; cc.parkedCop = true;
+                        }
+                    }
+                }
+            }
+        }
+        if (cc.parkedCop) { c.thr = 0; c.hb = 1; c.steerIn = 0; return; }
+        if (!direct) {
         if (ai.route.Count < 5) ExtendRoute(ai);
         var rt = ai.route.Count > 0 ? ai.route[0] : null;
         while (rt != null && rt.node == null && Mathf.Sqrt((rt.x - c.x) * (rt.x - c.x) + (rt.z - c.z) * (rt.z - c.z)) < 5 + c.Speed * .18f) { ai.route.RemoveAt(0); rt = ai.route.Count > 0 ? ai.route[0] : null; }
         if (rt != null && rt.node != null)
         {
             float d = Mathf.Sqrt((rt.x - c.x) * (rt.x - c.x) + (rt.z - c.z) * (rt.z - c.z));
-            bool mustStop = rt.node.sig && RoadNet.SigRed(rt.node, rt.axis), passedStop = ((rt.x - c.x) * sn + (rt.z - c.z) * cs) < -.5f;
+            bool mustStop = rt.node.sig && (!ai.cop || ai.offduty) && RoadNet.SigRed(rt.node, rt.axis), passedStop = ((rt.x - c.x) * sn + (rt.z - c.z) * cs) < -.5f;
             if (passedStop || (d < 2.2f && !mustStop)) { ai.route.RemoveAt(0); rt = ai.route.Count > 0 ? ai.route[0] : null; }
             else if (mustStop) vmax = Mathf.Min(vmax, Mathf.Sqrt(Mathf.Max(0, 2 * 4.5f * (d - 1.5f))));
         }
         if (rt == null) { c.thr = 0; c.hb = 1; return; }
-        if (rt.slow) vmax = Mathf.Min(vmax, 7.5f);
+        if (rt.slow) vmax = Mathf.Min(vmax, ai.cop ? 14 : 7.5f);
         tx = rt.x; tz = rt.z;
         if (ai.route.Count > 1 && Mathf.Sqrt((rt.x - c.x) * (rt.x - c.x) + (rt.z - c.z) * (rt.z - c.z)) < 8) { var r2 = ai.route[1]; tx = Mathf.Lerp(rt.x, r2.x, .45f); tz = Mathf.Lerp(rt.z, r2.z, .45f); }
+        }
 
         // steering (pure pursuit)
         float des = Mathf.Atan2(tx - c.x, tz - c.z), err = Wrap(des - c.h);
@@ -128,11 +173,14 @@ public static class TrafficAI
             float lf = dx * sn + dz * cs, ll = dx * cs - dz * sn;
             if (lf > 0 && lf < rng + hl + t.L / 2 && Mathf.Abs(ll) < t.W / 2 + hw + .5f) gap = Mathf.Min(gap, lf - hl - t.L / 2);
         }
-        foreach (var o in Vehicles.Instance.cars) if (o != cc) Chk(o.sim.x, o.sim.z, o.sim.t.L / 2, o.sim.t.W / 2);
+        foreach (var o in Vehicles.Instance.cars) if (o != cc && !o.dead) Chk(o.sim.x, o.sim.z, o.sim.t.L / 2, o.sim.t.W / 2);
         if (Peds.Instance) foreach (var p in Peds.Instance.peds) if (p.active && !p.dead) Chk(p.x, p.z, .3f, .35f);
         if (playerOnFoot) Chk(px, pz, .3f, .35f);
-        if (gap < 99) vmax = Mathf.Min(vmax, Mathf.Max(0, gap - 3.2f) * 1.5f);
+        if (gap < 99 && !(ai.cop && gap > 6)) vmax = Mathf.Min(vmax, Mathf.Max(0, gap - 3.2f) * 1.5f);
         { float la = 6 + Mathf.Max(0, c.vf) * .6f; if (CarSim.Surface(c.x + sn * la, c.z + cs * la) < CarSim.WaterLevel - .8f) vmax = Mathf.Min(vmax, 1.5f); }
+        if (ai.cop && ai.direct)
+            foreach (var col in WorldColliders.Query(c.x + sn * 6, c.z + cs * 6, 3))
+                if (WorldColliders.CircleBox(c.x + sn * 6, c.z + cs * 6, 2.2f, col, out _, out _, out _)) { vmax = Mathf.Min(vmax, 6); break; }
 
         // longitudinal control
         float vf = c.vf;
