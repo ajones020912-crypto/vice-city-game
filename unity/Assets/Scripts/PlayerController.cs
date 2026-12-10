@@ -17,6 +17,7 @@ public class PlayerController : MonoBehaviour
 
     void Update()
     {
+        if (WorldLoader.Instance != null && !WorldLoader.Instance.Ready) return; // wait for the world to stream in
         var cam = Camera.main;
         Vector3 fwd = cam ? Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized : Vector3.forward;
         Vector3 right = Vector3.Cross(Vector3.up, fwd);

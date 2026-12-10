@@ -1,0 +1,8 @@
+# Writes _x.html: a copy of index.html that exposes a few internals (height field, colliders, sky/water
+# uniforms) on window.__vc.__exp for the export scripts. _x.html is git-ignored via .git/info/exclude.
+import sys
+s = open('index.html').read()
+a = "document.getElementById('cont')&&(document.getElementById('cont').onclick=()=>window.__vcBegin(true));\n})();"
+assert s.count(a) == 1, 'anchor not found: update make-export-page.py'
+s = s.replace(a, a.replace("\n})();", "\ntry{G.__exp={heightAt,colAll,WS,waterU,skyU,WL,renderer};}catch(e){console.error('exp',e)}\n})();"), 1)
+open('_x.html', 'w').write(s)

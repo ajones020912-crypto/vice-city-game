@@ -35,7 +35,19 @@ public static class BuildScript
         PlayerSettings.stripEngineCode = false;
         PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.WebGL, ManagedStrippingLevel.Minimal);
         AlwaysIncludeShader("Standard");
-        AlwaysIncludeShader("Skybox/Procedural");
+
+        // Match the browser game's rendering: linear lighting (three.js linear workflow + sRGB output), WebGL 2
+        PlayerSettings.colorSpace = ColorSpace.Linear;
+        PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 });
+
+        // Shaders only looked up by name at runtime: the ported sky/water, the tone-mapping pass and glTFast's
+        // materials for the streamed world tiles. glTFast picks keyword variants per material, so save one
+        // material per combination in Resources to make sure each variant is compiled into the build.
+        AlwaysIncludeShader("ViceCity/Sky");
+        AlwaysIncludeShader("ViceCity/Water");
+        AlwaysIncludeShader("Hidden/ViceCity/Tonemap");
+        MakeGltfVariantMaterials();
 
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
@@ -47,6 +59,41 @@ public static class BuildScript
 
         Debug.Log($"WebGL build: {report.summary.result}, {report.summary.totalSize / (1024 * 1024)} MB, {report.summary.totalErrors} errors -> {output}");
         if (Application.isBatchMode) EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+    }
+
+    static void MakeGltfVariantMaterials()
+    {
+        const string dir = "Assets/Resources/GltfVariants";
+        Directory.CreateDirectory(dir);
+        string[] alpha = { null, "_ALPHATEST_ON", "_ALPHABLEND_ON" };
+        int n = 0;
+        var pbr = Shader.Find("glTF/PbrMetallicRoughness");
+        if (pbr != null)
+            for (int mask = 0; mask < 16; mask++)
+                foreach (var a in alpha)
+                {
+                    var m = new Material(pbr);
+                    if ((mask & 1) != 0) m.EnableKeyword("_EMISSION");
+                    if ((mask & 2) != 0) m.EnableKeyword("_TEXTURE_TRANSFORM");
+                    if ((mask & 4) != 0) m.EnableKeyword("_METALLICGLOSSMAP");
+                    if ((mask & 8) != 0) m.EnableKeyword("_NORMALMAP");
+                    if (a != null) m.EnableKeyword(a);
+                    AssetDatabase.CreateAsset(m, $"{dir}/pbr_{n++}.mat");
+                }
+        else Debug.LogError("glTF/PbrMetallicRoughness shader not found");
+        var unlit = Shader.Find("glTF/Unlit");
+        if (unlit != null)
+            for (int tt = 0; tt < 2; tt++)
+                foreach (var a in alpha)
+                {
+                    var m = new Material(unlit);
+                    if (tt == 1) m.EnableKeyword("_TEXTURE_TRANSFORM");
+                    if (a != null) m.EnableKeyword(a);
+                    AssetDatabase.CreateAsset(m, $"{dir}/unlit_{n++}.mat");
+                }
+        else Debug.LogError("glTF/Unlit shader not found");
+        AssetDatabase.SaveAssets();
+        Debug.Log($"Created {n} glTF variant materials");
     }
 
     static void AlwaysIncludeShader(string name)

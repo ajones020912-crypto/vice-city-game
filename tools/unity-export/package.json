@@ -1,0 +1,12 @@
+{
+  "name": "vice-city-unity-export",
+  "private": true,
+  "description": "Exports the browser game's world into the Unity project (see README.md)",
+  "dependencies": {
+    "@gltf-transform/core": "^4",
+    "@gltf-transform/extensions": "^4",
+    "@gltf-transform/functions": "^4",
+    "draco3dgltf": "^1.5.7",
+    "three": "0.128.0"
+  }
+}
