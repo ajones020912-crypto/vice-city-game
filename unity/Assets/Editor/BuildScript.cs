@@ -48,6 +48,7 @@ public static class BuildScript
         AlwaysIncludeShader("ViceCity/Water");
         AlwaysIncludeShader("Hidden/ViceCity/Tonemap");
         AlwaysIncludeShader("ViceCity/Lamp");
+        AlwaysIncludeShader("ViceCity/FX");
         MakeGltfVariantMaterials();
 
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

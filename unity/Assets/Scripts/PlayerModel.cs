@@ -30,6 +30,7 @@ public class PlayerModel : MonoBehaviour
         bool driving = Vehicles.Instance && Vehicles.Instance.PlayerCar;
         if (driving) return;
         float speed = pc ? pc.GroundSpeed : 0;
-        rig.Animate(Mathf.Min(Time.deltaTime, .05f), speed, !GameState.alive);
+        var c = Combat.Instance; string w = GameState.weapon == "fists" ? null : GameState.weapon;
+        rig.Animate(Mathf.Min(Time.deltaTime, .05f), speed, !GameState.alive, c && c.Aiming, c && c.punchT > 0 ? 1 - c.punchT / .35f : 0, w);
     }
 }

@@ -11,6 +11,11 @@ public class CarController : MonoBehaviour
     public int color;
     public bool keep;
     public TrafficAI.AI ai;
+    // damage (damageCar / explodeCar): hp from the car type, burning for 22 s after it explodes, wreck removed after 30 s
+    public float hp = 100, fire, wreckT, smokeT;
+    public bool dead, parkedCop;
+    public int cops;                  // officers inside a police car, unloaded when it stops near you
+    Light siren;
 
     struct Wheel { public Transform t; public Quaternion rest; }
     readonly List<Wheel> spin = new List<Wheel>(), steerPivots = new List<Wheel>();
@@ -38,6 +43,34 @@ public class CarController : MonoBehaviour
                     if (m.HasProperty("_Color")) m.SetColor("_Color", paint);
                 }
         }
+    }
+
+    // explodeCar: the body turns charred black
+    public void Wreck()
+    {
+        var black = GameState.Hex(0x1a1a1a);
+        foreach (var r in GetComponentsInChildren<Renderer>())
+            foreach (var m in r.materials)
+            {
+                if (m.HasProperty("baseColorFactor")) m.SetColor("baseColorFactor", black);
+                if (m.HasProperty("_Color")) m.SetColor("_Color", black);
+                if (m.HasProperty("emissiveFactor")) m.SetColor("emissiveFactor", Color.black);
+            }
+        if (siren) siren.enabled = false;
+    }
+
+    // police light bar: alternating red / blue while the car is on a call
+    public void Siren(bool on)
+    {
+        if (on && !siren)
+        {
+            siren = new GameObject("Siren").AddComponent<Light>();
+            siren.type = LightType.Point; siren.range = 14; siren.intensity = 3.5f; siren.shadows = LightShadows.None;
+            siren.transform.SetParent(transform, false); siren.transform.localPosition = new Vector3(0, 2f, 0);
+        }
+        if (!siren) return;
+        siren.enabled = on;
+        if (on) siren.color = Mathf.FloorToInt(GameState.time * 6) % 2 == 0 ? new Color(1, .1f, .15f) : new Color(.15f, .35f, 1);
     }
 
     void Awake()

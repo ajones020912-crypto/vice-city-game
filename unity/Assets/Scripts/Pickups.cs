@@ -53,6 +53,11 @@ public class Pickups : MonoBehaviour
                     if (p.kind == "cash") { GameState.cash += (int)p.val; GameState.Toast("+$" + (int)p.val, 1200); }
                     else if (p.kind == "health") GameState.hp = Mathf.Min(100, GameState.hp + p.val);
                     else if (p.kind == "armor") GameState.armor = Mathf.Min(100, GameState.armor + p.val);
+                    else if (p.kind == "ammo")
+                    {
+                        string k = GameState.weapon != "fists" ? GameState.weapon : GameState.owned.Contains("smg") ? "smg" : "pistol";
+                        GameState.ammo[k] += (int)p.val; GameState.Toast("+" + (int)p.val + " ammo", 1200);
+                    }
                 }
                 Destroy(p.go); items.RemoveAt(i);
             }

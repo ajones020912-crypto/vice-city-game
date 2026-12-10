@@ -75,6 +75,25 @@ public class Hud : MonoBehaviour
 
         // damage flash
         if (GameState.flash > 0) { GUI.color = new Color(1, 0, 0, Mathf.Min(.35f, GameState.flash) * .8f); GUI.DrawTexture(new Rect(0, 0, W, H), white); GUI.color = Color.white; }
+        // crosshair (#cross): on foot with a gun
+        if (GameState.alive && car == null && GameState.weapon != "fists")
+        {
+            GUI.color = new Color(1, 1, 1, .85f);
+            GUI.DrawTexture(new Rect(W / 2 - 1, H / 2 - 11, 2, 22), white); GUI.DrawTexture(new Rect(W / 2 - 11, H / 2 - 1, 22, 2), white);
+            GUI.color = Color.white;
+        }
+        // WASTED / BUSTED (#big) and the respawn fade
+        if (!string.IsNullOrEmpty(GameState.banner))
+        {
+            GUI.color = new Color(0, 0, 0, .4f); GUI.DrawTexture(new Rect(0, 0, W, H), white); GUI.color = Color.white;
+            var big = new GUIStyle(GUI.skin.label) { fontSize = 64, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            string t = string.Join(" ", GameState.banner.ToCharArray());
+            big.normal.textColor = Color.black;
+            GUI.Label(new Rect(0, 4, W, H), t, big);
+            big.normal.textColor = GameState.bannerColor;
+            GUI.Label(new Rect(0, 0, W, H), t, big);
+        }
+        if (GameState.fade > 0) { GUI.color = new Color(0, 0, 0, GameState.fade); GUI.DrawTexture(new Rect(0, 0, W, H), white); GUI.color = Color.white; }
 
         // ---- status panel
         var P = new Rect(12, 12, 271, 300);
@@ -106,14 +125,15 @@ public class Hud : MonoBehaviour
         for (int i = 0; i < 6; i++)
         {
             bool lit = i < GameState.wanted;
-            star.normal.textColor = lit ? (flashStars ? C("#ff5d6e") : C("#ffd34d")) : C("#6d7a8566");
-            GUI.Label(new Rect(x + i * 20, y, 22, 24), "★", star);
+            GUI.color = lit ? (flashStars ? C("#ff5d6e") : C("#ffd34d")) : C("#6d7a8566");
+            GUI.DrawTexture(new Rect(x + i * 20, y + 2, 18, 18), StarTex);
+            GUI.color = Color.white;
         }
         y += 34;
         var wpnStyle = new GUIStyle(txt); wpnStyle.normal.textColor = C("#ffe17a");
-        GUI.Label(new Rect(x, y, w, 20), GameState.weapon == "fists" ? "Fists" : GameState.weapon, wpnStyle); y += 24;
+        GUI.Label(new Rect(x, y, w, 20), GameState.weapon == "fists" ? "Fists" : GameState.WEAP[GameState.weapon].name + " · " + GameState.ammo[GameState.weapon], wpnStyle); y += 24;
         var zoneStyle = new GUIStyle(txt) { fontSize = 12 }; zoneStyle.normal.textColor = C("#d7e3ea");
-        GUI.Label(new Rect(x, y, w, 16), RoadNet.ZoneName(gx, gz) + (car != null ? " · HP 100%" : ""), zoneStyle);
+        GUI.Label(new Rect(x, y, w, 16), RoadNet.ZoneName(gx, gz) + (car != null ? " · HP " + Mathf.Max(0, Mathf.RoundToInt(car.hp / Mathf.Max(1, car.sim.t.hp) * 100)) + "%" : ""), zoneStyle);
 
         // ---- minimap
         float heading = car != null ? car.sim.h : (player ? -player.eulerAngles.y * Mathf.Deg2Rad : 0);
@@ -137,13 +157,13 @@ public class Hud : MonoBehaviour
         for (int i = GameState.notices.Count - 1; i >= 0; i--) if (GameState.notices[i].until < Time.unscaledTime) GameState.notices.RemoveAt(i);
         foreach (var n in GameState.notices)
         {
-            float th = noticeText.CalcHeight(new GUIContent(n.text), nw - 30);
+            string nt = Clean(n.text); float th = noticeText.CalcHeight(new GUIContent(nt), nw - 30);
             var r = new Rect(W / 2 - nw / 2, ny, nw, th + 30);
             Box(r, noticeTex, 12);
             if (Event.current.type == EventType.Repaint) { GUI.color = n.tone; GUI.DrawTexture(new Rect(r.x, r.y + 4, 3, r.height - 8), white); GUI.color = Color.white; }
             noticeLabel.normal.textColor = n.tone;
             GUI.Label(new Rect(r.x + 15, r.y + 8, nw - 30, 14), n.label, noticeLabel);
-            GUI.Label(new Rect(r.x + 15, r.y + 22, nw - 30, th), n.text, noticeText);
+            GUI.Label(new Rect(r.x + 15, r.y + 22, nw - 30, th), nt, noticeText);
             ny += r.height + 8;
         }
 
@@ -198,6 +218,49 @@ public class Hud : MonoBehaviour
         GUI.Label(new Rect(r.x, r.y + 44, r.width, 34), mph.ToString("0"), big);
         GUI.Label(new Rect(r.x, r.y + 80, r.width, 16), "MPH · " + Mathf.Round(car.sim.Speed * 3.6f) + " km/h", new GUIStyle(small) { alignment = TextAnchor.MiddleCenter });
         GUI.Label(new Rect(r.x, r.y + 97, r.width, 16), car.sim.t.name, new GUIStyle(small) { alignment = TextAnchor.MiddleCenter, normal = { textColor = C("#e7f1f6") } });
+    }
+
+    // the WebGL build's font has no star or emoji glyphs: stars become *, pictographs are dropped
+    public static string Clean(string s)
+    {
+        var sb = new System.Text.StringBuilder(s.Length);
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (c == '★') sb.Append('*');
+            else if (char.IsSurrogate(c) || (c >= 0x2190 && c <= 0x2BFF && c != '↑') || c == 0xFE0F || c == 0x200D) continue;
+            else sb.Append(c);
+        }
+        return sb.ToString().Trim();
+    }
+
+    // five-pointed star, drawn once into a texture (supersampled point-in-polygon)
+    static Texture2D starTex;
+    static Texture2D StarTex
+    {
+        get
+        {
+            if (starTex) return starTex;
+            const int N = 48; starTex = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var pts = new Vector2[10];
+            for (int k = 0; k < 10; k++) { float a = Mathf.PI / 2 + k * Mathf.PI / 5, r = k % 2 == 0 ? .5f : .2f; pts[k] = new Vector2(.5f + Mathf.Cos(a) * r, .48f + Mathf.Sin(a) * r); }
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    int hit = 0;
+                    for (int sy = 0; sy < 4; sy++) for (int sx = 0; sx < 4; sx++)
+                    {
+                        float u = (x + (sx + .5f) / 4) / N, v = (y + (sy + .5f) / 4) / N; bool inside = false;
+                        for (int i = 0, j = 9; i < 10; j = i++)
+                            if ((pts[i].y > v) != (pts[j].y > v) && u < (pts[j].x - pts[i].x) * (v - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) inside = !inside;
+                        if (inside) hit++;
+                    }
+                    px[y * N + x] = new Color(1, 1, 1, hit / 16f);
+                }
+            starTex.SetPixels(px); starTex.Apply();
+            return starTex;
+        }
     }
 
     Texture2D rounded24;
