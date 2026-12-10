@@ -35,6 +35,7 @@ public static class BuildScript
         PlayerSettings.stripEngineCode = false;
         PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.WebGL, ManagedStrippingLevel.Minimal);
         AlwaysIncludeShader("Standard");
+        AlwaysIncludeShader("Skybox/Procedural");
 
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
