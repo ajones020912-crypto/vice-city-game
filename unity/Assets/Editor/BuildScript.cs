@@ -30,6 +30,12 @@ public static class BuildScript
         PlayerSettings.WebGL.decompressionFallback = true;
         PlayerSettings.WebGL.dataCaching = true;
 
+        // The starter scene is built entirely in code, so the build can't see which engine parts it uses:
+        // keep the engine code (colliders that CreatePrimitive adds) and always include the default shader.
+        PlayerSettings.stripEngineCode = false;
+        PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.WebGL, ManagedStrippingLevel.Minimal);
+        AlwaysIncludeShader("Standard");
+
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = new[] { ScenePath },
@@ -40,6 +46,22 @@ public static class BuildScript
 
         Debug.Log($"WebGL build: {report.summary.result}, {report.summary.totalSize / (1024 * 1024)} MB, {report.summary.totalErrors} errors -> {output}");
         if (Application.isBatchMode) EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+    }
+
+    static void AlwaysIncludeShader(string name)
+    {
+        var shader = Shader.Find(name);
+        if (shader == null) { Debug.LogWarning($"Shader {name} not found"); return; }
+        var gs = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.GraphicsSettings>("ProjectSettings/GraphicsSettings.asset");
+        if (gs == null) { Debug.LogWarning("GraphicsSettings asset not found"); return; }
+        var so = new SerializedObject(gs);
+        var list = so.FindProperty("m_AlwaysIncludedShaders");
+        for (int i = 0; i < list.arraySize; i++)
+            if (list.GetArrayElementAtIndex(i).objectReferenceValue == shader) return;
+        list.InsertArrayElementAtIndex(list.arraySize);
+        list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = shader;
+        so.ApplyModifiedProperties();
+        AssetDatabase.SaveAssets();
     }
 
     static string Arg(string name)

@@ -1,0 +1,5 @@
+<!-- Keep engine modules the code-built scene uses, so WebGL code stripping can't remove them. -->
+<linker>
+  <assembly fullname="UnityEngine.PhysicsModule" preserve="all"/>
+  <assembly fullname="UnityEngine.CoreModule" preserve="all"/>
+</linker>
