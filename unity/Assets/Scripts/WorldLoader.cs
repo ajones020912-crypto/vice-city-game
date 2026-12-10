@@ -86,6 +86,8 @@ public class WorldLoader : MonoBehaviour
             player.position = new Vector3(s.x, Mathf.Max(gy, s.y) + 1.05f, s.z);
             player.rotation = Quaternion.Euler(0, -env.spawnYaw * Mathf.Rad2Deg, 0);
             if (cc) cc.enabled = true;
+            var fc = cam ? cam.GetComponent<FollowCamera>() : null;
+            if (fc) fc.SnapBehind();
         }
         StartCoroutine(Stream());
         float t0 = Time.realtimeSinceStartup;
