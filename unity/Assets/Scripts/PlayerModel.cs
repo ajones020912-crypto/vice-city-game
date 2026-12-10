@@ -6,6 +6,7 @@ using UnityEngine;
 public class PlayerModel : MonoBehaviour
 {
     public Renderer placeholder;
+    public bool Loaded { get; private set; }
 
     async void Start()
     {
@@ -15,7 +16,8 @@ public class PlayerModel : MonoBehaviour
         var holder = new GameObject("Model").transform;
         holder.SetParent(transform, false);
         holder.localPosition = new Vector3(0, -1f, 0); // controller centre is 1 m above the feet
-        if (await gltf.InstantiateMainSceneAsync(holder) && placeholder) placeholder.enabled = false;
+        if (await gltf.InstantiateMainSceneAsync(holder)) { Loaded = true; if (placeholder) placeholder.enabled = false; }
+        if (Vehicles.Instance && Vehicles.Instance.PlayerCar) foreach (var r in holder.GetComponentsInChildren<Renderer>()) r.enabled = false;
         foreach (var r in holder.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
     }
 }

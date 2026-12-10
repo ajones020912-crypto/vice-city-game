@@ -13,6 +13,8 @@ node run-export.js raw                  # world tiles (GLB, uncompressed) -> raw
 node compress.mjs raw out               # Draco + shared textures -> out/tiles, out/tex, out/index.json
 node run-cols.js out                    # height field + building boxes -> out/heights.bin, out/world.json
 node run-sky.js out                     # sky/water/light values + textures -> out/env.json, out/*.png
+node run-cars.js out                    # car models + handling + parked cars -> out/cars/
+for f in out/cars/*.raw.glb; do node cplayer.mjs $f ${f%.raw.glb}.glb && rm $f; done
 node run-player.js out && node cplayer.mjs out/player.glb out/player_c.glb && mv out/player_c.glb out/player.glb
 python3 finalize.py out
 rm -rf ../../unity/Assets/StreamingAssets/World && cp -r out ../../unity/Assets/StreamingAssets/World

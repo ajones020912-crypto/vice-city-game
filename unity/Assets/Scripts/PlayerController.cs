@@ -4,8 +4,8 @@ using UnityEngine;
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
 {
-    public float walkSpeed = 4.5f;
-    public float runSpeed = 8.5f;
+    public float walkSpeed = 3.7f;   // browser game on-foot speeds
+    public float runSpeed = 7.6f;
     public float jumpSpeed = 6f;
     public float gravity = 20f;
     public float turnSpeed = 12f;
