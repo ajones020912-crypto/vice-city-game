@@ -1,0 +1,78 @@
+name: Unity WebGL build
+# Builds the Unity project in unity/ for the web and publishes the result to the `unity-webgl` branch, which a Render
+# static site serves. Runs only when something in unity/ (or this file) changes, or by hand from the Actions tab.
+# Until the Unity license secrets are added (see unity/README.md) the build is skipped instead of failing.
+on:
+  push:
+    branches: [main]
+    paths: ['unity/**', '.github/workflows/unity-webgl-build.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: unity-webgl-build
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.license.outputs.ready }}
+    steps:
+      - id: license
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ] && [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Unity license secrets are not set yet (UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD) - skipping the build. See unity/README.md."
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # The Unity build image is large; the default runner needs room
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          df -h /
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Unity Library folder
+        uses: actions/cache@v4
+        with:
+          path: unity/Library
+          key: unity-library-webgl-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: unity-library-webgl-
+
+      - name: Build WebGL
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          targetPlatform: WebGL
+          buildName: WebGL
+          buildsPath: build
+          buildMethod: BuildScript.BuildWebGL
+
+      - name: Publish to the unity-webgl branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: unity-webgl
+          publish_dir: build/WebGL/WebGL
+          force_orphan: true
+          commit_message: 'Unity WebGL build from ${{ github.sha }}'
