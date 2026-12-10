@@ -39,6 +39,10 @@ public static class ViceCityBootstrap
         var combat = vehicles.gameObject.AddComponent<Combat>();
         combat.player = player.transform; combat.follow = follow;
         vehicles.gameObject.AddComponent<FX>();
+        var interiors = new GameObject("Interiors").AddComponent<Interiors>();
+        interiors.player = player.transform; interiors.follow = follow;
+        interiors.gameObject.AddComponent<Shops>();
+        interiors.gameObject.AddComponent<Missions>().player = player.transform;
         if (Object.FindFirstObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
         var world = new GameObject("World").AddComponent<WorldLoader>();

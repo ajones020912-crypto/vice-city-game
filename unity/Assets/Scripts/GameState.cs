@@ -31,6 +31,42 @@ public static class GameState
 
     // ---- big centre banner (WASTED / BUSTED) and the black fade used when respawning
     public static string banner; public static Color bannerColor; public static float fade;
+
+    // ---- inventory and progress (pl.* in index.html)
+    public static int medkits = 0, shirt = -1, pants = -1;      // -1: the character's own clothes
+    public static readonly List<string> jewelry = new List<string>();
+    public static readonly HashSet<string> missionsDone = new HashSet<string>();
+    public static float lastRobT = -1;
+    public static readonly Dictionary<string, float> robberyCooldowns = new Dictionary<string, float>();
+    public static System.Action ClothesChanged;
+
+    public static void AddRep(int n)
+    {
+        string before = Tier(rep); rep += n; string after = Tier(rep);
+        if (after != before) ShowBanner("REPUTATION UP", after.ToUpperInvariant() + " — new gear & missions unlocked", new Color(1, .51f, .74f));
+    }
+
+    // ---- showBanner: big centre card (MISSION PASSED etc.), queued
+    public class Banner { public string title, sub; public Color col; public float ms, start; }
+    public static readonly List<Banner> banners = new List<Banner>();
+    public static void ShowBanner(string title, string sub, Color? col = null, float ms = 3600)
+    {
+        banners.Add(new Banner { title = title, sub = sub ?? "", col = col ?? new Color(1, .82f, .23f), ms = ms, start = -1 });
+    }
+    public static Banner CurrentBanner()
+    {
+        while (banners.Count > 0)
+        {
+            var b = banners[0];
+            if (b.start < 0) b.start = Time.unscaledTime;
+            if (Time.unscaledTime - b.start < b.ms / 1000f) return b;
+            banners.RemoveAt(0);
+        }
+        return null;
+    }
+
+    // ---- mission objective panel (#goal)
+    public static string objTitle, objText; public static float objHideAt = -1;
     public static float flash;         // G.flash: red damage flash
 
     // ---- notices (toast in the game)

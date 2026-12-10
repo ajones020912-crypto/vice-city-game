@@ -105,7 +105,7 @@ public class Minimap : MonoBehaviour
             GUI.color = C("#0c1824"); GUI.DrawTexture(R, white); GUI.color = Color.white;
         }
         GUI.Label(new Rect(R.x + 12, R.y + 9, 150, 14), GameState.wanted > 0 ? "WANTED " + GameState.wanted : "LOCAL MAP", head);
-        GUI.Label(new Rect(R.x + Wd - 112, R.y + 9, 100, 14), "N ↑", new GUIStyle(head) { alignment = TextAnchor.UpperRight, normal = { textColor = C("#e7f3f4") } });
+        GUI.Label(new Rect(R.x + Wd - 112, R.y + 9, 100, 14), "N ^", new GUIStyle(head) { alignment = TextAnchor.UpperRight, normal = { textColor = C("#e7f3f4") } });
 
         GUI.BeginGroup(new Rect(R.x, R.y + top, Wd, bottom - top));
         if (Event.current.type == EventType.Repaint)
@@ -132,6 +132,25 @@ public class Minimap : MonoBehaviour
                         else if (!loading.Contains(key)) StartCoroutine(LoadTile(row, col));
                     }
             }
+            // blips: shop doors (small, their marker colour), mission givers (yellow), current objective (pink, pinned to the edge)
+            Vector2 Pt(float x, float z) => new Vector2(cx - (z - az) * scale, ocy + (x - ax) * scale);
+            void Blip(float x, float z, Color c, float sz, bool edge)
+            {
+                var q = Pt(x, z);
+                if (edge) { q.x = Mathf.Clamp(q.x, sz, Wd - sz); q.y = Mathf.Clamp(q.y, sz, bottom - top - sz); }
+                else if (q.x < -sz || q.y < -sz || q.x > Wd + sz || q.y > bottom - top + sz) return;
+                GUI.color = new Color(0, 0, 0, .6f); GUI.DrawTexture(new Rect(q.x - sz / 2 - 1, q.y - sz / 2 - 1, sz + 2, sz + 2), white);
+                GUI.color = c; GUI.DrawTexture(new Rect(q.x - sz / 2, q.y - sz / 2, sz, sz), white);
+            }
+            var I = Interiors.Instance;
+            if (I != null && I.Ready) foreach (var d in I.doors) { ColorUtility.TryParseHtmlString(d.col, out var dc); Blip(d.x, d.z, dc, 5, false); }
+            var M = Missions.Instance;
+            if (M != null)
+            {
+                foreach (var g in M.GiverSpots) Blip(g.x, g.y, C("#ffe17a"), 8, false);
+                if (M.Target.HasValue) Blip(M.Target.Value.x, M.Target.Value.y, C("#ff4f9a"), 9, true);
+            }
+            GUI.color = Color.white;
             // player arrow: canvas rotation -(h) - PI/2 applied to an arrow pointing up
             var pivot = new Vector2(cx, ocy);
             var m = GUI.matrix;

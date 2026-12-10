@@ -17,7 +17,7 @@ public class Peds : MonoBehaviour
     public class Ped
     {
         public GameObject go; public HumanRig rig; public string design;
-        public bool active, dead, cop, gang, hostile, aimNow;
+        public bool active, dead, cop, gang, hostile, aimNow, mission;
         public string state = "idle", gun;
         public float x, y, z, vx, vz, dir, hp, t, tx, tz, speed = 1.4f, scale = 1, fx, fz, punchT, fireT, bust;
         public HumanModels.Look look;
@@ -138,7 +138,8 @@ public class Peds : MonoBehaviour
         p.dir = Random.value * Mathf.PI * 2; Pick(p);
     }
 
-    public void Kill(Ped p) { p.active = false; p.go.SetActive(false); }
+    public void Kill(Ped p) { p.active = false; p.mission = false; p.go.SetActive(false); }
+    public static System.Action GangDied;   // Turf War counts Harbor Kings kills
 
     void Pick(Ped p)
     {
@@ -158,7 +159,7 @@ public class Peds : MonoBehaviour
     void UpdatePed(Ped p, float dt)
     {
         float px = PX, pz = PZ, d2 = (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz);
-        if (d2 > 150 * 150) { Kill(p); return; }
+        if (d2 > 150 * 150 && !p.mission) { Kill(p); return; }
         bool visible = d2 < 125 * 125, aim = false;
         if (p.punchT > 0) p.punchT -= dt;
         if (p.dead)
@@ -306,6 +307,7 @@ public class Peds : MonoBehaviour
     {
         if (p.dead) return;
         p.dead = true; p.state = "dead"; p.t = 12; p.aimNow = false;
+        if (p.gang) GangDied?.Invoke();
         float dx = p.x - sx, dz = p.z - sz, l = Mathf.Sqrt(dx * dx + dz * dz); if (l < 1e-4f) l = 1;
         p.vx = dx / l * (src == "car" ? 5 : 2.5f); p.vz = dz / l * (src == "car" ? 5 : 2.5f);
         if (src == "water") p.t = 1;
