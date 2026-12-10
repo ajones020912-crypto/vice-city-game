@@ -22,8 +22,8 @@ public static class RoadNet
     [Serializable] public class Head { public int n; public string axis; public float x, z, y, a; }
     [Serializable] class Region { public string n; public float x0, z0, x1, z1; }
     [Serializable] class Shore { public float x0, dx; public float[] z; }
-    [Serializable] class Lim { public float city, hwy, dirt; }
-    [Serializable] class NetFile { public Road[] roads; public Node[] nodes; public Head[] heads; public Region[] regions; public Shore shore; public Lim lim; public float cyc; }
+    [Serializable] class Limits { public float city, hwy, dirt; }
+    [Serializable] class NetFile { public Road[] roads; public Node[] nodes; public Head[] heads; public Region[] regions; public Shore shore; public Limits lim; public float cyc; }
 
     public static Road[] roads = new Road[0];
     public static Node[] nodes = new Node[0];
