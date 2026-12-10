@@ -125,8 +125,9 @@ public class Hud : MonoBehaviour
         for (int i = 0; i < 6; i++)
         {
             bool lit = i < GameState.wanted;
-            star.normal.textColor = lit ? (flashStars ? C("#ff5d6e") : C("#ffd34d")) : C("#6d7a8566");
-            GUI.Label(new Rect(x + i * 20, y, 22, 24), "★", star);
+            GUI.color = lit ? (flashStars ? C("#ff5d6e") : C("#ffd34d")) : C("#6d7a8566");
+            GUI.DrawTexture(new Rect(x + i * 20, y + 2, 18, 18), StarTex);
+            GUI.color = Color.white;
         }
         y += 34;
         var wpnStyle = new GUIStyle(txt); wpnStyle.normal.textColor = C("#ffe17a");
@@ -156,13 +157,13 @@ public class Hud : MonoBehaviour
         for (int i = GameState.notices.Count - 1; i >= 0; i--) if (GameState.notices[i].until < Time.unscaledTime) GameState.notices.RemoveAt(i);
         foreach (var n in GameState.notices)
         {
-            float th = noticeText.CalcHeight(new GUIContent(n.text), nw - 30);
+            string nt = Clean(n.text); float th = noticeText.CalcHeight(new GUIContent(nt), nw - 30);
             var r = new Rect(W / 2 - nw / 2, ny, nw, th + 30);
             Box(r, noticeTex, 12);
             if (Event.current.type == EventType.Repaint) { GUI.color = n.tone; GUI.DrawTexture(new Rect(r.x, r.y + 4, 3, r.height - 8), white); GUI.color = Color.white; }
             noticeLabel.normal.textColor = n.tone;
             GUI.Label(new Rect(r.x + 15, r.y + 8, nw - 30, 14), n.label, noticeLabel);
-            GUI.Label(new Rect(r.x + 15, r.y + 22, nw - 30, th), n.text, noticeText);
+            GUI.Label(new Rect(r.x + 15, r.y + 22, nw - 30, th), nt, noticeText);
             ny += r.height + 8;
         }
 
@@ -217,6 +218,49 @@ public class Hud : MonoBehaviour
         GUI.Label(new Rect(r.x, r.y + 44, r.width, 34), mph.ToString("0"), big);
         GUI.Label(new Rect(r.x, r.y + 80, r.width, 16), "MPH · " + Mathf.Round(car.sim.Speed * 3.6f) + " km/h", new GUIStyle(small) { alignment = TextAnchor.MiddleCenter });
         GUI.Label(new Rect(r.x, r.y + 97, r.width, 16), car.sim.t.name, new GUIStyle(small) { alignment = TextAnchor.MiddleCenter, normal = { textColor = C("#e7f1f6") } });
+    }
+
+    // the WebGL build's font has no star or emoji glyphs: stars become *, pictographs are dropped
+    public static string Clean(string s)
+    {
+        var sb = new System.Text.StringBuilder(s.Length);
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (c == '★') sb.Append('*');
+            else if (char.IsSurrogate(c) || (c >= 0x2190 && c <= 0x2BFF && c != '↑') || c == 0xFE0F || c == 0x200D) continue;
+            else sb.Append(c);
+        }
+        return sb.ToString().Trim();
+    }
+
+    // five-pointed star, drawn once into a texture (supersampled point-in-polygon)
+    static Texture2D starTex;
+    static Texture2D StarTex
+    {
+        get
+        {
+            if (starTex) return starTex;
+            const int N = 48; starTex = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var pts = new Vector2[10];
+            for (int k = 0; k < 10; k++) { float a = Mathf.PI / 2 + k * Mathf.PI / 5, r = k % 2 == 0 ? .5f : .2f; pts[k] = new Vector2(.5f + Mathf.Cos(a) * r, .48f + Mathf.Sin(a) * r); }
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    int hit = 0;
+                    for (int sy = 0; sy < 4; sy++) for (int sx = 0; sx < 4; sx++)
+                    {
+                        float u = (x + (sx + .5f) / 4) / N, v = (y + (sy + .5f) / 4) / N; bool inside = false;
+                        for (int i = 0, j = 9; i < 10; j = i++)
+                            if ((pts[i].y > v) != (pts[j].y > v) && u < (pts[j].x - pts[i].x) * (v - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) inside = !inside;
+                        if (inside) hit++;
+                    }
+                    px[y * N + x] = new Color(1, 1, 1, hit / 16f);
+                }
+            starTex.SetPixels(px); starTex.Apply();
+            return starTex;
+        }
     }
 
     Texture2D rounded24;
