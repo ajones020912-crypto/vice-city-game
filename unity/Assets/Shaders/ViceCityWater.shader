@@ -1,0 +1,80 @@
+// Port of the browser game's water ShaderMaterial: animated normals, fresnel sky reflection, sun glint,
+// shallow/deep/swamp colours from the exported depth texture, shoreline foam and its own distance fog.
+// World positions are converted to the browser game's axes (x flipped) so waves and depth lookups match.
+Shader "ViceCity/Water"
+{
+    Properties
+    {
+        _DepthTex ("Depth (R) swamp (G)", 2D) = "black" {}
+        _SkyTop ("Sky top (linear)", Vector) = (0.2, 0.48, 0.9, 0)
+        _SkyHor ("Sky horizon (linear)", Vector) = (0.72, 0.86, 0.96, 0)
+        _SunDir ("Sun dir (game axes)", Vector) = (0.77, 0.52, 0.37, 0)
+        _FogColor ("Fog colour (linear)", Vector) = (0.72, 0.86, 0.96, 0)
+        _FogNear ("Fog near", Float) = 300
+        _FogFar ("Fog far", Float) = 1600
+        _WS ("Half world size", Float) = 8000
+        _Night ("Night", Float) = 0
+    }
+    SubShader
+    {
+        Tags { "Queue" = "Transparent" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
+        Blend SrcAlpha OneMinusSrcAlpha
+        ZWrite Off
+        Cull Off
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+
+            sampler2D _DepthTex;
+            float4 _SkyTop, _SkyHor, _SunDir, _FogColor;
+            float _FogNear, _FogFar, _WS, _Night;
+
+            struct v2f { float4 pos : SV_POSITION; float3 wp : TEXCOORD0; };
+
+            v2f vert(float4 v : POSITION)
+            {
+                v2f o;
+                float3 w = mul(unity_ObjectToWorld, v).xyz;
+                o.pos = UnityWorldToClipPos(w);
+                o.wp = float3(-w.x, w.y, w.z);
+                return o;
+            }
+
+            float4 frag(v2f i) : SV_Target
+            {
+                float3 wp = i.wp;
+                float3 camPos = float3(-_WorldSpaceCameraPos.x, _WorldSpaceCameraPos.y, _WorldSpaceCameraPos.z);
+                float2 uv = wp.xz / (_WS * 2.0) + 0.5;
+                uv.y = 1.0 - uv.y;
+                float4 dt = tex2D(_DepthTex, uv);
+                float d = dt.r, sw = dt.g;
+                float2 p = wp.xz;
+                float t = _Time.y;
+                float2 g = float2(
+                    cos(p.x * 0.31 + t * 1.3) * 0.31 + cos((p.x + p.y) * 0.55 + t * 1.9) * 0.28 + cos((p.x - p.y) * 1.3 - t * 2.3) * 0.35 + cos(p.x * 2.7 + p.y * 1.1 + t * 3.1) * 0.12,
+                    cos(p.y * 0.23 - t * 1.1) * 0.24 + cos((p.x + p.y) * 0.55 + t * 1.9) * 0.28 - cos((p.x - p.y) * 1.3 - t * 2.3) * 0.35 + cos(p.y * 2.3 - p.x * 0.7 - t * 2.7) * 0.12);
+                float3 n = normalize(float3(-g.x * 0.11, 1.0, -g.y * 0.11));
+                float3 v = normalize(camPos - wp);
+                float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0) * 0.85 + 0.05;
+                float3 shallow = lerp(float3(0.12, 0.72, 0.76), float3(0.22, 0.36, 0.2), sw);
+                float3 deep = lerp(float3(0.02, 0.17, 0.34), float3(0.08, 0.2, 0.14), sw);
+                float3 base = lerp(shallow, deep, smoothstep(0.0, 0.9, d)) * (1.0 - _Night * 0.82);
+                float3 r = reflect(-v, n);
+                float3 refl = lerp(_SkyHor.xyz, _SkyTop.xyz, pow(saturate(r.y), 0.5));
+                float3 col = lerp(base, refl, fres);
+                float3 hv = normalize(normalize(_SunDir.xyz) + v);
+                col += pow(max(dot(n, hv), 0.0), 220.0) * float3(1.0, 0.9, 0.7) * 2.2 * (1.0 - _Night);
+                float foam = smoothstep(0.1, 0.0, d) * (0.55 + 0.45 * sin(p.x * 0.7 + p.y * 0.55 + t * 2.0 + g.x * 5.0)) * (1.0 - sw * 0.7);
+                col = lerp(col, float3(0.95, 0.95, 0.95), foam * 0.6);
+                float a = clamp(0.42 + d * 0.7 + fres * 0.3, 0.0, 0.96);
+                float fd = length(camPos - wp);
+                col = lerp(col, _FogColor.xyz, smoothstep(_FogNear, _FogFar, fd));
+                return float4(col, a);
+            }
+            ENDCG
+        }
+    }
+}
