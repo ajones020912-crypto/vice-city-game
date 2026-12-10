@@ -45,6 +45,19 @@ public class CarController : MonoBehaviour
         }
     }
 
+    // Pay 'n' Spray: new body colour
+    public void Paint(int c)
+    {
+        color = c; var paint = GameState.Hex(c);
+        foreach (var r in GetComponentsInChildren<Renderer>())
+            foreach (var m in r.materials)
+                if (m.name.StartsWith("paint"))
+                {
+                    if (m.HasProperty("baseColorFactor")) m.SetColor("baseColorFactor", paint);
+                    if (m.HasProperty("_Color")) m.SetColor("_Color", paint);
+                }
+    }
+
     // explodeCar: the body turns charred black
     public void Wreck()
     {

@@ -245,6 +245,8 @@ public class Combat : MonoBehaviour
         if (before < 3.7f && respawnT >= 3.7f)
         {
             if (InCar) Vehicles.Instance.Exit(false);
+            if (Interiors.Instance) Interiors.Instance.LeaveNow();
+            if (Missions.Instance) Missions.Instance.Fail(GameState.busted ? "busted" : "wasted");
             float x = respawnAt.x, z = respawnAt.y;
             var cc = player.GetComponent<CharacterController>();
             if (cc) cc.enabled = false;

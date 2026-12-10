@@ -20,9 +20,19 @@ public class PlayerModel : MonoBehaviour
         rig = await HumanModels.Spawn("player", holder);
         if (rig == null || this == null) return;
         Loaded = true; if (placeholder) placeholder.enabled = false;
+        GameState.ClothesChanged += Clothes; Clothes();
         bool hidden = Vehicles.Instance && Vehicles.Instance.PlayerCar;
         foreach (var r in holder.GetComponentsInChildren<Renderer>()) r.enabled = !hidden;
     }
+
+    // clothes shop: shirt / pants bought in Pastel Threads (-1 keeps the character's own outfit)
+    void Clothes()
+    {
+        if (rig == null) return;
+        if (GameState.shirt >= 0) rig.SetColor("shirt", GameState.shirt);
+        if (GameState.pants >= 0) rig.SetColor("pants", GameState.pants);
+    }
+    void OnDestroy() { GameState.ClothesChanged -= Clothes; }
 
     void Update()
     {

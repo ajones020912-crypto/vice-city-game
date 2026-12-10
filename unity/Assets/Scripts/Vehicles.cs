@@ -20,6 +20,7 @@ public class Vehicles : MonoBehaviour
 
     public static Vehicles Instance { get; private set; }
     public static bool InsideInterior;
+    public CarController OwnedCar;        // G.ownedCar: the last car you drove stays parked where you left it
     public Transform player;
     public FollowCamera follow;
 
@@ -132,7 +133,7 @@ public class Vehicles : MonoBehaviour
             }
         }
 
-        if (Input.GetKeyDown(KeyCode.E) && GameState.alive)
+        if (Input.GetKeyDown(KeyCode.E) && GameState.alive && !(Shops.Instance && Shops.Instance.Consumed) && !(Interiors.Instance && Interiors.Instance.HandleE()))
         {
             if (PlayerCar != null) { if (PlayerCar.sim.Speed < 12f) Exit(); }
             else if (NearCar != null) Enter(NearCar);
@@ -276,6 +277,17 @@ public class Vehicles : MonoBehaviour
         if (c == PlayerCar) GameState.shake = Mathf.Max(GameState.shake, Mathf.Min(1, imp / 14));
     }
 
+    public void Repair(CarController c)
+    {
+        c.hp = types.TryGetValue(c.tk, out var t) && t.hp > 0 ? t.hp : 100; c.fire = 0; c.smokeT = 0;
+    }
+    public void Respray(CarController c)
+    {
+        Repair(c);
+        int col; do col = PASTEL[UnityEngine.Random.Range(0, PASTEL.Length)]; while (col == c.color);
+        c.Paint(col);
+    }
+
     public void DamageCar(CarController c, float d, string src)
     {
         if (c == null || c.dead || d <= 0) return;
@@ -390,6 +402,8 @@ public class Vehicles : MonoBehaviour
         PlayerCar = c;
         c.sim.playerDriven = true;
         c.mode = "player"; c.occ = "player"; c.ai = null; c.keep = true;
+        if (OwnedCar && OwnedCar != c && !OwnedCar.dead) OwnedCar.keep = false;
+        OwnedCar = c;
         var cc = player.GetComponent<CharacterController>();
         if (cc) cc.enabled = false;
         player.GetComponent<PlayerController>().enabled = false;
@@ -401,7 +415,7 @@ public class Vehicles : MonoBehaviour
     {
         var c = PlayerCar; if (c == null) return; var s = c.sim;
         PlayerCar = null; s.playerDriven = false; s.thr = 0; s.steerIn = 0; s.hb = 1;
-        c.mode = c.dead ? "wreck" : "parked"; c.occ = null; c.keep = false;
+        c.mode = c.dead ? "wreck" : "parked"; c.occ = null; c.keep = !c.dead;
         float sn = Mathf.Sin(s.h), cs = Mathf.Cos(s.h);
         float gx = s.x, gz = s.z;
         foreach (var side in new[] { 1f, -1f, 2.6f, -2.6f })

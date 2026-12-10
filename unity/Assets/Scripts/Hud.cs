@@ -144,12 +144,38 @@ public class Hud : MonoBehaviour
 
         // ---- prompt
         string pr = null;
-        if (car == null && v.NearCar != null) pr = "[E] Enter " + v.NearCar.sim.t.name;
+        if (!string.IsNullOrEmpty(Interiors.Prompt)) pr = Interiors.Prompt;
+        else if (car == null && v.NearCar != null) pr = "[E] Enter " + v.NearCar.sim.t.name;
+        if (Shops.Instance && Shops.Instance.Open) pr = null;
         if (pr != null)
         {
             var sz = prompt.CalcSize(new GUIContent(pr));
             var r = new Rect(W / 2 - sz.x / 2 - 18, H - 130 - 36, sz.x + 36, 36);
             Box(r, promptTex, 10); GUI.Label(r, pr, prompt);
+        }
+
+        // ---- mission objective (#goal): top right, pink title over the current step
+        if (!string.IsNullOrEmpty(GameState.objText))
+        {
+            float gw = Mathf.Min(340, W - 32); string ot = Clean(GameState.objText);
+            float th = noticeText.CalcHeight(new GUIContent(ot), gw - 30);
+            var r = new Rect(W - gw - 19, 12, gw, th + 34);
+            Box(r, panelTex, 12);
+            noticeLabel.normal.textColor = C("#ff83bd");
+            GUI.Label(new Rect(r.x + 15, r.y + 9, gw - 30, 14), Clean(GameState.objTitle ?? "OBJECTIVE"), noticeLabel);
+            GUI.Label(new Rect(r.x + 15, r.y + 25, gw - 30, th), ot, noticeText);
+        }
+        // ---- showBanner (MISSION PASSED etc.): centred card, fades in and out
+        var bn = GameState.CurrentBanner();
+        if (bn != null && string.IsNullOrEmpty(GameState.banner))
+        {
+            float age = Time.unscaledTime - bn.start, life = bn.ms / 1000f, a = Mathf.Clamp01(Mathf.Min(age / .25f, (life - age) / .4f));
+            var bs = new GUIStyle(GUI.skin.label) { fontSize = 46, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            var ss = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            float by = H * .3f;
+            bs.normal.textColor = new Color(0, 0, 0, .7f * a); GUI.Label(new Rect(0, by + 3, W, 60), Clean(bn.title), bs);
+            bs.normal.textColor = new Color(bn.col.r, bn.col.g, bn.col.b, a); GUI.Label(new Rect(0, by, W, 60), Clean(bn.title), bs);
+            if (!string.IsNullOrEmpty(bn.sub)) { ss.normal.textColor = new Color(1, 1, 1, .92f * a); GUI.Label(new Rect(0, by + 58, W, 28), Clean(bn.sub), ss); }
         }
 
         // ---- notices
@@ -173,7 +199,7 @@ public class Hud : MonoBehaviour
         if (GUI.Button(cb, "CONTROLS " + (showControls ? "▴" : "▾"), pill)) showControls = !showControls;
         if (showControls)
         {
-            string[] lines = { "WASD  move / drive", "Shift  run", "Space  jump / handbrake", "E  enter / exit vehicle", "Mouse  look around" };
+            string[] lines = { "WASD  move / drive", "Shift  run", "Space  jump / handbrake", "E  enter / exit vehicle, doors, shops", "R  rob the register (inside, armed)", "Mouse  look around" };
             var r = new Rect(12, H - 48 - lines.Length * 20 - 16, 230, lines.Length * 20 + 16);
             Box(r, panelTex, 12);
             for (int i = 0; i < lines.Length; i++) GUI.Label(new Rect(r.x + 12, r.y + 8 + i * 20, r.width - 24, 20), lines[i], new GUIStyle(txt) { fontSize = 12 });
@@ -228,7 +254,7 @@ public class Hud : MonoBehaviour
         {
             char c = s[i];
             if (c == '★') sb.Append('*');
-            else if (char.IsSurrogate(c) || (c >= 0x2190 && c <= 0x2BFF && c != '↑') || c == 0xFE0F || c == 0x200D) continue;
+            else if (char.IsSurrogate(c) || (c >= 0x2190 && c <= 0x2BFF) || c == 0xFE0F || c == 0x200D) continue;
             else sb.Append(c);
         }
         return sb.ToString().Trim();
