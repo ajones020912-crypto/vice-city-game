@@ -1,0 +1,191 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Drives a character exported from the browser game (StreamingAssets/World/ai/humans/*.glb). The models keep the
+// game's rig: hips / spine / headP, arms shL+elL / shR+elR, legs hpL+knL / hpR+knR and gun_* props, so this is a
+// port of animHuman (walk, run, idle breathing, aim, punch incl. the lead characters' lean punch, falling dead).
+// Joint angles are kept in the game's Euler XYZ convention and written as Unity rotations with X mirrored
+// (x unchanged, y and z negated), the same conversion glTFast applies to the model.
+public class HumanRig : MonoBehaviour
+{
+    Transform hips, spine, headP, pose;
+    readonly Transform[] sh = new Transform[2], el = new Transform[2], hp = new Transform[2], kn = new Transform[2];
+    readonly Dictionary<string, Transform> guns = new Dictionary<string, Transform>();
+    readonly Dictionary<string, List<Material>> mats = new Dictionary<string, List<Material>>();
+    public bool lead;          // jasonC / luciaC lean punch
+    public string design = "";
+
+    // game-space Euler angles per joint
+    Vector3 eHips, eSpine, eHead, eRoot;
+    readonly Vector3[] eSh = new Vector3[2], eEl = new Vector3[2], eHp = new Vector3[2], eKn = new Vector3[2];
+    float hipsY = .93f, spineY = .08f, rootY;
+    float ph, phArm, dead;
+    readonly Dictionary<int, float> lerps = new Dictionary<int, float>();
+    bool punchActive; float punchStart, punchLast; int punchSerial, punchArm;
+
+    public void Bind(Transform modelRoot)
+    {
+        pose = modelRoot;
+        foreach (var t in modelRoot.GetComponentsInChildren<Transform>(true))
+        {
+            switch (t.name)
+            {
+                case "hips": hips = t; break;
+                case "spine": spine = t; break;
+                case "headP": headP = t; break;
+                case "shL": sh[0] = t; break; case "elL": el[0] = t; break;
+                case "shR": sh[1] = t; break; case "elR": el[1] = t; break;
+                case "hpL": hp[0] = t; break; case "knL": kn[0] = t; break;
+                case "hpR": hp[1] = t; break; case "knR": kn[1] = t; break;
+                default: if (t.name.StartsWith("gun_")) guns[t.name.Substring(4)] = t; break;
+            }
+        }
+        foreach (var g in guns.Values) g.gameObject.SetActive(false);
+        ph = Random.value * 6f;
+        // per-character material copies so each person can be recoloured
+        foreach (var r in modelRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            var ms = r.materials;
+            foreach (var m in ms)
+            {
+                string n = m.name.Replace(" (Instance)", "").Trim();
+                if (!mats.TryGetValue(n, out var l)) mats[n] = l = new List<Material>();
+                l.Add(m);
+            }
+        }
+    }
+
+    public bool Bound => hips != null;
+
+    public void SetColor(string key, int hex)
+    {
+        if (!mats.TryGetValue(key, out var l)) return;
+        var c = GameState.Hex(hex);
+        foreach (var m in l)
+        {
+            if (m.HasProperty("baseColorFactor")) m.SetColor("baseColorFactor", c);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+        }
+    }
+
+    public void SetVisible(bool v) { foreach (var r in GetComponentsInChildren<Renderer>(true)) r.enabled = v; }
+
+    float LerpA(int key, float target, float rate, float dt)
+    {
+        float t = lerps.TryGetValue(key, out var prev) ? prev + (target - prev) * Mathf.Min(1f, dt * rate) : target;
+        lerps[key] = t; return t;
+    }
+
+    // s = {speed, dead, aim, punch, weapon} as in animHuman(h, dt, s)
+    public void Animate(float dt, float speed, bool isDead, bool aim = false, float punch = 0f, string weapon = null, float downTilt = 0f)
+    {
+        if (!hips) return;
+        if (!(punch > 0)) punchActive = false;
+        float spd = Mathf.Max(0, speed);
+        float moveW = Mathf.Clamp01(spd / 1.15f), runW = Mathf.Clamp01((spd - 4.25f) / 3.1f), walkW = moveW * (1 - runW);
+        float cadence = (2.05f + walkW * .35f + runW * 1.05f) * moveW;
+        ph += dt * (cadence * 2.35f);
+        phArm += (ph - phArm) * Mathf.Min(1f, dt * 18f);
+        float s1 = Mathf.Sin(ph), c1 = Mathf.Cos(ph), sArm = Mathf.Sin(phArm);
+
+        if (isDead)
+        {
+            dead = Mathf.Min(1f, dead + dt * 3.2f); float d = dead;
+            eRoot = new Vector3(-d * Mathf.PI / 2f * .97f, 0, 0); rootY = d * .16f;
+            eSh[0] = new Vector3(-.5f * d, 0, .9f * d); eSh[1] = new Vector3(-.3f * d, 0, -.9f * d);
+            eHp[0].x = -.3f * d; eHp[1].x = .2f * d; eKn[0].x = .2f * d; eKn[1].x = .15f * d;
+            Apply(); return;
+        }
+        dead = 0; eRoot = downTilt != 0 ? new Vector3(downTilt, 0, 0) : Vector3.zero; rootY = downTilt != 0 ? .15f : 0f;
+
+        float hipAmp = (.34f + .28f * runW) * moveW;
+        float legL = s1 * hipAmp, legR = -s1 * hipAmp;
+        float kneeAmp = (.48f + .42f * runW) * moveW;
+        float kneeL = Mathf.Max(0, c1) * kneeAmp, kneeR = Mathf.Max(0, -c1) * kneeAmp;
+        float plantL = Mathf.Max(0, -c1) * moveW * .025f, plantR = Mathf.Max(0, c1) * moveW * .025f;
+        eHp[0] = new Vector3(LerpA(0, legL, 18, dt), 0, 0); eHp[1] = new Vector3(LerpA(1, legR, 18, dt), 0, 0);
+        eKn[0].x = LerpA(2, kneeL + plantL * 2, 16, dt); eKn[1].x = LerpA(3, kneeR + plantR * 2, 16, dt);
+
+        float idleBreath = Mathf.Sin(ph * .85f) * .006f * (1 - moveW);
+        float gaitBounce = Mathf.Abs(Mathf.Sin(ph * 2)) * (.012f + .014f * runW) * moveW;
+        hipsY = LerpA(4, .93f + idleBreath + gaitBounce, 24, dt);
+        eHips = Vector3.zero;
+
+        float lean = .02f + runW * .16f + moveW * .03f;
+        eSpine = new Vector3(LerpA(5, lean + Mathf.Sin(ph * .9f) * .01f * (1 - moveW * .5f), 12, dt), LerpA(7, -s1 * .07f * moveW, 10, dt), LerpA(6, s1 * .03f * moveW, 12, dt));
+        spineY = .08f;
+        eHead = new Vector3(LerpA(8, Mathf.Sin(ph * .85f + .6f) * .02f * (1 - moveW * .7f), 10, dt), eHead.y, LerpA(9, -c1 * .02f * moveW, 10, dt));
+
+        float armAmp = (.48f + .62f * runW) * moveW;
+        float aL = -sArm * armAmp, aR = sArm * armAmp, idleSway = Mathf.Sin(ph * .8f) * .035f * (1 - moveW);
+        float shx0 = LerpA(10, aL + idleSway, 18, dt), shx1 = LerpA(11, aR - idleSway, 18, dt);
+        float elbowL = -(.08f + .18f * moveW + .30f * runW + Mathf.Max(0, sArm) * .10f);
+        float elbowR = -(.08f + .18f * moveW + .30f * runW + Mathf.Max(0, -sArm) * .10f);
+        eSh[0] = new Vector3(shx0, 0, .035f + .025f * moveW); eSh[1] = new Vector3(shx1, 0, -.035f - .025f * moveW);
+        eEl[0].x = LerpA(12, elbowL, 16, dt); eEl[1].x = LerpA(13, elbowR, 16, dt);
+
+        foreach (var kv in guns) { bool on = kv.Key == weapon; if (kv.Value.gameObject.activeSelf != on) kv.Value.gameObject.SetActive(on); }
+
+        if (aim && !string.IsNullOrEmpty(weapon) && weapon != "fists")
+        {
+            bool lng = weapon != "pistol";
+            eSh[1] = new Vector3(-1.5f, 0, -.04f); eEl[1].x = -.08f;
+            eSh[0] = new Vector3(-1.25f - (lng ? .1f : 0), 0, lng ? .35f : .5f); eEl[0].x = -.4f;
+            eSpine.x = .04f;
+        }
+        else if (punch > 0)
+        {
+            if (lead) LeadPunch(punch);
+            else
+            {
+                float p = Mathf.Sin(Mathf.Min(punch, 1f) * Mathf.PI);
+                eSh[1] = new Vector3(-1.45f * p, 0, -.1f); eEl[1].x = -.2f - .1f * p;
+                eSh[0].x = .4f * p; eSpine.y = -.5f * p;
+            }
+        }
+        Apply();
+    }
+
+    static readonly float[][] Frames = {
+        new[]{0f,-.60f,-1.30f,.02f,.01f,0f}, new[]{.20f,-.40f,-1.55f,.22f,.08f,-.24f}, new[]{.30f,-.65f,-1.10f,.15f,.04f,-.12f},
+        new[]{.46f,-1.62f,-.08f,-.32f,-.12f,.20f}, new[]{.55f,-1.58f,-.12f,-.30f,-.11f,.17f}, new[]{.78f,-.85f,-1.30f,.04f,.02f,-.04f}, new[]{1f,0f,-.15f,0f,0f,0f} };
+
+    // applyLeadLeanPunch
+    void LeadPunch(float p)
+    {
+        if (!punchActive || p > punchLast + .05f) { punchActive = true; punchStart = Mathf.Max(.001f, p); punchSerial++; punchArm = (punchSerial - 1) % 2; }
+        punchLast = p;
+        float t = Mathf.Clamp01(1 - p / punchStart);
+        int k = 0; while (k < Frames.Length - 2 && t > Frames[k + 1][0]) k++;
+        var a = Frames[k]; var b = Frames[k + 1];
+        float r = Mathf.Clamp01((t - a[0]) / (b[0] - a[0])), ease = r * r * (3 - 2 * r);
+        var q = new float[6]; for (int i = 0; i < 6; i++) q[i] = a[i] + (b[i] - a[i]) * ease;
+        float w = Mathf.Min(1, t / .10f) * Mathf.Min(1, (1 - t) / .15f);
+        int arm = punchArm; float sign = arm == 1 ? 1 : -1; int guard = 1 - arm;
+        float Blend(float x, float y) => x + (y - x) * w;
+        eSh[arm] = new Vector3(Blend(eSh[arm].x, q[1]), Blend(eSh[arm].y, 0), Blend(eSh[arm].z, -sign * .10f)); eEl[arm].x = Blend(eEl[arm].x, q[2]);
+        eSh[guard].x = Blend(eSh[guard].x, -.85f); eSh[guard].z = Blend(eSh[guard].z, sign * .13f); eEl[guard].x = Blend(eEl[guard].x, -1.40f);
+        eSpine.y += sign * q[3] * w; eHips.y += sign * q[4] * w; eSpine.x += q[5] * w; eHead.x -= q[5] * w * .35f;
+    }
+
+    static Quaternion Q(Vector3 e) =>
+        Quaternion.AngleAxis(e.x * Mathf.Rad2Deg, Vector3.right) * Quaternion.AngleAxis(-e.y * Mathf.Rad2Deg, Vector3.up) * Quaternion.AngleAxis(-e.z * Mathf.Rad2Deg, Vector3.forward);
+
+    void Apply()
+    {
+        var hpPos = hips.localPosition; hpPos.y = hipsY; hips.localPosition = hpPos; hips.localRotation = Q(eHips);
+        if (spine) { var sp = spine.localPosition; sp.y = spineY; spine.localPosition = sp; spine.localRotation = Q(eSpine); }
+        if (headP) headP.localRotation = Q(eHead);
+        for (int i = 0; i < 2; i++)
+        {
+            if (sh[i]) sh[i].localRotation = Q(eSh[i]);
+            if (el[i]) el[i].localRotation = Q(eEl[i]);
+            if (hp[i]) hp[i].localRotation = Q(eHp[i]);
+            if (kn[i]) kn[i].localRotation = Q(eKn[i]);
+        }
+        if (pose) { pose.localRotation = Q(eRoot); var p = pose.localPosition; p.y = rootY + poseBaseY; pose.localPosition = p; }
+    }
+
+    public float poseBaseY;
+}

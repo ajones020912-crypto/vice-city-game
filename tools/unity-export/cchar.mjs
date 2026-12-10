@@ -1,0 +1,4 @@
+// Like cplayer.mjs but keeps materials separate (they are recoloured at runtime by name)
+import {NodeIO} from '@gltf-transform/core';import {ALL_EXTENSIONS} from '@gltf-transform/extensions';import {dedup,prune,draco} from '@gltf-transform/functions';import draco3d from 'draco3dgltf';
+const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'draco3d.encoder':await draco3d.createEncoderModule(),'draco3d.decoder':await draco3d.createDecoderModule()});
+const doc=await io.read(process.argv[2]);const R=doc.getRoot();for(const l of [R.listNodes(),R.listMeshes(),R.listMaterials(),R.listTextures(),[R],R.listScenes()])for(const x of l)x.setExtras({});await doc.transform(dedup({keepUniqueNames:true}),prune({keepLeaves:true}),draco({quantizePosition:14}));await io.write(process.argv[3],doc);

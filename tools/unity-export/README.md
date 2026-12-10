@@ -14,8 +14,11 @@ node compress.mjs raw out               # Draco + shared textures -> out/tiles, 
 node run-cols.js out                    # height field + building boxes -> out/heights.bin, out/world.json
 node run-sky.js out                     # sky/water/light values + textures -> out/env.json, out/*.png
 node run-cars.js out                    # car models + handling + parked cars -> out/cars/
-for f in out/cars/*.raw.glb; do node cplayer.mjs $f ${f%.raw.glb}.glb && rm $f; done
-node run-player.js out && node cplayer.mjs out/player.glb out/player_c.glb && mv out/player_c.glb out/player.glb
+rm -f out/cars/*.raw.glb                # only cars.json (handling + parked list) is used now
+node run-ai.js out                      # road network + characters + recolourable cars -> out/ai/
+for f in out/ai/humans/*.raw.glb out/ai/cars/*.raw.glb; do node cchar.mjs $f ${f%.raw.glb}.glb && rm $f; done
+node run-player.js out && node cchar.mjs out/player.glb out/ai/humans/player.glb && rm out/player.glb
+node run-map.js out && python3 tile-map.py out   # minimap tiles -> out/ai/map/
 python3 finalize.py out
 rm -rf ../../unity/Assets/StreamingAssets/World && cp -r out ../../unity/Assets/StreamingAssets/World
 ```

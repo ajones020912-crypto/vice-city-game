@@ -1,7 +1,8 @@
 using UnityEngine;
 
 // Builds the scene in code when the game starts: camera, player and the WorldLoader that streams in the
-// Vice City world exported from the browser game (see WorldLoader), and the cars (see Vehicles).
+// Vice City world exported from the browser game (see WorldLoader), cars and traffic (Vehicles, TrafficAI),
+// pedestrians (Peds), traffic lights (Signals), pickups and the HUD.
 // On foot: WASD walk, Shift run, Space jump, E get in a car. Driving: W/S, A/D, Space handbrake, E get out.
 public static class ViceCityBootstrap
 {
@@ -29,7 +30,11 @@ public static class ViceCityBootstrap
         var vehicles = new GameObject("Vehicles").AddComponent<Vehicles>();
         vehicles.player = player.transform;
         vehicles.follow = follow;
-        vehicles.gameObject.AddComponent<Hud>();
+        vehicles.gameObject.AddComponent<Hud>().player = player.transform;
+        var peds = new GameObject("People").AddComponent<Peds>();
+        peds.player = player.transform;
+        vehicles.gameObject.AddComponent<Pickups>().player = player.transform;
+        vehicles.gameObject.AddComponent<Signals>().player = player.transform;
         if (Object.FindFirstObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
         var world = new GameObject("World").AddComponent<WorldLoader>();

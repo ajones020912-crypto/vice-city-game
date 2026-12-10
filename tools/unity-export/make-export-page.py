@@ -4,5 +4,5 @@ import sys
 s = open('index.html').read()
 a = "document.getElementById('cont')&&(document.getElementById('cont').onclick=()=>window.__vcBegin(true));\n})();"
 assert s.count(a) == 1, 'anchor not found: update make-export-page.py'
-s = s.replace(a, a.replace("\n})();", "\ntry{G.__exp={heightAt,colAll,WS,waterU,skyU,WL,renderer,makeCarVisual,CAR_TYPES};}catch(e){console.error('exp',e)}\n})();"), 1)
+s = s.replace(a, a.replace("\n})();", "\ntry{G.__exp={heightAt,colAll,WS,waterU,skyU,WL,renderer,makeCarVisual,CAR_TYPES,roads,nodes,REGIONS,LIM,CYC,zoneName,sigHeadNeeded,get makeHuman(){return makeHuman},get setHumanLook(){return setHumanLook},get randomHumanOpts(){return randomHumanOpts},get BLD(){return typeof BLD!=='undefined'?BLD:null},get radarMap(){return typeof prepareRadarMap==='function'?prepareRadarMap():null},get shoreZ(){return typeof shoreZ!=='undefined'?shoreZ:null}};}catch(e){console.error('exp',e)}\n})();"), 1)
 open('_x.html', 'w').write(s)

@@ -5,9 +5,10 @@ using GLTFast;
 using UnityEngine;
 using UnityEngine.Networking;
 
-// Cars: loads the car models and handling values exported from the browser game (StreamingAssets/World/cars),
-// spawns the cars the game parks at the start, steps every car with CarSim, and handles getting in and out
-// like the game does: E near a car (within 4.6 m) to get in, E again to get out (below 12 m/s).
+// Cars: loads the car models (StreamingAssets/World/ai/cars/<type>.glb, body paint recoloured per car) and handling
+// values (World/cars/cars.json), spawns the cars the game parks at the start, keeps the streets filled with moving
+// traffic and parked cars like updatePopulation does, steps every car with CarSim, and handles getting in and out
+// like the game: E near a car (within 4.6 m) to get in, E again to get out (below 12 m/s).
 // Driving: W/S throttle and brake/reverse, A/D steer, Space handbrake.
 public class Vehicles : MonoBehaviour
 {
@@ -15,6 +16,7 @@ public class Vehicles : MonoBehaviour
     [Serializable] class CarsFile { public CarType[] types; public Parked[] parked; }
 
     public static Vehicles Instance { get; private set; }
+    public static bool InsideInterior;
     public Transform player;
     public FollowCamera follow;
 
@@ -26,11 +28,15 @@ public class Vehicles : MonoBehaviour
     readonly Dictionary<string, Task<GltfImport>> models = new Dictionary<string, Task<GltfImport>>();
     CarsFile file;
     string root;
+    float popT, carHitT;
+    bool ready;
+
+    static readonly int[] PASTEL = { 0xff8fc7, 0x5ce1e6, 0x9be7c4, 0xc5a3ff, 0xffc49b, 0xff6f61, 0xf7f7f2, 0x7fd1ff, 0xffe08a };
 
     void Awake()
     {
         Instance = this;
-        root = Application.streamingAssetsPath + "/World/cars/";
+        root = Application.streamingAssetsPath + "/World/";
     }
 
     async Task<string> GetText(string url)
@@ -45,55 +51,75 @@ public class Vehicles : MonoBehaviour
 
     public async void SpawnParked()
     {
-        var text = await GetText(root + "cars.json");
+        var text = await GetText(root + "cars/cars.json");
         if (text == null) { Debug.LogError("cars.json missing"); return; }
         file = JsonUtility.FromJson<CarsFile>(text);
         foreach (var t in file.types) types[t.key] = t;
-        foreach (var p in file.parked) await Spawn(p.tk, p.color, p.x, p.y, p.z, p.h);
+        var roads = await GetText(root + "ai/roads.json");
+        if (roads != null) RoadNet.Load(roads); else Debug.LogError("roads.json missing");
+        foreach (var p in file.parked) Spawn(p.tk, Convert.ToInt32(p.color, 16), p.x, p.y, p.z, p.h, "parked");
+        ready = true;
     }
 
-    Task<GltfImport> Model(string tk, string color)
+    Task<GltfImport> Model(string tk)
     {
-        string key = tk + "_" + color;
-        if (!models.TryGetValue(key, out var task))
-            models[key] = task = LoadModel(key);
+        if (!models.TryGetValue(tk, out var task)) models[tk] = task = LoadModel(tk);
         return task;
     }
 
-    async Task<GltfImport> LoadModel(string key)
+    async Task<GltfImport> LoadModel(string tk)
     {
         var g = new GltfImport();
-        if (await g.Load(root + key + ".glb")) return g;
-        Debug.LogError("Car model failed: " + key);
+        if (await g.Load(root + "ai/cars/" + tk + ".glb")) return g;
+        Debug.LogError("Car model failed: " + tk);
         return null;
     }
 
-    public async Task<CarController> Spawn(string tk, string color, float x, float y, float z, float h)
+    public CarController Spawn(string tk, int color, float x, float y, float z, float h, string mode)
     {
         if (!types.TryGetValue(tk, out var t)) return null;
         var go = new GameObject("Car " + tk);
+        go.transform.SetParent(transform, false);
         var cc = go.AddComponent<CarController>();
+        cc.tk = tk; cc.color = color; cc.mode = mode;
         cc.sim = new CarSim { t = t, x = x, y = Mathf.Max(y, CarSim.Surface != null ? CarSim.Surface(x, z) : y), z = z, h = h, hb = 1 };
         cc.Place();
         cars.Add(cc);
-        var model = await Model(tk, color);
-        if (model == null || go == null) return cc;
-        var holder = new GameObject("Model").transform;
-        holder.SetParent(go.transform, false);
-        if (await model.InstantiateMainSceneAsync(holder)) cc.BindModel(holder);
+        AttachModel(cc);
         return cc;
     }
+
+    async void AttachModel(CarController cc)
+    {
+        var model = await Model(cc.tk);
+        if (model == null || cc == null) return;
+        var holder = new GameObject("Model").transform;
+        holder.SetParent(cc.transform, false);
+        if (await model.InstantiateMainSceneAsync(holder) && cc != null) cc.BindModel(holder);
+    }
+
+    public void Remove(CarController c)
+    {
+        cars.Remove(c);
+        if (PlayerCar == c) PlayerCar = null;
+        Destroy(c.gameObject);
+    }
+
+    float PX => player ? -player.position.x : 0;
+    float PZ => player ? player.position.z : 0;
 
     void Update()
     {
         if (WorldLoader.Instance != null && !WorldLoader.Instance.Ready) return;
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        GameState.Tick(dt);
+        float px = PX, pz = PZ;
 
         // nearest enterable car
         NearCar = null;
         if (PlayerCar == null && player)
         {
-            float best = 4.6f, px = -player.position.x, pz = player.position.z;
+            float best = 4.6f;
             foreach (var c in cars)
             {
                 float d = Mathf.Sqrt((c.sim.x - px) * (c.sim.x - px) + (c.sim.z - pz) * (c.sim.z - pz));
@@ -107,7 +133,9 @@ public class Vehicles : MonoBehaviour
             else if (NearCar != null) Enter(NearCar);
         }
 
-        // inputs (same keys as the browser game)
+        if (ready && RoadNet.Ready) Population(px, pz);
+
+        bool onFoot = PlayerCar == null;
         foreach (var c in cars)
         {
             var s = c.sim;
@@ -117,8 +145,14 @@ public class Vehicles : MonoBehaviour
                 s.steerIn = (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0) - (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0);
                 s.hb = Input.GetKey(KeyCode.Space) ? 1 : 0;
             }
-            else { s.thr = 0; s.steerIn = 0; s.hb = s.Speed < 8f ? 1 : 0; }
-            if (c == PlayerCar || s.Speed > .05f) s.Step(dt);
+            else if (c.ai != null) TrafficAI.Control(c, dt, px, pz, onFoot);
+            else { s.thr = 0; s.steerIn = 0; if (c.occ == null) s.hb = s.Speed < 8f ? 1 : 0; }
+            if (c == PlayerCar || c.ai != null || s.Speed > .05f || s.thr != 0) s.Step(dt);
+            if (s.Speed > 1.5f)
+            {
+                if (Peds.Instance) Peds.Instance.CarHitPeds(s, c == PlayerCar);
+                if (onFoot && c != PlayerCar) CarHitsPlayer(s, px, pz);
+            }
         }
         for (int i = 0; i < cars.Count; i++)
             for (int j = i + 1; j < cars.Count; j++)
@@ -128,10 +162,101 @@ public class Vehicles : MonoBehaviour
         if (PlayerCar != null && player) player.position = PlayerCar.transform.position + Vector3.up * 1f;
     }
 
+    // CAR_HITS_PLAYER_V2: only a car driving into you hurts, once per contact, scaled by closing speed
+    void CarHitsPlayer(CarSim c, float px, float pz)
+    {
+        if (carHitT > GameState.time || !GameState.alive || c.Speed < 2.5f) return;
+        float py = player.position.y - 1f;
+        if (c.y - py > 1.4f || py - c.y > 1.8f) return;
+        float dx = px - c.x, dz = pz - c.z; if (dx * dx + dz * dz > 30) return;
+        float sn = Mathf.Sin(c.h), cs = Mathf.Cos(c.h), hl = c.t.L / 2 + .2f, hw = c.t.W / 2 + .3f;
+        float lf = dx * sn + dz * cs, ll = dx * cs - dz * sn;
+        if (Mathf.Abs(lf) >= hl || Mathf.Abs(ll) >= hw) return;
+        float d = Mathf.Sqrt(dx * dx + dz * dz); if (d < 1e-4f) d = 1;
+        float toward = (c.vx * dx + c.vz * dz) / d;
+        if (toward <= 2.5f) return;
+        carHitT = GameState.time + .8f;
+        GameState.HurtPlayer(Mathf.Min(95, 4 + toward * toward * .22f + toward * 1.2f));
+        var pc = player.GetComponent<PlayerController>();
+        if (pc) pc.Knock(new Vector3(-(c.vx * .9f + dx / d * toward * .4f), 2 + Mathf.Min(5, toward * .25f), c.vz * .9f + dz / d * toward * .4f));
+    }
+
+    // ---- updatePopulation: traffic & parked cars around the player
+    void Population(float px, float pz)
+    {
+        popT -= Time.deltaTime; if (popT > 0) return; popT = .35f;
+        int tc = 0, pc = 0;
+        foreach (var c in cars) { if (c.mode == "traffic") tc++; else if (c.mode == "parked" && !c.keep) pc++; }
+        int q = Mathf.Clamp(GameState.quality, 0, 3);
+        int tt = new[] { 20, 36, 52, 66 }[q], pt = new[] { 12, 22, 30, 36 }[q];
+        for (int k = 0; k < 3 && tc < tt; k++) if (SpawnTraffic(false, px, pz) != null) tc++;
+        for (int k = 0; k < 2 && pc < pt; k++) if (SpawnTraffic(true, px, pz) != null) pc++;
+        for (int i = cars.Count - 1; i >= 0; i--)
+        {
+            var c = cars[i]; if (c == PlayerCar || c.keep) continue;
+            float d = Mathf.Sqrt((c.sim.x - px) * (c.sim.x - px) + (c.sim.z - pz) * (c.sim.z - pz));
+            if (d > (c.mode == "cop" ? 420 : c.mode == "traffic" ? 270 : 310)) Remove(c);
+        }
+    }
+
+    readonly List<(RoadNet.Road r, float len)> near = new List<(RoadNet.Road, float)>();
+
+    CarController SpawnTraffic(bool parked, float px, float pz)
+    {
+        float range = parked ? 160 : 200;
+        near.Clear(); float tot = 0;
+        foreach (var r in RoadNet.roads)
+        {
+            float lo = Mathf.Min(r.a, r.b), hi = Mathf.Max(r.a, r.b), cc = r.h ? pz : px, pp = r.h ? px : pz;
+            if (Mathf.Abs(r.c - cc) > range) continue;
+            float len = Mathf.Min(hi, pp + range) - Mathf.Max(lo, pp - range);
+            if (len > 30) { near.Add((r, len)); tot += len; }
+        }
+        if (near.Count == 0) return null;
+        for (int tries = 0; tries < 14; tries++)
+        {
+            float k = UnityEngine.Random.value * tot; var r = near[0].r;
+            foreach (var (q, len) in near) { k -= len; if (k <= 0) { r = q; break; } }
+            if (r.type == "dirt" && UnityEngine.Random.value < .7f) continue;
+            if (!parked && r.type == "city" && r.w <= 12 && UnityEngine.Random.value < .55f) continue;
+            float p;
+            if (r.h) { if (Mathf.Abs(r.c - pz) > range) continue; p = px + (UnityEngine.Random.value * 2 - 1) * range; if (p < r.a + 15 || p > r.b - 15) continue; }
+            else { if (Mathf.Abs(r.c - px) > range) continue; p = pz + (UnityEngine.Random.value * 2 - 1) * range; if (p < r.a + 15 || p > r.b - 15) continue; }
+            int dir = UnityEngine.Random.value < .5f ? 1 : -1, lane = r.type == "hwy" ? (UnityEngine.Random.value < .5f ? 0 : 1) : 0;
+            Vector2 pos; float h = r.h ? (dir > 0 ? Mathf.PI / 2 : -Mathf.PI / 2) : (dir > 0 ? 0 : Mathf.PI);
+            if (parked) { if (r.type == "hwy") continue; float side = UnityEngine.Random.value < .5f ? -1 : 1, lat = r.c + side * (r.hw - 1.25f); pos = r.h ? new Vector2(p, lat) : new Vector2(lat, p); }
+            else pos = RoadNet.LanePt(r, dir, lane, p);
+            if (Vector2.Distance(pos, new Vector2(px, pz)) < (parked ? 35 : 75)) continue;
+            if (CarSim.Surface(pos.x, pos.y) < CarSim.WaterLevel + .3f) continue;
+            bool busy = false;
+            foreach (var c in cars) if ((c.sim.x - pos.x) * (c.sim.x - pos.x) + (c.sim.z - pos.y) * (c.sim.z - pos.y) < 64) { busy = true; break; }
+            if (busy) continue;
+            foreach (var c in r.cross) { Vector2 q = r.h ? new Vector2(c.p, r.c) : new Vector2(r.c, c.p); if ((q - pos).sqrMagnitude < (c.other.hw + 8) * (c.other.hw + 8)) busy = true; }
+            if (busy) continue;
+            float w = UnityEngine.Random.value;
+            string tk = w < .30f ? "sedan" : w < .52f ? "suv" : w < .68f ? "sports" : w < .72f ? "rareCoupe" : w < .84f ? "taxi" : w < .92f ? "van" : "sedan";
+            if (!types.TryGetValue(tk, out var t)) continue;
+            int color = tk != "taxi" && tk != "rareCoupe" && UnityEngine.Random.value < .33f ? PASTEL[UnityEngine.Random.Range(0, PASTEL.Length)]
+                : Convert.ToInt32(t.colors[UnityEngine.Random.Range(0, t.colors.Length)], 16);
+            var car = Spawn(tk, color, pos.x, 0, pos.y, h, parked ? "parked" : "traffic");
+            if (!parked)
+            {
+                car.occ = "ai";
+                float sp = RoadNet.Lim(r) * (.8f + UnityEngine.Random.value * .4f);
+                car.ai = new TrafficAI.AI { rs = new TrafficAI.RS { road = r, dir = dir, lane = lane, s = p }, vmax = sp };
+                car.sim.vx = Mathf.Sin(h) * sp * .7f; car.sim.vz = Mathf.Cos(h) * sp * .7f; car.sim.hb = 0;
+                TrafficAI.ExtendRoute(car.ai);
+            }
+            return car;
+        }
+        return null;
+    }
+
     void Enter(CarController c)
     {
         PlayerCar = c;
         c.sim.playerDriven = true;
+        c.mode = "player"; c.occ = "player"; c.ai = null; c.keep = true;
         var cc = player.GetComponent<CharacterController>();
         if (cc) cc.enabled = false;
         player.GetComponent<PlayerController>().enabled = false;
@@ -143,6 +268,7 @@ public class Vehicles : MonoBehaviour
     {
         var c = PlayerCar; var s = c.sim;
         PlayerCar = null; s.playerDriven = false; s.thr = 0; s.steerIn = 0; s.hb = 1;
+        c.mode = "parked"; c.occ = null; c.keep = false;
         float sn = Mathf.Sin(s.h), cs = Mathf.Cos(s.h);
         float gx = s.x, gz = s.z;
         foreach (var side in new[] { 1f, -1f, 2.6f, -2.6f })

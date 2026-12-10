@@ -1,38 +1,205 @@
+using System.Collections.Generic;
 using UnityEngine;
 
-// Minimal HUD while the full browser-game HUD is ported: get-in prompt, vehicle name and speed in MPH.
+// The browser game's HUD, drawn with IMGUI at the same CSS-pixel sizes and colours:
+// top-left status panel (character, cash, clock, vehicle, rep/profile, health + armour bars, wanted stars, weapon,
+// district), the local map at the bottom right (Minimap), the speedometer while driving, the [E] prompt,
+// notices at the top centre, the red damage flash, and the CONTROLS list at the bottom left.
 public class Hud : MonoBehaviour
 {
-    GUIStyle big, small;
+    public Transform player;
+    GUIStyle txt, bold, small, label, title, star, prompt, noticeLabel, noticeText, pill, big;
+    Texture2D panelTex, barBg, white, promptTex, noticeTex, pillTex;
+    float hpTrail = 100;
+    bool showControls;
+    Minimap map;
+
+    void Start() { map = gameObject.AddComponent<Minimap>(); map.player = player; }
+
+    static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out var c); return c; }
+
+    static Texture2D Rounded(int size, int radius, Color fill, Color border, int bw = 1)
+    {
+        var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        var px = new Color[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float cx = Mathf.Clamp(x + .5f, radius, size - radius), cy = Mathf.Clamp(y + .5f, radius, size - radius);
+                float d = Mathf.Sqrt((x + .5f - cx) * (x + .5f - cx) + (y + .5f - cy) * (y + .5f - cy));
+                float a = Mathf.Clamp01(radius - d + .5f);
+                if (d < radius - .5f || (x >= radius && x < size - radius) || (y >= radius && y < size - radius)) a = 1;
+                bool edge = x < bw || y < bw || x >= size - bw || y >= size - bw || d > radius - bw - .5f && (x < radius || x >= size - radius) && (y < radius || y >= size - radius);
+                var c = edge && border.a > 0 ? border : fill; c.a *= a;
+                px[y * size + x] = c;
+            }
+        t.SetPixels(px); t.Apply(); return t;
+    }
+
+    void Init()
+    {
+        white = Texture2D.whiteTexture;
+        panelTex = Rounded(32, 12, C("#071426cc"), C("#ffffff44"));
+        barBg = Rounded(16, 6, C("#ffffff14"), C("#ffffff22"));
+        promptTex = Rounded(24, 10, C("#071426ee"), C("#ff83bd"));
+        noticeTex = Rounded(28, 12, C("#0d1b2ef6"), C("#d8eeff24"));
+        pillTex = Rounded(24, 8, C("#0c1a2be6"), C("#ffffff30"));
+        txt = new GUIStyle(GUI.skin.label) { fontSize = 14, richText = true, wordWrap = false, padding = new RectOffset(0, 0, 0, 0) };
+        txt.normal.textColor = Color.white;
+        bold = new GUIStyle(txt) { fontStyle = FontStyle.Bold };
+        small = new GUIStyle(txt) { fontSize = 10 }; small.normal.textColor = C("#9fb3c4");
+        label = new GUIStyle(txt) { fontSize = 10, fontStyle = FontStyle.Bold }; label.normal.textColor = C("#a6c4d4");
+        title = new GUIStyle(txt) { fontSize = 15, fontStyle = FontStyle.Bold };
+        star = new GUIStyle(txt) { fontSize = 19 };
+        prompt = new GUIStyle(txt) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+        noticeLabel = new GUIStyle(txt) { fontSize = 10, fontStyle = FontStyle.Bold };
+        noticeText = new GUIStyle(txt) { fontSize = 12, wordWrap = true }; noticeText.normal.textColor = C("#edf5fc");
+        pill = new GUIStyle(txt) { fontSize = 11, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter }; pill.normal.textColor = C("#e7f1f6");
+        big = new GUIStyle(txt) { fontSize = 30, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+    }
+
+    static void Box(Rect r, Texture2D t, int border)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        Graphics.DrawTexture(r, t, border, border, border, border);
+    }
 
     void OnGUI()
     {
         var v = Vehicles.Instance;
         if (v == null || (WorldLoader.Instance != null && !WorldLoader.Instance.Ready)) return;
-        if (big == null)
+        if (txt == null) Init();
+        float W = Screen.width, H = Screen.height;
+        float gx = player ? -player.position.x : 0, gz = player ? player.position.z : 0;
+        var car = v.PlayerCar;
+
+        // damage flash
+        if (GameState.flash > 0) { GUI.color = new Color(1, 0, 0, Mathf.Min(.35f, GameState.flash) * .8f); GUI.DrawTexture(new Rect(0, 0, W, H), white); GUI.color = Color.white; }
+
+        // ---- status panel
+        var P = new Rect(12, 12, 271, 300);
+        Box(P, panelTex, 12);
+        float x = P.x + 16, y = P.y + 13, w = P.width - 32;
+        GUI.Label(new Rect(x, y, w, 20), "<color=#ff83bd>V I C E   C I T Y</color>  <color=#c8d6e2>·</color> <color=#ff83bd>" + GameState.charName + "</color>", title);
+        y += 22;
+        int hh = Mathf.FloorToInt(GameState.clock), mm = Mathf.FloorToInt(GameState.clock % 1 * 60);
+        GUI.Label(new Rect(x, y, w, 20), "Cash: $" + GameState.cash + "    Time: " + hh.ToString("00") + ":" + mm.ToString("00"), txt); y += 22;
+        GUI.Label(new Rect(x, y, w, 20), "Vehicle: " + (car != null ? car.sim.t.name : "On foot"), txt); y += 22;
+        GUI.Label(new Rect(x, y, w, 20), "Rep: " + GameState.rep + " · " + GameState.Tier(GameState.rep) + " · Profile: " + GameState.profile, txt); y += 30;
+        // health
+        float hp = Mathf.Clamp(GameState.hp, 0, 100), armor = Mathf.Clamp(GameState.armor, 0, 100);
+        hpTrail = hp > hpTrail ? hp : Mathf.Max(hp, hpTrail - Time.deltaTime * 25);
+        GUI.Label(new Rect(x, y, w, 14), "H E A L T H", label);
+        GUI.Label(new Rect(x, y - 1, w, 14), Mathf.CeilToInt(hp) + " / 100", new GUIStyle(label) { alignment = TextAnchor.UpperRight, fontSize = 11, normal = { textColor = Color.white } });
+        y += 18;
+        Bar(new Rect(x, y, w, 13), hp / 100f, hpTrail / 100f, hp <= 25 ? C("#e34b58") : C("#25ba86"), hp <= 25 ? C("#ff9a75") : C("#8df3ba"), true);
+        y += 17;
+        string regen = hp >= 100 ? "Healthy" : GameState.wanted > 0 ? "Lose the police to recover" : GameState.lastHit < 8 ? "Recovery in " + Mathf.CeilToInt(8 - GameState.lastHit) + "s" : "Regenerating +3 HP/s";
+        GUI.Label(new Rect(x, y, w, 14), regen, small); y += 22;
+        GUI.Label(new Rect(x, y, w, 14), "A R M O R", label);
+        GUI.Label(new Rect(x, y - 1, w, 14), Mathf.CeilToInt(armor) + " / 100", new GUIStyle(label) { alignment = TextAnchor.UpperRight, fontSize = 11, normal = { textColor = Color.white } });
+        y += 18;
+        Bar(new Rect(x, y, w, 7), armor / 100f, armor / 100f, C("#3d8bff"), C("#8cc4ff"), false);
+        y += 12;
+        // wanted stars
+        bool flashStars = GameState.wanted > 0 && GameState.sightT < 3 && Mathf.FloorToInt(Time.unscaledTime * 4) % 2 == 0;
+        for (int i = 0; i < 6; i++)
         {
-            big = new GUIStyle(GUI.skin.label) { fontSize = 34, fontStyle = FontStyle.Bold, alignment = TextAnchor.LowerRight };
-            small = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.LowerCenter };
-            big.normal.textColor = Color.white; small.normal.textColor = Color.white;
+            bool lit = i < GameState.wanted;
+            star.normal.textColor = lit ? (flashStars ? C("#ff5d6e") : C("#ffd34d")) : C("#6d7a8566");
+            GUI.Label(new Rect(x + i * 20, y, 22, 24), "★", star);
         }
-        float w = Screen.width, h = Screen.height;
-        if (v.PlayerCar != null)
+        y += 34;
+        var wpnStyle = new GUIStyle(txt); wpnStyle.normal.textColor = C("#ffe17a");
+        GUI.Label(new Rect(x, y, w, 20), GameState.weapon == "fists" ? "Fists" : GameState.weapon, wpnStyle); y += 24;
+        var zoneStyle = new GUIStyle(txt) { fontSize = 12 }; zoneStyle.normal.textColor = C("#d7e3ea");
+        GUI.Label(new Rect(x, y, w, 16), RoadNet.ZoneName(gx, gz) + (car != null ? " · HP 100%" : ""), zoneStyle);
+
+        // ---- minimap
+        float heading = car != null ? car.sim.h : (player ? -player.eulerAngles.y * Mathf.Deg2Rad : 0);
+        if (map != null) map.Draw(new Rect(W - 264 - 19, H - 222 - 19, 264, 222), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null);
+
+        // ---- speedometer
+        if (car != null) Speedo(new Rect(W - 200 - 22, H - 216 - 128, 200, 120), car);
+
+        // ---- prompt
+        string pr = null;
+        if (car == null && v.NearCar != null) pr = "[E] Enter " + v.NearCar.sim.t.name;
+        if (pr != null)
         {
-            int mph = Mathf.RoundToInt(v.PlayerCar.sim.Speed * 2.237f);
-            Shadowed(new Rect(w - 260, h - 110, 230, 50), mph + " MPH", big);
-            Shadowed(new Rect(w - 260, h - 60, 230, 30), v.PlayerCar.sim.t.name, new GUIStyle(small) { alignment = TextAnchor.LowerRight });
-            Shadowed(new Rect(0, h - 40, w, 30), "W/S throttle · A/D steer · Space handbrake · E get out", small);
+            var sz = prompt.CalcSize(new GUIContent(pr));
+            var r = new Rect(W / 2 - sz.x / 2 - 18, H - 130 - 36, sz.x + 36, 36);
+            Box(r, promptTex, 10); GUI.Label(r, pr, prompt);
         }
-        else if (v.NearCar != null)
-            Shadowed(new Rect(0, h - 90, w, 30), "Press E to get in the " + v.NearCar.sim.t.name, small);
+
+        // ---- notices
+        float ny = 64; float nw = Mathf.Min(380, W - 32);
+        for (int i = GameState.notices.Count - 1; i >= 0; i--) if (GameState.notices[i].until < Time.unscaledTime) GameState.notices.RemoveAt(i);
+        foreach (var n in GameState.notices)
+        {
+            float th = noticeText.CalcHeight(new GUIContent(n.text), nw - 30);
+            var r = new Rect(W / 2 - nw / 2, ny, nw, th + 30);
+            Box(r, noticeTex, 12);
+            if (Event.current.type == EventType.Repaint) { GUI.color = n.tone; GUI.DrawTexture(new Rect(r.x, r.y + 4, 3, r.height - 8), white); GUI.color = Color.white; }
+            noticeLabel.normal.textColor = n.tone;
+            GUI.Label(new Rect(r.x + 15, r.y + 8, nw - 30, 14), n.label, noticeLabel);
+            GUI.Label(new Rect(r.x + 15, r.y + 22, nw - 30, th), n.text, noticeText);
+            ny += r.height + 8;
+        }
+
+        // ---- controls
+        var cb = new Rect(12, H - 40, 97, 28);
+        Box(cb, pillTex, 8);
+        if (GUI.Button(cb, "CONTROLS " + (showControls ? "▴" : "▾"), pill)) showControls = !showControls;
+        if (showControls)
+        {
+            string[] lines = { "WASD  move / drive", "Shift  run", "Space  jump / handbrake", "E  enter / exit vehicle", "Mouse  look around" };
+            var r = new Rect(12, H - 48 - lines.Length * 20 - 16, 230, lines.Length * 20 + 16);
+            Box(r, panelTex, 12);
+            for (int i = 0; i < lines.Length; i++) GUI.Label(new Rect(r.x + 12, r.y + 8 + i * 20, r.width - 24, 20), lines[i], new GUIStyle(txt) { fontSize = 12 });
+        }
     }
 
-    static void Shadowed(Rect r, string text, GUIStyle s)
+    void Bar(Rect r, float v, float trail, Color a, Color b, bool ticks)
     {
-        var c = s.normal.textColor;
-        s.normal.textColor = new Color(0, 0, 0, .7f);
-        GUI.Label(new Rect(r.x + 2, r.y + 2, r.width, r.height), text, s);
-        s.normal.textColor = c;
-        GUI.Label(r, text, s);
+        if (Event.current.type != EventType.Repaint) return;
+        Graphics.DrawTexture(r, barBg, 6, 6, 3, 3);
+        if (trail > v) { GUI.color = new Color(1, 1, 1, .35f); GUI.DrawTexture(new Rect(r.x, r.y, r.width * trail, r.height), white); }
+        int steps = Mathf.Max(1, Mathf.CeilToInt(r.width * v / 4));
+        for (int i = 0; i < steps; i++)
+        {
+            float f0 = i / (float)steps, x0 = r.x + r.width * v * f0, x1 = r.x + r.width * v * (i + 1) / steps;
+            GUI.color = Color.Lerp(a, b, f0);
+            GUI.DrawTexture(new Rect(x0, r.y, x1 - x0 + .5f, r.height), white);
+        }
+        if (ticks) { GUI.color = new Color(0, 0, 0, .25f); for (int i = 1; i < 4; i++) GUI.DrawTexture(new Rect(r.x + r.width * i / 4f, r.y, 1, r.height), white); }
+        GUI.color = Color.white;
     }
+
+    // simplified port of the SVG dial: arc scaled to the vehicle's top speed, MPH readout, gear-ish km/h line
+    void Speedo(Rect r, CarController car)
+    {
+        Box(r, Rounded24, 24);
+        float mph = Mathf.Max(0, Mathf.Round(car.sim.Speed * 2.23694f)), top = Mathf.Max(60, Mathf.Ceil(car.sim.t.top * 2.23694f / 20) * 20);
+        var c = new Vector2(r.center.x, r.y + 70); float rad = 56;
+        if (Event.current.type == EventType.Repaint)
+        {
+            int segs = 48; float a0 = 210, a1 = -30, frac = Mathf.Clamp01(mph / top);
+            for (int i = 0; i < segs; i++)
+            {
+                float f = (i + .5f) / segs, a = Mathf.Lerp(a0, a1, f) * Mathf.Deg2Rad;
+                var p = c + new Vector2(Mathf.Cos(a), -Mathf.Sin(a)) * rad;
+                GUI.color = f <= frac ? Color.Lerp(C("#5ce1e6"), C("#ff83bd"), f) : new Color(1, 1, 1, .08f);
+                var m = GUI.matrix; GUIUtility.RotateAroundPivot(-Mathf.Lerp(a0, a1, f) + 90, p);
+                GUI.DrawTexture(new Rect(p.x - 4.5f, p.y - 4, 9, 8), white); GUI.matrix = m;
+            }
+            GUI.color = Color.white;
+        }
+        GUI.Label(new Rect(r.x, r.y + 44, r.width, 34), mph.ToString("0"), big);
+        GUI.Label(new Rect(r.x, r.y + 80, r.width, 16), "MPH · " + Mathf.Round(car.sim.Speed * 3.6f) + " km/h", new GUIStyle(small) { alignment = TextAnchor.MiddleCenter });
+        GUI.Label(new Rect(r.x, r.y + 97, r.width, 16), car.sim.t.name, new GUIStyle(small) { alignment = TextAnchor.MiddleCenter, normal = { textColor = C("#e7f1f6") } });
+    }
+
+    Texture2D rounded24;
+    Texture2D Rounded24 => rounded24 ? rounded24 : (rounded24 = Rounded(56, 24, C("#0a1323f2"), C("#ffffff1f")));
 }
