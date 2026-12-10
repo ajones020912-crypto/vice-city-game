@@ -1,23 +1,35 @@
-using GLTFast;
 using UnityEngine;
 
-// Loads the player character exported from the browser game (StreamingAssets/World/player.glb) onto the
-// player object, replacing the placeholder capsule once it arrives. Pose is static for now (Stage 1).
+// Loads the player character exported from the browser game (StreamingAssets/World/ai/humans/player.glb, the game's
+// own player model with its rig joints named) onto the player object, replacing the placeholder capsule, and animates
+// it with the game's walk / run / idle cycle (HumanRig, a port of animHuman).
 public class PlayerModel : MonoBehaviour
 {
     public Renderer placeholder;
     public bool Loaded { get; private set; }
+    HumanRig rig;
+    PlayerController pc;
+    Transform holder;
 
     async void Start()
     {
-        var gltf = new GltfImport();
-        if (!await gltf.Load(Application.streamingAssetsPath + "/World/player.glb")) return;
-        if (this == null) return;
-        var holder = new GameObject("Model").transform;
+        pc = GetComponent<PlayerController>();
+        holder = new GameObject("PlayerRig").transform;
         holder.SetParent(transform, false);
         holder.localPosition = new Vector3(0, -1f, 0); // controller centre is 1 m above the feet
-        if (await gltf.InstantiateMainSceneAsync(holder)) { Loaded = true; if (placeholder) placeholder.enabled = false; }
-        if (Vehicles.Instance && Vehicles.Instance.PlayerCar) foreach (var r in holder.GetComponentsInChildren<Renderer>()) r.enabled = false;
-        foreach (var r in holder.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        rig = await HumanModels.Spawn("player", holder);
+        if (rig == null || this == null) return;
+        Loaded = true; if (placeholder) placeholder.enabled = false;
+        bool hidden = Vehicles.Instance && Vehicles.Instance.PlayerCar;
+        foreach (var r in holder.GetComponentsInChildren<Renderer>()) r.enabled = !hidden;
+    }
+
+    void Update()
+    {
+        if (rig == null) return;
+        bool driving = Vehicles.Instance && Vehicles.Instance.PlayerCar;
+        if (driving) return;
+        float speed = pc ? pc.GroundSpeed : 0;
+        rig.Animate(Mathf.Min(Time.deltaTime, .05f), speed, !GameState.alive);
     }
 }

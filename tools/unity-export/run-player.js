@@ -5,11 +5,11 @@ await p.waitForFunction(()=>/World ready/.test((document.getElementById('loadmsg
 await p.evaluate(()=>document.getElementById('start').click());await p.waitForTimeout(3000);
 await p.addScriptTag({path:path.join(__dirname,'node_modules/three/examples/js/exporters/GLTFExporter.js')});
 const r=await p.evaluate(async()=>{const G=window.__vc;G.endIntro&&G.endIntro();for(let i=0;i<3;i++)G.tick(1/30);
- const g=G.pl.g||G.pl.mesh;const src=g||G.scene.children[9];const c=src.clone(true);c.position.set(0,0,0);c.rotation.set(0,0,0);c.updateMatrixWorld(true);
+ const g=G.plH;const src=g;{const u=g.userData;u.hips.name='hips';u.spine.name='spine';if(u.headP)u.headP.name='headP';u.A[0].sh.name='shL';u.A[0].el.name='elL';u.A[1].sh.name='shR';u.A[1].el.name='elR';u.Lg[0].hp.name='hpL';u.Lg[0].kn.name='knL';u.Lg[1].hp.name='hpR';u.Lg[1].kn.name='knR';if(u.gun)u.gun.name='gun';for(const k in(u.guns||{}))u.guns[k].name='gun_'+k;for(const k in(u.m||{}))if(u.m[k]&&u.m[k].isMaterial)u.m[k].name=k}const c=src.clone(true);c.position.set(0,0,0);c.rotation.set(0,0,0);c.visible=true;for(const k in(g.userData.guns||{})){const n=c.getObjectByName('gun_'+k);if(n)n.visible=true}c.updateMatrixWorld(true);
  const fix=t=>{if(!t||!t.image||!t.image.data)return t;const im=t.image,w=im.width,h=im.height,c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),id=x.createImageData(w,h);const d=im.data,st=d.length/(w*h);for(let i=0;i<w*h;i++){for(let k=0;k<3;k++){let v=d[i*st+Math.min(k,st-1)];if(!(d instanceof Uint8Array||d instanceof Uint8ClampedArray))v*=255;id.data[i*4+k]=v}id.data[i*4+3]=st==4?(d instanceof Uint8Array?d[i*4+3]:d[i*4+3]*255):255}x.putImageData(id,0,0);const nt=t.clone();nt.image=c;nt.needsUpdate=true;return nt};
  c.traverse(o=>{if(o.isMesh){o.material=(Array.isArray(o.material)?o.material:[o.material]).map(m=>{m=m.clone();for(const k of['map','emissiveMap','normalMap','roughnessMap','metalnessMap','alphaMap','aoMap'])if(m[k])m[k]=fix(m[k]);return m});if(o.material.length===1)o.material=o.material[0]}});
  const bb=new THREE.Box3().setFromObject(c);const sc=new THREE.Scene();sc.add(c);
- const buf=await new Promise(res=>new THREE.GLTFExporter().parse(sc,res,{binary:true,maxTextureSize:1024}));
+ const buf=await new Promise(res=>new THREE.GLTFExporter().parse(sc,res,{binary:true,maxTextureSize:1024,onlyVisible:false}));
  const u8=new Uint8Array(buf);let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));
  return {b64:btoa(s),bb:[bb.min.toArray(),bb.max.toArray()],had:!!g,keys:Object.keys(G.pl).slice(0,30)}});
 fs.writeFileSync(path.join(OUT,'player.glb'),Buffer.from(r.b64,'base64'));console.log(JSON.stringify({bb:r.bb,had:r.had,keys:r.keys}));await b.close()})();

@@ -12,8 +12,12 @@ public class PlayerController : MonoBehaviour
 
     CharacterController cc;
     float vy;
+    Vector3 knock;                   // knock-back from being hit by a car (decays)
+    public float GroundSpeed { get; private set; }
 
     void Awake() => cc = GetComponent<CharacterController>();
+
+    public void Knock(Vector3 v) { knock = new Vector3(v.x, 0, v.z); vy = Mathf.Max(vy, v.y); }
 
     void Update()
     {
@@ -23,6 +27,7 @@ public class PlayerController : MonoBehaviour
         Vector3 right = Vector3.Cross(Vector3.up, fwd);
         Vector3 input = fwd * Input.GetAxisRaw("Vertical") + right * Input.GetAxisRaw("Horizontal");
         if (input.sqrMagnitude > 1f) input.Normalize();
+        if (!GameState.alive) input = Vector3.zero;
 
         float speed = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? runSpeed : walkSpeed;
         if (input.sqrMagnitude > .001f)
@@ -30,10 +35,15 @@ public class PlayerController : MonoBehaviour
 
         if (cc.isGrounded)
         {
-            vy = -1f;
-            if (Input.GetKeyDown(KeyCode.Space)) vy = jumpSpeed;
+            if (vy < 0) vy = -1f;
+            if (Input.GetKeyDown(KeyCode.Space) && GameState.alive) vy = jumpSpeed;
         }
         vy -= gravity * Time.deltaTime;
-        cc.Move((input * speed + Vector3.up * vy) * Time.deltaTime);
+        knock *= Mathf.Max(0, 1 - 3 * Time.deltaTime);
+        Vector3 move = input * speed + knock;
+        var before = transform.position;
+        cc.Move((move + Vector3.up * vy) * Time.deltaTime);
+        var delta = transform.position - before; delta.y = 0;
+        GroundSpeed = Time.deltaTime > 0 ? delta.magnitude / Time.deltaTime : 0;
     }
 }

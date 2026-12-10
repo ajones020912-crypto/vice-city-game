@@ -1,0 +1,81 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// The browser game's global state (G and pl in index.html) that more than one system reads:
+// cash, health, armour, reputation, wanted level / crime, the clock, the equipped weapon, and on-screen notices.
+public static class GameState
+{
+    public static float time;          // G.time: seconds of play
+    public static float clock = 8f;    // G.clock: hours, 0-24 (one game hour = 16.7 s)
+    public static int quality = 2;     // G.quality default (High)
+
+    public static int cash = 500, rep = 0, wanted = 0;
+    public static float hp = 100, armor = 0, crime = 0, profScore = 0, lastHit = 99, sightT = 0;
+    public static string weapon = "fists", charName = "JASON", profile = "Professional";
+    public static bool alive = true;
+    public static float flash;         // G.flash: red damage flash
+
+    // ---- notices (toast in the game)
+    public class Notice { public string text, label; public Color tone; public float until, start; }
+    public static readonly List<Notice> notices = new List<Notice>();
+
+    public static void Toast(string msg, float ms = 3200f)
+    {
+        if (string.IsNullOrEmpty(msg)) return;
+        string label; Color tone;
+        string m = msg.ToLowerInvariant();
+        if (m.Contains("wanted level:") || m.Contains("speeding reported") || m.Contains("manhunt")) { label = "POLICE ALERT"; tone = new Color(1f, .36f, .42f); }
+        else if (m.Contains("failed") || m.Contains("busted") || m.Contains("wasted") || m.Contains("out of ammo")) { label = "ALERT"; tone = new Color(1f, .36f, .42f); }
+        else if (m.Contains("slow down") || m.Contains("not enough") || m.Contains("cannot") || m.Contains("can't") || m.Contains("please wait") || m.Contains("costs") || m.Contains("blocked") || m.Contains("locked")) { label = "WARNING"; tone = new Color(1f, .78f, .35f); }
+        else if (m.Contains("saved") || m.Contains("purchased") || m.Contains("bought") || m.Contains("completed") || m.Contains("you lost the cops") || m.Contains("wanted level dropped") || m.Contains("repaired") || m.Contains("received")) { label = "SUCCESS"; tone = new Color(.4f, .9f, .6f); }
+        else { label = "UPDATE"; tone = new Color(.45f, .85f, 1f); }
+        notices.Insert(0, new Notice { text = msg, label = label, tone = tone, start = Time.unscaledTime, until = Time.unscaledTime + ms / 1000f });
+        while (notices.Count > 4) notices.RemoveAt(notices.Count - 1);
+    }
+
+    // ---- reputation tiers
+    static readonly (int at, string name)[] Tiers = { (0, "Nobody"), (20, "Hustler"), (50, "Known"), (100, "Respected"), (180, "Kingpin") };
+    public static string Tier(int r) { var t = Tiers[0]; foreach (var x in Tiers) if (r >= x.at) t = x; return t.name; }
+
+    // ---- wanted / crime (addCrime, starsFor)
+    public static int StarsFor(float c) => c >= 30 ? 6 : c >= 22 ? 5 : c >= 14 ? 4 : c >= 8 ? 3 : c >= 4 ? 2 : c >= 1 ? 1 : 0;
+
+    public static void AddCrime(float p)
+    {
+        int before = wanted; crime += p;
+        wanted = Mathf.Max(wanted, StarsFor(crime));
+        if (p > 0) { profScore += p * .8f; UpdateProfile(); }
+        if (wanted > before) Toast("Wanted level: " + new string('★', wanted) + (wanted >= 6 ? "  MANHUNT!" : ""));
+        sightT = 0;
+    }
+
+    public static void ClearWanted() { crime = 0; wanted = 0; }
+
+    public static void UpdateProfile()
+    {
+        float s = profScore;
+        profile = s >= 40 ? "Irredeemable" : s >= 28 ? "Psycho" : s >= 18 ? "Violent" : s >= 8 ? "Aggressive" : "Professional";
+    }
+
+    public static void HurtPlayer(float d)
+    {
+        if (!alive) return;
+        if (armor > 0) { float a = Mathf.Min(armor, d * .7f); armor -= a; d -= a; }
+        hp -= d; lastHit = 0; flash = .35f;
+        if (hp <= 0) { hp = 0; PlayerDied?.Invoke(); }
+    }
+    public static System.Action PlayerDied;
+
+    public static void Tick(float dt)
+    {
+        time += dt;
+        clock = (clock + dt * .06f) % 24f;
+        lastHit += dt;
+        if (flash > 0) flash -= dt;
+        // regenerateHealth: +3 HP/s after 8 s without damage while not wanted
+        if (alive && hp > 0 && hp < 100 && lastHit >= 8 && wanted == 0) hp = Mathf.Min(100, hp + 3 * dt);
+    }
+
+    // three r128 colours are raw linear values; Unity colour properties expect gamma values in Linear space
+    public static Color Hex(int hex) => new Color((hex >> 16 & 255) / 255f, (hex >> 8 & 255) / 255f, (hex & 255) / 255f).gamma;
+}

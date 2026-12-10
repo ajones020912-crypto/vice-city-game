@@ -1,0 +1,149 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// The browser game's traffic driver (index.html "ROAD NETWORK AI"): cars follow lane waypoints along the road network,
+// pick a turn at each junction (straight more likely, highways rarely exit), take curved paths through the turn,
+// stop for red lights, keep a gap to whatever is ahead (cars, people, the player), slow before water, back up when
+// stuck and U-turn at dead ends. Inputs go to the same CarSim the player drives. Game coordinates throughout.
+public static class TrafficAI
+{
+    public class RS { public RoadNet.Road road; public int dir, lane; public float s; public RS Copy() => (RS)MemberwiseClone(); }
+    public class Pt { public float x, z; public RoadNet.Node node; public string axis; public bool slow; public RS rs; }
+    public class AI
+    {
+        public RS rs; public readonly List<Pt> route = new List<Pt>();
+        public float vmax, rev, stuck;
+        public List<RoadNet.Node> path;
+    }
+
+    // ---- pickTurn
+    struct Choice { public RoadNet.Road road; public int dir; public float w; }
+    static readonly List<Choice> opts = new List<Choice>();
+
+    static Choice? PickTurn(RoadNet.Road r, int dir, RoadNet.Cross cr, AI ai)
+    {
+        var node = cr.node; var o = cr.other; opts.Clear();
+        bool cont = dir > 0 ? cr.p < r.b - 1 : cr.p > r.a + 1;
+        if (cont) opts.Add(new Choice { road = r, dir = dir, w = r.type == "hwy" ? 9 : 5 });
+        foreach (int e in new[] { 1, -1 })
+        {
+            bool ok = e > 0 ? (o.h ? node.x < o.b - 1 : node.z < o.b - 1) : (o.h ? node.x > o.a + 1 : node.z > o.a + 1);
+            if (!ok) continue;
+            if (r.type == "hwy" && o.type != "hwy" && Random.value < .7f) continue;
+            opts.Add(new Choice { road = o, dir = e, w = 2.2f });
+        }
+        if (ai != null && ai.path != null && ai.path.Count > 1 && ai.path[0] == node)
+            foreach (var e in node.edges)
+                if (e.to == ai.path[1] && !(e.road == r && e.dir != dir)) { ai.path.RemoveAt(0); return new Choice { road = e.road, dir = e.dir }; }
+        if (opts.Count == 0) return null;
+        float tot = 0; foreach (var q in opts) tot += q.w;
+        float k = Random.value * tot;
+        foreach (var q in opts) { k -= q.w; if (k <= 0) return q; }
+        return opts[0];
+    }
+
+    // ---- extendRoute
+    public static void ExtendRoute(AI ai)
+    {
+        int guard = 0;
+        while (ai.route.Count < 5 && guard++ < 8)
+        {
+            var rs = ai.rs; var r = rs.road; int dir = rs.dir; var cr = RoadNet.NextCross(r, dir, rs.s);
+            float endS = cr != null ? cr.p - dir * (cr.other.hw + 3) : (dir > 0 ? r.b : r.a) - dir * 10;
+            float s = rs.s;
+            while ((endS - s) * dir > 13.5f) { s += dir * 13; var p = RoadNet.LanePt(r, dir, rs.lane, s); ai.route.Add(new Pt { x = p.x, z = p.y }); }
+            var pe = RoadNet.LanePt(r, dir, rs.lane, endS);
+            if (cr == null)
+            {   // dead end: hairpin back onto the opposite lane
+                float end = dir > 0 ? r.b : r.a;
+                ai.route.Add(new Pt { x = pe.x, z = pe.y, slow = true });
+                Vector2 pm = r.h ? new Vector2(end - dir * 3, r.c) : new Vector2(r.c, end - dir * 3), p3 = RoadNet.LanePt(r, -dir, rs.lane, end - dir * 10);
+                ai.route.Add(new Pt { x = pm.x, z = pm.y, slow = true }); ai.route.Add(new Pt { x = p3.x, z = p3.y, slow = true });
+                ai.rs = new RS { road = r, dir = -dir, lane = rs.lane, s = end - dir * 10 };
+            }
+            else
+            {
+                ai.route.Add(new Pt { x = pe.x, z = pe.y, node = cr.node, axis = r.o });
+                var ch = PickTurn(r, dir, cr, ai);
+                if (ch == null)
+                {
+                    float end = cr.p; Vector2 pm = r.h ? new Vector2(end - dir * 2, r.c) : new Vector2(r.c, end - dir * 2), p3 = RoadNet.LanePt(r, -dir, rs.lane, end - dir * (cr.other.hw + 3));
+                    ai.route.Add(new Pt { x = pm.x, z = pm.y, slow = true }); ai.route.Add(new Pt { x = p3.x, z = p3.y, slow = true });
+                    ai.rs = new RS { road = r, dir = -dir, lane = rs.lane, s = end - dir * (cr.other.hw + 3) };
+                }
+                else if (ch.Value.road == r)
+                {
+                    rs.s = cr.p + dir * (cr.other.hw + 3); var p2 = RoadNet.LanePt(r, dir, rs.lane, rs.s); ai.route.Add(new Pt { x = p2.x, z = p2.y });
+                }
+                else
+                {
+                    var o = ch.Value.road; int cdir = ch.Value.dir; int lane = o.type == "hwy" ? (Random.value < .5f ? 0 : 1) : 0;
+                    var E = RoadNet.LanePt(r, dir, rs.lane, cr.p - dir * (cr.other.hw + .5f));
+                    float Xs = (o.h ? cr.node.x : cr.node.z) + cdir * (r.hw + 3);
+                    var X = RoadNet.LanePt(o, cdir, lane, Xs);
+                    Vector2 C = r.h ? new Vector2(RoadNet.LaneLat(o, cdir, lane), RoadNet.LaneLat(r, dir, rs.lane)) : new Vector2(RoadNet.LaneLat(r, dir, rs.lane), RoadNet.LaneLat(o, cdir, lane));
+                    foreach (float t in new[] { .2f, .5f, .8f, 1f })
+                    {
+                        float u = 1 - t;
+                        ai.route.Add(new Pt { x = u * u * E.x + 2 * u * t * C.x + t * t * X.x, z = u * u * E.y + 2 * u * t * C.y + t * t * X.y, slow = true });
+                    }
+                    ai.rs = new RS { road = o, dir = cdir, lane = lane, s = Xs };
+                }
+            }
+            ai.route[ai.route.Count - 1].rs = ai.rs.Copy();
+        }
+    }
+
+    // ---- controlAI (civilian traffic)
+    public static void Control(CarController cc, float dt, float px, float pz, bool playerOnFoot)
+    {
+        var ai = cc.ai; var c = cc.sim; if (ai == null) return;
+        var t = c.t; float sn = Mathf.Sin(c.h), cs = Mathf.Cos(c.h);
+        float vmax = ai.vmax, tx, tz;
+        if (ai.route.Count < 5) ExtendRoute(ai);
+        var rt = ai.route.Count > 0 ? ai.route[0] : null;
+        while (rt != null && rt.node == null && Mathf.Sqrt((rt.x - c.x) * (rt.x - c.x) + (rt.z - c.z) * (rt.z - c.z)) < 5 + c.Speed * .18f) { ai.route.RemoveAt(0); rt = ai.route.Count > 0 ? ai.route[0] : null; }
+        if (rt != null && rt.node != null)
+        {
+            float d = Mathf.Sqrt((rt.x - c.x) * (rt.x - c.x) + (rt.z - c.z) * (rt.z - c.z));
+            bool mustStop = rt.node.sig && RoadNet.SigRed(rt.node, rt.axis), passedStop = ((rt.x - c.x) * sn + (rt.z - c.z) * cs) < -.5f;
+            if (passedStop || (d < 2.2f && !mustStop)) { ai.route.RemoveAt(0); rt = ai.route.Count > 0 ? ai.route[0] : null; }
+            else if (mustStop) vmax = Mathf.Min(vmax, Mathf.Sqrt(Mathf.Max(0, 2 * 4.5f * (d - 1.5f))));
+        }
+        if (rt == null) { c.thr = 0; c.hb = 1; return; }
+        if (rt.slow) vmax = Mathf.Min(vmax, 7.5f);
+        tx = rt.x; tz = rt.z;
+        if (ai.route.Count > 1 && Mathf.Sqrt((rt.x - c.x) * (rt.x - c.x) + (rt.z - c.z) * (rt.z - c.z)) < 8) { var r2 = ai.route[1]; tx = Mathf.Lerp(rt.x, r2.x, .45f); tz = Mathf.Lerp(rt.z, r2.z, .45f); }
+
+        // steering (pure pursuit)
+        float des = Mathf.Atan2(tx - c.x, tz - c.z), err = Wrap(des - c.h);
+        if (ai.rev > 0) { ai.rev -= dt; c.steerIn = -Mathf.Sign(err); if (c.steerIn == 0) c.steerIn = 1; c.thr = -.8f; c.hb = 0; return; }
+        c.steerIn = Mathf.Clamp(err * 1.9f, -1, 1); vmax *= 1 - Mathf.Clamp(Mathf.Abs(err) / 1.3f, 0, .8f);
+
+        // obstacle avoidance
+        float gap = 99, rng = 8 + c.vf * 1.3f;
+        void Chk(float ox, float oz, float hl, float hw)
+        {
+            float dx = ox - c.x, dz = oz - c.z; if (dx * dx + dz * dz > (rng + 8) * (rng + 8)) return;
+            float lf = dx * sn + dz * cs, ll = dx * cs - dz * sn;
+            if (lf > 0 && lf < rng + hl + t.L / 2 && Mathf.Abs(ll) < t.W / 2 + hw + .5f) gap = Mathf.Min(gap, lf - hl - t.L / 2);
+        }
+        foreach (var o in Vehicles.Instance.cars) if (o != cc) Chk(o.sim.x, o.sim.z, o.sim.t.L / 2, o.sim.t.W / 2);
+        if (Peds.Instance) foreach (var p in Peds.Instance.peds) if (p.active && !p.dead) Chk(p.x, p.z, .3f, .35f);
+        if (playerOnFoot) Chk(px, pz, .3f, .35f);
+        if (gap < 99) vmax = Mathf.Min(vmax, Mathf.Max(0, gap - 3.2f) * 1.5f);
+        { float la = 6 + Mathf.Max(0, c.vf) * .6f; if (CarSim.Surface(c.x + sn * la, c.z + cs * la) < CarSim.WaterLevel - .8f) vmax = Mathf.Min(vmax, 1.5f); }
+
+        // longitudinal control
+        float vf = c.vf;
+        if (vf < vmax - .6f) { c.thr = Mathf.Clamp((vmax - vf) * .5f, .15f, 1); c.hb = 0; }
+        else if (vf > vmax + 1) { c.thr = -Mathf.Clamp((vf - vmax) * .3f, .2f, 1); c.hb = 0; }
+        else { c.thr = 0; c.hb = 0; }
+        if (vmax < .3f && Mathf.Abs(vf) < 1.2f) { c.thr = 0; c.hb = 1; }
+        // stuck recovery
+        if (vmax > 3 && c.Speed < .6f && gap > 5) { ai.stuck += dt; if (ai.stuck > 2.2f) { ai.rev = 1.1f; ai.stuck = -1; } }
+        else if (c.Speed > 1.5f) ai.stuck = 0;
+    }
+
+    public static float Wrap(float a) { while (a > Mathf.PI) a -= Mathf.PI * 2; while (a < -Mathf.PI) a += Mathf.PI * 2; return a; }
+}
