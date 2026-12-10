@@ -68,6 +68,9 @@ public class WorldLoader : MonoBehaviour
         SetupSkyAndWater(depthPng, cloudPng);
         var cols = JsonUtility.FromJson<Cols>(colText);
         BuildGround(cols, heights);
+        CarSim.Surface = (gx, gz) => GroundHeight(-gx, gz);
+        CarSim.WaterLevel = env.waterLevel;
+        CarSim.WorldHalf = env.worldHalf;
         yield return null;
         BuildBoxes(cols);
         yield return null;
@@ -93,6 +96,7 @@ public class WorldLoader : MonoBehaviour
         float t0 = Time.realtimeSinceStartup;
         while (Time.realtimeSinceStartup - t0 < 25f && PendingNear(player ? player.position : Vector3.zero, 700f)) yield return null;
         Ready = true;
+        Vehicles.Instance?.SpawnParked();
         LoadingScreen.Hide();
     }
 
@@ -252,6 +256,7 @@ public class WorldLoader : MonoBehaviour
         for (int i = 0; i + s <= c.boxes.Length; i += s)
         {
             float x0 = c.boxes[i], z0 = c.boxes[i + 1], x1 = c.boxes[i + 2], z1 = c.boxes[i + 3], height = c.boxes[i + 4], gy = c.boxes[i + 5];
+            WorldColliders.Add(new WorldColliders.Box { x0 = x0, z0 = z0, x1 = x1, z1 = z1, h = height, gy = gy });
             if (height <= 0.05f || x1 - x0 < 0.05f || z1 - z0 < 0.05f) continue;
             var go = new GameObject("Col");
             go.transform.SetParent(parent, false);

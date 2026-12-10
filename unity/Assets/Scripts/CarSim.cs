@@ -1,0 +1,134 @@
+using System;
+using UnityEngine;
+
+// Line-for-line port of the browser game's ground-vehicle model (stepCar in index.html), so cars handle the same.
+// Everything here runs in the browser game's coordinates (x, z, heading h with forward = (sin h, cos h));
+// CarController converts to Unity space (x flipped) for rendering.
+[Serializable]
+public class CarType
+{
+    public string key, name;
+    public float L, W, wb, wr, mass, power, top, grip, steer, hp;
+    public string[] colors;
+}
+
+public class CarSim
+{
+    public CarType t;
+    public float x, y, z, h, vx, vz, yr, steer, wheelRot, lastAcc, vf, vl;
+    public float thr, steerIn, hb; // inputs
+    public bool braking, playerDriven;
+    public float Speed => Mathf.Sqrt(vx * vx + vz * vz);
+
+    public static Func<float, float, float> Surface;   // game-space ground height (heightAt)
+    public static float WaterLevel = -0.35f, WorldHalf = 8000f;
+
+    readonly float[,] circles = new float[3, 2];
+
+    public void Step(float dt)
+    {
+        if (Surface == null) return;
+        float sn = Mathf.Sin(h), cs = Mathf.Cos(h);
+        vf = vx * sn + vz * cs; vl = vx * cs - vz * sn;
+        float a = 0f;
+        float water = WaterLevel - Surface(x, z);
+        float wetDrag = water > .15f ? 1f + Mathf.Min(water, 1.5f) * 1.6f : 1f;
+
+        if (thr > 0)
+        {
+            if (vf < -.4f) a = 24f;
+            else a = (t.power * thr * Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Max(vf, 0f) / t.top, 2.3f)) + (vf < 6f ? 2.2f * thr : 0f)) / wetDrag;
+        }
+        else if (thr < 0)
+        {
+            if (vf > .4f) a = -27f * -thr;
+            else a = -(7f * -thr) * Mathf.Max(0f, 1f - (-vf) / 11f);
+        }
+        else if (Mathf.Abs(vf) > .01f) a = -Mathf.Sign(vf) * Mathf.Min(Mathf.Abs(vf) / dt, 1.4f);
+
+        braking = (thr < 0 && vf > .4f) || (thr > 0 && vf < -.4f) || hb > 0;
+        if (hb > 0 && Mathf.Abs(vf) > .01f) a -= Mathf.Sign(vf) * Mathf.Min(Mathf.Abs(vf) / dt, 11f);
+        a -= vf * Mathf.Abs(vf) * .0012f; a -= vf * (wetDrag - 1f) * .9f;
+        float gF = (Surface(x + sn * t.wb / 2f, z + cs * t.wb / 2f) - Surface(x - sn * t.wb / 2f, z - cs * t.wb / 2f)) / t.wb;
+        a -= 9.8f * gF * .8f;
+        vf += a * dt; lastAcc = a;
+
+        float slip = Mathf.Abs(vl) / (Mathf.Abs(vf) + 3f);
+        float gr = t.grip * (hb > 0 && Mathf.Abs(vf) > 3f ? .13f : 1f) / (1f + slip * 1.1f) / (wetDrag > 1f ? 1.3f : 1f);
+        vl *= Mathf.Exp(-gr * dt);
+        float maxS = t.steer / (1f + Mathf.Abs(vf) * .08f);
+        steer += (steerIn * maxS - steer) * Mathf.Min(1f, dt * 7f);
+        float yrT = vf * Mathf.Tan(steer) / t.wb;
+        if (hb > 0 && Mathf.Abs(vf) > 3f) yrT *= 1.7f;
+        yrT = Mathf.Clamp(yrT, -2.6f, 2.6f);
+        yr += (yrT - yr) * Mathf.Min(1f, dt * (hb > 0 ? 5f : 11f));
+        vx = vf * sn + vl * cs; vz = vf * cs - vl * sn;
+        x += vx * dt; z += vz * dt; h += yr * dt;
+
+        // ride height: highest support under the four wheels and centre
+        sn = Mathf.Sin(h); cs = Mathf.Cos(h);
+        float wbh = t.wb / 2f, hw = t.W / 2f;
+        float hC = Surface(x, z);
+        float hFL = Surface(x + sn * wbh + cs * hw, z + cs * wbh - sn * hw), hFR = Surface(x + sn * wbh - cs * hw, z + cs * wbh + sn * hw);
+        float hBL = Surface(x - sn * wbh + cs * hw, z - cs * wbh - sn * hw), hBR = Surface(x - sn * wbh - cs * hw, z - cs * wbh + sn * hw);
+        float hF = (hFL + hFR) * .5f, hB = (hBL + hBR) * .5f, hL = (hFL + hBL) * .5f, hR = (hFR + hBR) * .5f;
+        float targetY = Mathf.Max(Mathf.Max(hC, hF), Mathf.Max(Mathf.Max(hB, hL), Mathf.Max(hR, (hFL + hFR + hBL + hBR) * .25f)));
+        if (y < targetY - .02f) y = targetY; else y = Mathf.Lerp(y, targetY, Mathf.Min(1f, dt * 22f));
+        wheelRot += vf / t.wr * dt;
+
+        // static collisions against the game's building boxes
+        Circles();
+        float r = hw + .08f;
+        for (int k = 0; k < 3; k++)
+        {
+            float px = circles[k, 0], pz = circles[k, 1];
+            foreach (var col in WorldColliders.Query(px, pz, r + 1f))
+            {
+                if (!WorldColliders.CircleBox(px, pz, r, col, out float nx, out float nz, out float pen)) continue;
+                x += nx * pen; z += nz * pen; px += nx * pen; pz += nz * pen;
+                float vn = vx * nx + vz * nz;
+                if (vn < 0)
+                {
+                    vx -= 1.3f * vn * nx; vz -= 1.3f * vn * nz; vx *= .985f; vz *= .985f;
+                    float imp = -vn, nl = nx * cs - nz * sn, off = (k - 1) * -(t.L / 2f - .95f);
+                    yr += off * nl * imp * .035f;
+                }
+            }
+        }
+        x = Mathf.Clamp(x, -WorldHalf + 150f, WorldHalf - 150f);
+        z = Mathf.Clamp(z, -WorldHalf + 150f, WorldHalf - 150f);
+    }
+
+    public float[,] Circles()
+    {
+        float sn = Mathf.Sin(h), cs = Mathf.Cos(h), o = t.L / 2f - .95f;
+        circles[0, 0] = x + sn * o; circles[0, 1] = z + cs * o;
+        circles[1, 0] = x; circles[1, 1] = z;
+        circles[2, 0] = x - sn * o; circles[2, 1] = z - cs * o;
+        return circles;
+    }
+
+    // Port of carCarCollide: three circles per car, mass-weighted push apart and impulse.
+    public static void Collide(CarSim a, CarSim b)
+    {
+        float dx = b.x - a.x, dz = b.z - a.z;
+        if (dx * dx + dz * dz > 36f || Mathf.Abs(a.y - b.y) > 1.8f) return;
+        var ca = (float[,])a.Circles().Clone(); var cb = b.Circles();
+        float r = a.t.W / 2f + b.t.W / 2f + .16f;
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+            {
+                float nx = ca[i, 0] - cb[j, 0], nz = ca[i, 1] - cb[j, 1], d = Mathf.Sqrt(nx * nx + nz * nz);
+                if (d >= r || d < 1e-4f) continue;
+                nx /= d; nz /= d;
+                float pen = (r - d) * .5f, ma = a.t.mass, mb = b.t.mass, ta = mb / (ma + mb), tb = ma / (ma + mb);
+                a.x += nx * pen * ta; a.z += nz * pen * ta; b.x -= nx * pen * tb; b.z -= nz * pen * tb;
+                float vrel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
+                if (vrel < 0)
+                {
+                    float j2 = -1.25f * vrel / (1f / ma + 1f / mb);
+                    a.vx += j2 / ma * nx; a.vz += j2 / ma * nz; b.vx -= j2 / mb * nx; b.vz -= j2 / mb * nz;
+                }
+            }
+    }
+}
