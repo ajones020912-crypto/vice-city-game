@@ -22,6 +22,9 @@ public class FollowCamera : MonoBehaviour
         if (target) yaw = target.eulerAngles.y;
     }
 
+    // Point the camera the way the target faces (used after the world places the player at the spawn)
+    public void SnapBehind() { if (target) yaw = target.eulerAngles.y; init = false; }
+
     void LateUpdate()
     {
         if (!target) return;
