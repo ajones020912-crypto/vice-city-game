@@ -3,3 +3,7 @@ MIT License (see LICENSE-Rocketbox.md). Converted to the game's rig with tools/u
 (arms lowered, bones renamed to hips/spine/headP/shL/elL/shR/elR/hpL/knL/hpR/knR) and glbjpeg.py.
 Lead_M / Lead_F / Lead_Player: Rocketbox Male_Adult_16 / Female_Party_01 / Male_Adult_14, clothes and hair
 recoloured to match the game's own jasonC / luciaC / player outfits.
+
+anims.json: walk, jog, sprint and idle motion capture from the Microsoft Rocketbox animation library
+(https://github.com/microsoft/Microsoft-Rocketbox, MIT licence, see LICENSE-Rocketbox.md), retargeted to the game
+rig by tools/unity-export/rb_anim.py and packed by tools/unity-export/pack_anims.py.

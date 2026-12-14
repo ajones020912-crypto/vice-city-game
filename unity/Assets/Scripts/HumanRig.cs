@@ -15,6 +15,14 @@ public class HumanRig : MonoBehaviour
     public bool lead;          // jasonC / luciaC lean punch
     public string design = "";
     public bool realistic;     // Rocketbox model: rest pose differs, so hips / spine heights are applied as offsets
+    public bool female;        // picks the female motion-capture set
+
+    // motion capture (realistic models): MocapLib clips drive every body joint; the procedural pose above is kept
+    // for aiming / punching arms and for falling down / dying, blended in by weight
+    MocapLib.Set mocap;
+    Transform[] mBones; bool[] mProc, mArm; Quaternion[] qa, qb, qi;
+    Vector3 restHipsPos;
+    float mPhase, mIdleT, mWeight, armW, locoW, gaitW;
     float restHipsY = .93f, restSpineY = .08f;
 
     // game-space Euler angles per joint
@@ -43,7 +51,7 @@ public class HumanRig : MonoBehaviour
             }
         }
         foreach (var g in guns.Values) g.gameObject.SetActive(false);
-        if (hips) restHipsY = hips.localPosition.y;
+        if (hips) { restHipsY = hips.localPosition.y; restHipsPos = hips.localPosition; }
         if (spine) restSpineY = spine.localPosition.y;
         ph = Random.value * 6f;
         // per-character material copies so each person can be recoloured
@@ -61,6 +69,59 @@ public class HumanRig : MonoBehaviour
     }
 
     public bool Bound => hips != null;
+
+    public async void UseMocap()
+    {
+        var set = await MocapLib.Get(female);
+        if (set == null || pose == null) return;
+        var byName = new Dictionary<string, Transform>();
+        foreach (var t in pose.GetComponentsInChildren<Transform>(true)) if (!byName.ContainsKey(t.name)) byName[t.name] = t;
+        int n = set.bones.Length;
+        mBones = new Transform[n]; mProc = new bool[n]; mArm = new bool[n];
+        qa = new Quaternion[n]; qb = new Quaternion[n]; qi = new Quaternion[n];
+        for (int i = 0; i < n; i++)
+        {
+            string b = set.bones[i];
+            byName.TryGetValue(b, out mBones[i]);
+            mProc[i] = b == "hips" || b == "spine" || b == "headP" || b.Length == 3;       // joints the procedural pose writes
+            mArm[i] = b == "shL" || b == "shR" || b == "elL" || b == "elR" || b.Contains("Clavicle") || b.Contains(" Hand") || b.Contains("Finger");
+        }
+        mIdleT = Random.value; mPhase = Random.value;
+        mocap = set;
+    }
+
+    // runs after Apply(): blends the clips by speed and writes them over the procedural pose
+    void ApplyMocap(float dt, float speed, bool off, bool armsProc)
+    {
+        mWeight = Mathf.MoveTowards(mWeight, off ? 0 : 1, dt * (off ? 5f : 3f));
+        armW = Mathf.MoveTowards(armW, armsProc ? 1 : 0, dt * 9f);
+        if (mWeight <= 0) { for (int i = 0; i < mBones.Length; i++) if (mBones[i] && !mProc[i]) mBones[i].localRotation = Quaternion.identity; return; }
+        var S = mocap; float v = Mathf.Max(0, speed);
+        // locomotion: walk -> jog -> sprint, phase-synchronised (every cycle starts on the left foot)
+        MocapLib.Clip A, B; float w;
+        if (v <= S.jog.speed) { A = S.walk; B = S.jog; w = Mathf.InverseLerp(S.walk.speed * 1.15f, S.jog.speed * .92f, v); }
+        else { A = S.jog; B = S.sprint; w = Mathf.InverseLerp(S.jog.speed * 1.1f, S.sprint.speed * .9f, v); }
+        w = w * w * (3 - 2 * w);
+        gaitW = Mathf.Lerp(gaitW, w, Mathf.Min(1, dt * 8));
+        float durA = A.frames / (float)A.fps, durB = B.frames / (float)B.fps, sp = Mathf.Lerp(A.speed, B.speed, gaitW);
+        float rate = Mathf.Lerp(1 / durA, 1 / durB, gaitW) * Mathf.Clamp(v / sp, .65f, 1.6f);
+        locoW = Mathf.MoveTowards(locoW, v > .25f ? 1 : 0, dt * 4.5f);
+        if (locoW > 0) mPhase += dt * rate;
+        mIdleT += dt / (S.idle.frames / (float)S.idle.fps);
+        MocapLib.Sample(A, mPhase, qa, out var ha);
+        MocapLib.Sample(B, mPhase, qb, out var hb);
+        MocapLib.Sample(S.idle, mIdleT, qi, out var hi);
+        Vector3 hipOff = Vector3.Lerp(hi, Vector3.Lerp(ha, hb, gaitW), locoW);
+        for (int i = 0; i < mBones.Length; i++)
+        {
+            var t = mBones[i]; if (!t) continue;
+            var q = Quaternion.Slerp(qi[i], Quaternion.Slerp(qa[i], qb[i], gaitW), locoW);
+            if (armW > 0 && mArm[i]) q = Quaternion.Slerp(q, mProc[i] ? t.localRotation : Quaternion.identity, armW);
+            var proc = mProc[i] ? t.localRotation : Quaternion.identity;
+            t.localRotation = mWeight >= 1 ? q : Quaternion.Slerp(proc, q, mWeight);
+        }
+        if (hips) hips.localPosition = Vector3.Lerp(hips.localPosition, restHipsPos + hipOff, mWeight);
+    }
 
     public void SetColor(string key, int hex)
     {
@@ -99,7 +160,7 @@ public class HumanRig : MonoBehaviour
             eRoot = new Vector3(-d * Mathf.PI / 2f * .97f, 0, 0); rootY = d * .16f;
             eSh[0] = new Vector3(-.5f * d, 0, .9f * d); eSh[1] = new Vector3(-.3f * d, 0, -.9f * d);
             eHp[0].x = -.3f * d; eHp[1].x = .2f * d; eKn[0].x = .2f * d; eKn[1].x = .15f * d;
-            Apply(); return;
+            Apply(); if (mocap != null) ApplyMocap(dt, 0, true, false); return;
         }
         dead = 0; eRoot = downTilt != 0 ? new Vector3(downTilt, 0, 0) : Vector3.zero; rootY = downTilt != 0 ? .15f : 0f;
 
@@ -131,8 +192,10 @@ public class HumanRig : MonoBehaviour
 
         foreach (var kv in guns) { bool on = kv.Key == weapon; if (kv.Value.gameObject.activeSelf != on) kv.Value.gameObject.SetActive(on); }
 
+        bool armsProc = false;
         if (aim && !string.IsNullOrEmpty(weapon) && weapon != "fists")
         {
+            armsProc = true;
             bool lng = weapon != "pistol";
             eSh[1] = new Vector3(-1.5f, 0, -.04f); eEl[1].x = -.08f;
             eSh[0] = new Vector3(-1.25f - (lng ? .1f : 0), 0, lng ? .35f : .5f); eEl[0].x = -.4f;
@@ -140,6 +203,7 @@ public class HumanRig : MonoBehaviour
         }
         else if (punch > 0)
         {
+            armsProc = true;
             if (lead) LeadPunch(punch);
             else
             {
@@ -149,6 +213,7 @@ public class HumanRig : MonoBehaviour
             }
         }
         Apply();
+        if (mocap != null) ApplyMocap(dt, spd, downTilt != 0, armsProc);
     }
 
     static readonly float[][] Frames = {
