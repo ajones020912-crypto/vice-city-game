@@ -41,7 +41,7 @@ Shader "ViceCity/Real"
 
         struct Input
         {
-            float2 uvBase;
+            float2 baseUV;    // not "uv...": surface shaders overwrite Input fields named uv<Texture>
             float3 worldPos;
             float4 frame;     // xyz: world tangent used for the planar projection, w: 1 ground / 0 wall
             float4 color : COLOR;
@@ -51,7 +51,7 @@ Shader "ViceCity/Real"
         {
             UNITY_INITIALIZE_OUTPUT(Input, o);
             float2 uv = v.texcoord.xy;
-            o.uvBase = float2(uv.x * _ST.x + uv.y * _Rot.y, uv.x * _Rot.x + uv.y * _ST.y) + _ST.zw;
+            o.baseUV = float2(uv.x * _ST.x + uv.y * _Rot.y, uv.x * _Rot.x + uv.y * _ST.y) + _ST.zw;
             float3 wn = normalize(UnityObjectToWorldNormal(v.normal));
             float ground = wn.y > 0.7 ? 1 : 0;
             // ground: tangent +X, bitangent +Z ; walls: tangent horizontal along the wall, bitangent up
@@ -67,7 +67,7 @@ Shader "ViceCity/Real"
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
-            float4 base = tex2D(_MainTex, IN.uvBase) * _Color * IN.color;
+            float4 base = tex2D(_MainTex, IN.baseUV) * _Color * IN.color;
             float3 albedo = base.rgb;
             float3 p = IN.worldPos;
             float ground = IN.frame.w;
@@ -122,7 +122,7 @@ Shader "ViceCity/Real"
             o.Normal = nrm;
             o.Smoothness = saturate(smooth);
             o.Metallic = metal;
-            o.Emission = tex2D(_EmisTex, IN.uvBase).rgb * _Emis.rgb;
+            o.Emission = tex2D(_EmisTex, IN.baseUV).rgb * _Emis.rgb;
             o.Alpha = 1;
         }
         ENDCG
