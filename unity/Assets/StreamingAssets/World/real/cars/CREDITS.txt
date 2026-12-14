@@ -1,0 +1,5 @@
+sports_real.glb: "Car Concept" from the Khronos glTF Sample Assets (https://github.com/KhronosGroup/glTF-Sample-Assets,
+Models/CarConcept), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Based on a public-domain (CC0)
+model by "Unity Fan". Changes for this game: Khronos / 3D Commerce logos removed (licence plate, emblem, tyre
+sidewall texture), wipers and some interior parts removed, meshes simplified, textures resized, wheels re-rigged,
+scaled and re-oriented (tools/unity-export/car/carconcept2game.py). Khronos marks are not licensed and are not included.

@@ -65,17 +65,22 @@ public class Vehicles : MonoBehaviour
         ready = true;
     }
 
+    // realistic models (Realism on): car type -> StreamingAssets/World/real/cars/<file>.glb (see its CREDITS.txt)
+    static readonly Dictionary<string, string> RealCars = new Dictionary<string, string> { ["sports"] = "sports_real", ["rareCoupe"] = "sports_real" };
+
     Task<GltfImport> Model(string tk)
     {
-        if (!models.TryGetValue(tk, out var task)) models[tk] = task = LoadModel(tk);
+        string file = Realism.On && RealCars.TryGetValue(tk, out var rf) ? "real/cars/" + rf : "ai/cars/" + tk;
+        if (!models.TryGetValue(file, out var task)) models[file] = task = LoadModel(file, tk);
         return task;
     }
 
-    async Task<GltfImport> LoadModel(string tk)
+    async Task<GltfImport> LoadModel(string file, string tk)
     {
         var g = new GltfImport();
-        if (await g.Load(root + "ai/cars/" + tk + ".glb")) return g;
-        Debug.LogError("Car model failed: " + tk);
+        if (await g.Load(root + file + ".glb")) return g;
+        Debug.LogError("Car model failed: " + file);
+        if (file.StartsWith("real/")) { g = new GltfImport(); if (await g.Load(root + "ai/cars/" + tk + ".glb")) return g; }
         return null;
     }
 
