@@ -59,7 +59,7 @@ Shader "ViceCity/Real"
             float3 vc = v.color.rgb;
             float3 dA = abs(vc - float3(0.45, 0.33, 0.22)), dB = abs(vc - float3(0.509, 0.373, 0.249));
             bool trunk = max(dA.x, max(dA.y, dA.z)) < 0.012 || max(dB.x, max(dB.y, dB.z)) < 0.012;
-            bool frond = _Surf > 4.5 && _Surf < 5.5 && vc.g > 1.8 * vc.r;
+            bool frond = _Surf > 4.5 && _Surf < 5.5 && vc.g > 1.4 * vc.r;
             if (_VCHidePalms > 0.5 && (trunk || frond)) v.vertex = float4(0, 0, 0, 1);
             float2 uv = v.texcoord.xy;
             o.baseUV = float2(uv.x * _ST.x + uv.y * _Rot.y, uv.x * _Rot.x + uv.y * _ST.y) + _ST.zw;

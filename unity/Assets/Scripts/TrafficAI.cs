@@ -160,23 +160,49 @@ public static class TrafficAI
         if (ai.route.Count > 1 && Mathf.Sqrt((rt.x - c.x) * (rt.x - c.x) + (rt.z - c.z) * (rt.z - c.z)) < 8) { var r2 = ai.route[1]; tx = Mathf.Lerp(rt.x, r2.x, .45f); tz = Mathf.Lerp(rt.z, r2.z, .45f); }
         }
 
+        // obstacle avoidance
+        float gap = 99, rng = 8 + c.vf * 1.3f;
+        CarController blocker = null; float blockGap = 99;
+        bool Chk(float ox, float oz, float hl, float hw)
+        {
+            float dx = ox - c.x, dz = oz - c.z; if (dx * dx + dz * dz > (rng + 8) * (rng + 8)) return false;
+            float lf = dx * sn + dz * cs, ll = dx * cs - dz * sn;
+            if (lf > 0 && lf < rng + hl + t.L / 2 && Mathf.Abs(ll) < t.W / 2 + hw + .5f) { float g = lf - hl - t.L / 2; if (g < gap) gap = g; return true; }
+            return false;
+        }
+        // parked cars and wrecks don't move: drive round them instead of queueing behind them for ever
+        static bool Static(CarController o) => o.dead || o.mode == "wreck" || (o.mode == "parked" && o.occ == null && o.sim.Speed < .5f);
+        foreach (var o in Vehicles.Instance.cars)
+        {
+            if (o == cc || o.dead) continue;
+            float before = gap;
+            if (Chk(o.sim.x, o.sim.z, o.sim.t.L / 2, o.sim.t.W / 2) && Static(o) && gap < before && gap < blockGap) { blocker = o; blockGap = gap; }
+        }
+        if (blocker != null && Mathf.Abs(blockGap - gap) < .01f && !direct)
+        {
+            // pass on the side away from it, then rejoin the lane at the next waypoint
+            var o = blocker; float dx = o.sim.x - c.x, dz = o.sim.z - c.z, ll = dx * cs - dz * sn;
+            float side = ll > 0 ? -1 : 1, off = o.sim.t.W / 2 + t.W / 2 + .9f;
+            float px2 = o.sim.x + cs * side * off, pz2 = o.sim.z - sn * side * off;
+            tx = px2 + sn * (o.sim.t.L / 2 + 3); tz = pz2 + cs * (o.sim.t.L / 2 + 3);
+            gap = 99; vmax = Mathf.Min(vmax, 6.5f);
+            // anything else (moving cars, people) in the passing line still stops us
+            float sx = tx - c.x, sz = tz - c.z, sl = Mathf.Max(1, Mathf.Sqrt(sx * sx + sz * sz));
+            foreach (var q in Vehicles.Instance.cars)
+            {
+                if (q == cc || q == o || q.dead) continue;
+                float qx = q.sim.x - c.x, qz = q.sim.z - c.z, along = (qx * sx + qz * sz) / sl, across = Mathf.Abs(qx * sz - qz * sx) / sl;
+                if (along > 0 && along < sl + 4 && across < t.W / 2 + q.sim.t.W / 2 + .6f) gap = Mathf.Min(gap, along - q.sim.t.L / 2 - t.L / 2);
+            }
+        }
+        if (Peds.Instance) foreach (var p in Peds.Instance.peds) if (p.active && !p.dead) Chk(p.x, p.z, .3f, .35f);
+        if (playerOnFoot) Chk(px, pz, .3f, .35f);
+        if (gap < 99 && !(ai.cop && gap > 6)) vmax = Mathf.Min(vmax, Mathf.Max(0, gap - 3.2f) * 1.5f);
         // steering (pure pursuit)
         float des = Mathf.Atan2(tx - c.x, tz - c.z), err = Wrap(des - c.h);
         if (ai.rev > 0) { ai.rev -= dt; c.steerIn = -Mathf.Sign(err); if (c.steerIn == 0) c.steerIn = 1; c.thr = -.8f; c.hb = 0; return; }
         c.steerIn = Mathf.Clamp(err * 1.9f, -1, 1); vmax *= 1 - Mathf.Clamp(Mathf.Abs(err) / 1.3f, 0, .8f);
 
-        // obstacle avoidance
-        float gap = 99, rng = 8 + c.vf * 1.3f;
-        void Chk(float ox, float oz, float hl, float hw)
-        {
-            float dx = ox - c.x, dz = oz - c.z; if (dx * dx + dz * dz > (rng + 8) * (rng + 8)) return;
-            float lf = dx * sn + dz * cs, ll = dx * cs - dz * sn;
-            if (lf > 0 && lf < rng + hl + t.L / 2 && Mathf.Abs(ll) < t.W / 2 + hw + .5f) gap = Mathf.Min(gap, lf - hl - t.L / 2);
-        }
-        foreach (var o in Vehicles.Instance.cars) if (o != cc && !o.dead) Chk(o.sim.x, o.sim.z, o.sim.t.L / 2, o.sim.t.W / 2);
-        if (Peds.Instance) foreach (var p in Peds.Instance.peds) if (p.active && !p.dead) Chk(p.x, p.z, .3f, .35f);
-        if (playerOnFoot) Chk(px, pz, .3f, .35f);
-        if (gap < 99 && !(ai.cop && gap > 6)) vmax = Mathf.Min(vmax, Mathf.Max(0, gap - 3.2f) * 1.5f);
         { float la = 6 + Mathf.Max(0, c.vf) * .6f; if (CarSim.Surface(c.x + sn * la, c.z + cs * la) < CarSim.WaterLevel - .8f) vmax = Mathf.Min(vmax, 1.5f); }
         if (ai.cop && ai.direct)
             foreach (var col in WorldColliders.Query(c.x + sn * 6, c.z + cs * 6, 3))

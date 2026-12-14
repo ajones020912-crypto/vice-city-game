@@ -129,7 +129,11 @@ public class PalmField : MonoBehaviour
 
     static void Draw(Lod l, Matrix4x4[] m, int count, bool shadows)
     {
+        var sc = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
         for (int s = 0; s < l.mesh.subMeshCount && s < l.mats.Length; s++)
-            Graphics.DrawMeshInstanced(l.mesh, s, l.mats[s], m, count, null, shadows ? ShadowCastingMode.On : ShadowCastingMode.Off, true);
+        {
+            if (SystemInfo.supportsInstancing) Graphics.DrawMeshInstanced(l.mesh, s, l.mats[s], m, count, null, sc, true);
+            else for (int i = 0; i < count; i++) Graphics.DrawMesh(l.mesh, m[i], l.mats[s], 0, null, s, null, sc, true);
+        }
     }
 }
