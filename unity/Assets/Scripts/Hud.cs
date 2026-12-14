@@ -70,6 +70,10 @@ public class Hud : MonoBehaviour
         if (v == null || (WorldLoader.Instance != null && !WorldLoader.Instance.Ready)) return;
         if (txt == null) Init();
         float W = Screen.width, H = Screen.height;
+        // With the ViceCity page the status panel, objective, notices, prompt, speedometer and buttons are the browser
+        // game's own HTML HUD (HudBridge); IMGUI keeps the map, crosshair and banners, scaled to CSS pixels.
+        bool html = HudBridge.Active;
+        if (html) { float k = HudBridge.Dpr; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); W /= k; H /= k; }
         float gx = player ? -player.position.x : 0, gz = player ? player.position.z : 0;
         var car = v.PlayerCar;
 
@@ -96,6 +100,7 @@ public class Hud : MonoBehaviour
         if (GameState.fade > 0) { GUI.color = new Color(0, 0, 0, GameState.fade); GUI.DrawTexture(new Rect(0, 0, W, H), white); GUI.color = Color.white; }
 
         // ---- status panel
+        if (!html) {
         var P = new Rect(12, 12, 271, 300);
         Box(P, panelTex, 12);
         float x = P.x + 16, y = P.y + 13, w = P.width - 32;
@@ -135,18 +140,16 @@ public class Hud : MonoBehaviour
         var zoneStyle = new GUIStyle(txt) { fontSize = 12 }; zoneStyle.normal.textColor = C("#d7e3ea");
         GUI.Label(new Rect(x, y, w, 16), RoadNet.ZoneName(gx, gz) + (car != null ? " · HP " + Mathf.Max(0, Mathf.RoundToInt(car.hp / Mathf.Max(1, car.sim.t.hp) * 100)) + "%" : ""), zoneStyle);
 
+        }
         // ---- minimap
         float heading = car != null ? car.sim.h : (player ? -player.eulerAngles.y * Mathf.Deg2Rad : 0);
         if (map != null) map.Draw(new Rect(W - 264 - 19, H - 222 - 19, 264, 222), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null);
 
         // ---- speedometer
-        if (car != null) Speedo(new Rect(W - 200 - 22, H - 216 - 128, 200, 120), car);
+        if (car != null && !html) Speedo(new Rect(W - 200 - 22, H - 216 - 128, 200, 120), car);
 
         // ---- prompt
-        string pr = null;
-        if (!string.IsNullOrEmpty(Interiors.Prompt)) pr = Interiors.Prompt;
-        else if (car == null && v.NearCar != null) pr = "[E] Enter " + v.NearCar.sim.t.name;
-        if (Shops.Instance && Shops.Instance.Open) pr = null;
+        string pr = html ? null : PromptText();
         if (pr != null)
         {
             var sz = prompt.CalcSize(new GUIContent(pr));
@@ -155,7 +158,7 @@ public class Hud : MonoBehaviour
         }
 
         // ---- mission objective (#goal): top right, pink title over the current step
-        if (!string.IsNullOrEmpty(GameState.objText))
+        if (!html && !string.IsNullOrEmpty(GameState.objText))
         {
             float gw = Mathf.Min(340, W - 32); string ot = Clean(GameState.objText);
             float th = noticeText.CalcHeight(new GUIContent(ot), gw - 30);
@@ -181,7 +184,7 @@ public class Hud : MonoBehaviour
         // ---- notices
         float ny = 64; float nw = Mathf.Min(380, W - 32);
         for (int i = GameState.notices.Count - 1; i >= 0; i--) if (GameState.notices[i].until < Time.unscaledTime) GameState.notices.RemoveAt(i);
-        foreach (var n in GameState.notices)
+        if (!html) foreach (var n in GameState.notices)
         {
             string nt = Clean(n.text); float th = noticeText.CalcHeight(new GUIContent(nt), nw - 30);
             var r = new Rect(W / 2 - nw / 2, ny, nw, th + 30);
@@ -194,6 +197,7 @@ public class Hud : MonoBehaviour
         }
 
         // ---- controls
+        if (html) return;
         var cb = new Rect(12, H - 40, 97, 28);
         Box(cb, pillTex, 8);
         if (GUI.Button(cb, "CONTROLS " + (showControls ? "▴" : "▾"), pill)) showControls = !showControls;
@@ -204,6 +208,57 @@ public class Hud : MonoBehaviour
             Box(r, panelTex, 12);
             for (int i = 0; i < lines.Length; i++) GUI.Label(new Rect(r.x + 12, r.y + 8 + i * 20, r.width - 24, 20), lines[i], new GUIStyle(txt) { fontSize = 12 });
         }
+    }
+
+    static string PromptText()
+    {
+        var v = Vehicles.Instance; if (v == null) return null;
+        string pr = null;
+        if (!string.IsNullOrEmpty(Interiors.Prompt)) pr = Interiors.Prompt;
+        else if (v.PlayerCar == null && v.NearCar != null) pr = "[E] Enter " + v.NearCar.sim.t.name;
+        if (Shops.Instance && Shops.Instance.Open) pr = null;
+        return pr;
+    }
+
+    // pushes the state the browser game's updateHUD() shows into the HTML HUD
+    float pushT;
+    void Update()
+    {
+        if (!HudBridge.Active) return;
+        var v = Vehicles.Instance;
+        bool ready = v != null && (WorldLoader.Instance == null || WorldLoader.Instance.Ready);
+        if (!ready) return;
+        var car = v.PlayerCar;
+        float hp = Mathf.Clamp(GameState.hp, 0, 100), armor = Mathf.Clamp(GameState.armor, 0, 100);
+        hpTrail = hp > hpTrail ? hp : Mathf.Max(hp, hpTrail - Time.deltaTime * 25);
+        if (car != null)
+        {
+            float top = car.sim.t.top, chp = car.hp / Mathf.Max(1, car.sim.t.hp) * 100;
+            HudBridge.Car("{\"speed\":" + car.sim.Speed.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ",\"top\":" + top.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                + ",\"hp\":" + Mathf.RoundToInt(chp) + ",\"fuel\":100,\"rev\":" + (car.sim.vf < -.5f ? "true" : "false") + "}");
+        }
+        pushT -= Time.unscaledDeltaTime; if (pushT > 0) return; pushT = .1f;
+        float gx = player ? -player.position.x : 0, gz = player ? player.position.z : 0;
+        int hh = Mathf.FloorToInt(GameState.clock), mm = Mathf.FloorToInt(GameState.clock % 1 * 60);
+        string regen = hp >= 100 ? "Healthy" : GameState.wanted > 0 ? "Lose the police to recover" : GameState.lastHit < 8 ? "Recovery in " + Mathf.CeilToInt(8 - GameState.lastHit) + "s" : "Regenerating +3 HP/s";
+        string wpn = GameState.weapon == "fists" ? "Fists" : GameState.WEAP[GameState.weapon].name + " · " + GameState.ammo[GameState.weapon];
+        string zone = RoadNet.ZoneName(gx, gz) + (car != null ? " · HP " + Mathf.Max(0, Mathf.RoundToInt(car.hp / Mathf.Max(1, car.sim.t.hp) * 100)) + "%" : "");
+        var own = v.OwnedCar != null && !v.OwnedCar.dead ? v.OwnedCar.sim.t.name : "";
+        var sb = new System.Text.StringBuilder(512);
+        sb.Append("{\"char\":").Append(HudBridge.Q(GameState.charName))
+          .Append(",\"cash\":").Append(GameState.cash)
+          .Append(",\"time\":").Append(HudBridge.Q(hh.ToString("00") + ":" + mm.ToString("00")))
+          .Append(",\"vehicle\":").Append(HudBridge.Q(car != null ? car.sim.t.name : "On foot"))
+          .Append(",\"rep\":").Append(HudBridge.Q(GameState.rep + " · " + GameState.Tier(GameState.rep)))
+          .Append(",\"profile\":").Append(HudBridge.Q(GameState.profile))
+          .Append(",\"hp\":").Append(Mathf.RoundToInt(hp)).Append(",\"trail\":").Append(Mathf.RoundToInt(hpTrail))
+          .Append(",\"armor\":").Append(Mathf.RoundToInt(armor)).Append(",\"regen\":").Append(HudBridge.Q(regen))
+          .Append(",\"wanted\":").Append(GameState.wanted).Append(",\"flash\":").Append(GameState.wanted > 0 && GameState.sightT < 3 ? "true" : "false")
+          .Append(",\"wpn\":").Append(HudBridge.Q(wpn)).Append(",\"zone\":").Append(HudBridge.Q(zone))
+          .Append(",\"objTitle\":").Append(HudBridge.Q(GameState.objTitle)).Append(",\"objText\":").Append(HudBridge.Q(GameState.objText))
+          .Append(",\"prompt\":").Append(HudBridge.Q(PromptText()))
+          .Append(",\"car\":").Append(car != null ? "true" : "false").Append(",\"owned\":").Append(HudBridge.Q(own)).Append("}");
+        HudBridge.Hud(sb.ToString());
     }
 
     void Bar(Rect r, float v, float trail, Color a, Color b, bool ticks)

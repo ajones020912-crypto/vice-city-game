@@ -85,6 +85,7 @@ public static class GameState
         else { label = "UPDATE"; tone = new Color(.45f, .85f, 1f); }
         notices.Insert(0, new Notice { text = msg, label = label, tone = tone, start = Time.unscaledTime, until = Time.unscaledTime + ms / 1000f });
         while (notices.Count > 4) notices.RemoveAt(notices.Count - 1);
+        HudBridge.Toast(msg, ms);
     }
 
     // ---- reputation tiers

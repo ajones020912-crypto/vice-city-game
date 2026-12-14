@@ -29,6 +29,8 @@ public static class BuildScript
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
         PlayerSettings.WebGL.decompressionFallback = true;
         PlayerSettings.WebGL.dataCaching = true;
+        // full-window page carrying the browser game's HTML HUD (Assets/WebGLTemplates/ViceCity)
+        PlayerSettings.WebGL.template = "PROJECT:ViceCity";
 
         // The starter scene is built entirely in code, so the build can't see which engine parts it uses:
         // keep the engine code (colliders that CreatePrimitive adds) and always include the default shader.
