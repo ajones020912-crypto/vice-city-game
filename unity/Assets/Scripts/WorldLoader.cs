@@ -318,6 +318,7 @@ public class WorldLoader : MonoBehaviour
                 r.shadowCastingMode = ShadowCastingMode.On;
                 r.receiveShadows = true;
             }
+            if (Realism.Instance) Realism.Instance.Apply(go);
             t.go = go; t.import = gltf;
         }
         catch (Exception e) { Debug.LogError($"Tile {t.info.k}: {e}"); }

@@ -1,0 +1,3 @@
+sky_rgbm.png / sky.json: "Kloofendal 48d Partly Cloudy (Pure Sky)" by Greg Zaal, Poly Haven (CC0) https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+asphalt_*: Asphalt026C, ambientCG (CC0) https://ambientcg.com/a/Asphalt026C
+concrete_*: Concrete044B, ambientCG (CC0) https://ambientcg.com/a/Concrete044B
