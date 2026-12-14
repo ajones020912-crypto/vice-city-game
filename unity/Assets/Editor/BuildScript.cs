@@ -99,6 +99,17 @@ public static class BuildScript
                     AssetDatabase.CreateAsset(m, $"{dir}/unlit_{n++}.mat");
                 }
         else Debug.LogError("glTF/Unlit shader not found");
+        // PalmField draws with GPU instancing from runtime materials; a saved instanced material keeps the
+        // shader's instancing variants in the build (they are stripped when no material uses them)
+        var foliage = Shader.Find("ViceCity/Foliage");
+        if (foliage != null)
+            for (int f = 0; f < 2; f++)
+            {
+                var m = new Material(foliage) { enableInstancing = true };
+                m.SetFloat("_Frond", f);
+                AssetDatabase.CreateAsset(m, $"{dir}/foliage_{f}.mat");
+            }
+        else Debug.LogError("ViceCity/Foliage shader not found");
         AssetDatabase.SaveAssets();
         Debug.Log($"Created {n} glTF variant materials");
     }
