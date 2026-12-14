@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Networking;
 
-// The local map (drawMini): north-up (north = game -x), zooms out with speed, the player arrow in the middle and the
-// district name underneath. The map picture is the game's own radar drawing (background, buildings, roads,
-// expressways) exported as 1024 px tiles (World/ai/map/<row>_<col>.png, 1.46 m per pixel) over a coarse whole-world
+// The local map: turns with the camera (the full map stays north-up, north = game -x), zooms out with speed, the
+// player arrow near the middle. Drawn into a render texture so the rotated map clips cleanly to its frame. The map
+// picture (land / water from the terrain, buildings, roads, gold highways; tools/unity-export/run-map.js) is
+// exported as 1024 px tiles (World/ai/map/<row>_<col>.png, 1.46 m per pixel) over a coarse whole-world
 // image (mapfar.png); tiles near the player are loaded on demand.
 public class Minimap : MonoBehaviour
 {
@@ -17,7 +18,8 @@ public class Minimap : MonoBehaviour
     Texture2D far, arrow, bg, white;
     readonly Dictionary<string, Texture2D> tiles = new Dictionary<string, Texture2D>();
     readonly HashSet<string> loading = new HashSet<string>();
-    float range = 125;
+    float range = 165;
+    Vector2? northAt; GUIStyle northStyle;
     GUIStyle head, foot, footR;
 
     void Start()
@@ -87,86 +89,138 @@ public class Minimap : MonoBehaviour
 
     static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out var c); return c; }
 
-    public void Draw(Rect R, float ax, float az, float heading, float speed, bool inCar, bool bare = false, float fixedRange = -1)
+    RenderTexture rt; Texture2D dot;
+    static Texture2D Disc(int S, bool hollow)
+    {
+        var t = new Texture2D(S, S, TextureFormat.RGBA32, false); var px = new Color[S * S]; float c = (S - 1) / 2f, R = S / 2f - 1;
+        for (int y = 0; y < S; y++) for (int x = 0; x < S; x++)
+        {
+            float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+            float a = Mathf.Clamp01(R - d + .5f); if (hollow) a *= Mathf.Clamp01(d - (R - 3) + .5f);
+            px[y * S + x] = new Color(1, 1, 1, a);
+        }
+        t.SetPixels(px); t.Apply(); return t;
+    }
+
+    // rotate: heading-up (the map turns with the camera, the GTA way) instead of north-up
+    public void Draw(Rect R, float ax, float az, float heading, float speed, bool inCar, bool bare = false, float fixedRange = -1, bool rotate = false)
     {
         if (head == null)
         {
             head = new GUIStyle(GUI.skin.label) { fontSize = 10, fontStyle = FontStyle.Bold, padding = new RectOffset() }; head.normal.textColor = C("#a6bac7");
             foot = new GUIStyle(head); foot.normal.textColor = C("#e7f1f6");
             footR = new GUIStyle(head) { alignment = TextAnchor.UpperRight, fontStyle = FontStyle.Normal }; footR.normal.textColor = C("#9db3c1");
+            dot = Disc(32, false);
         }
-        float target = inCar ? 185 + Mathf.Min(100, speed * 2) : 125;
+        float target = inCar ? 230 + Mathf.Min(170, speed * 3.2f) : 165;
         if (fixedRange > 0) range = fixedRange;
         else range += (target - range) * (1 - Mathf.Exp(-Mathf.Min(.05f, Time.deltaTime) * 4));
         float top = bare ? 0 : 29, bottom = bare ? R.height : 190;
-        float Wd = R.width, cx = Wd / 2, cy = (top + bottom) / 2, scale = Wd / (range * 2);
+        float Wd = R.width, Hd = bottom - top, cx = Wd / 2, ocy = Hd / 2 + (rotate ? Hd * .12f : 0), scale = Wd / (range * 2);
+
+        // map rotation (degrees, clockwise on screen): camera forward points up
+        float rot = 0;
+        if (rotate && Camera.main)
+        {
+            var f = Camera.main.transform.forward; float gx = -f.x, gz = f.z;       // game axes (x mirrored)
+            var fs = new Vector2(-gz, gx);                                           // its direction on the north-up map
+            if (fs.sqrMagnitude > 1e-4f) rot = -90f - Mathf.Atan2(fs.y, fs.x) * Mathf.Rad2Deg;
+        }
+        float cr = Mathf.Cos(rot * Mathf.Deg2Rad), sr = Mathf.Sin(rot * Mathf.Deg2Rad);
+        Vector2 Pt(float x, float z) { float u = -(z - az) * scale, v = (x - ax) * scale; return new Vector2(cx + u * cr - v * sr, ocy + u * sr + v * cr); }
 
         if (!bare)
         {
             if (Event.current.type == EventType.Repaint) { GUI.color = C("#0c1824"); GUI.DrawTexture(R, white); GUI.color = Color.white; }
             GUI.Label(new Rect(R.x + 12, R.y + 9, 150, 14), GameState.wanted > 0 ? "WANTED " + GameState.wanted : "LOCAL MAP", head);
-            GUI.Label(new Rect(R.x + Wd - 112, R.y + 9, 100, 14), "N ^", new GUIStyle(head) { alignment = TextAnchor.UpperRight, normal = { textColor = C("#e7f3f4") } });
         }
+        if (Event.current.type != EventType.Repaint) return;
 
-        GUI.BeginGroup(new Rect(R.x, R.y + top, Wd, bottom - top));
-        if (Event.current.type == EventType.Repaint)
+        // the map is drawn into a render texture (rotation + clean clipping), then shown in the frame
+        float dpr = Mathf.Max(1, GUI.matrix.m00);
+        int tw = Mathf.CeilToInt(Wd * dpr), th = Mathf.CeilToInt(Hd * dpr);
+        if (rt == null || rt.width != tw || rt.height != th)
         {
-            GUI.color = C("#183a4f"); GUI.DrawTexture(new Rect(0, 0, Wd, bottom - top), white); GUI.color = Color.white;
-            float ocy = cy - top;
-            // screen position of a world point: (cx - (z - az)*scale, cy + (x - ax)*scale)
-            Rect Img(Info f, float c0, float r0, float n)
-            {
-                float zL = f.z1 - c0 * f.res, xT = f.x0 + r0 * f.res;
-                return new Rect(cx - (zL - az) * scale, ocy + (xT - ax) * scale, n * f.res * scale, n * f.res * scale);
-            }
-            if (info != null)
-            {
-                if (far) GUI.DrawTexture(Img(info.far, 0, 0, info.far.size), far);
-                var nf = info.near; int T = (int)nf.tile, nTiles = range > 420 ? 0 : (int)(nf.size / T);   // zoomed out: the world image only
-                float colC = (nf.z1 - az) / nf.res, rowC = (ax - nf.x0) / nf.res, span = (range + 40) / nf.res;
-                for (int row = Mathf.FloorToInt((rowC - span) / T); row <= Mathf.FloorToInt((rowC + span) / T); row++)
-                    for (int col = Mathf.FloorToInt((colC - span) / T); col <= Mathf.FloorToInt((colC + span) / T); col++)
-                    {
-                        if (row < 0 || col < 0 || row >= nTiles || col >= nTiles) continue;
-                        string key = row + "_" + col;
-                        if (tiles.TryGetValue(key, out var tex)) GUI.DrawTexture(Img(nf, col * T, row * T, T), tex);
-                        else if (!loading.Contains(key)) StartCoroutine(LoadTile(row, col));
-                    }
-            }
-            // blips: shop doors (small, their marker colour), mission givers (yellow), current objective (pink, pinned to the edge)
-            Vector2 Pt(float x, float z) => new Vector2(cx - (z - az) * scale, ocy + (x - ax) * scale);
-            void Blip(float x, float z, Color c, float sz, bool edge)
-            {
-                var q = Pt(x, z);
-                if (edge) { q.x = Mathf.Clamp(q.x, sz, Wd - sz); q.y = Mathf.Clamp(q.y, sz, bottom - top - sz); }
-                else if (q.x < -sz || q.y < -sz || q.x > Wd + sz || q.y > bottom - top + sz) return;
-                GUI.color = new Color(0, 0, 0, .6f); GUI.DrawTexture(new Rect(q.x - sz / 2 - 1, q.y - sz / 2 - 1, sz + 2, sz + 2), white);
-                GUI.color = c; GUI.DrawTexture(new Rect(q.x - sz / 2, q.y - sz / 2, sz, sz), white);
-            }
-            var I = Interiors.Instance;
-            if (I != null && I.Ready) foreach (var d in I.doors) { ColorUtility.TryParseHtmlString(d.col, out var dc); Blip(d.x, d.z, dc, 5, false); }
-            var M = Missions.Instance;
-            if (M != null)
-            {
-                foreach (var g in M.GiverSpots) Blip(g.x, g.y, C("#ffe17a"), 8, false);
-                if (M.Target.HasValue) Blip(M.Target.Value.x, M.Target.Value.y, C("#ff4f9a"), 9, true);
-            }
-            GUI.color = Color.white;
-            // player arrow: canvas rotation -(h) - PI/2 applied to an arrow pointing up
-            var pivot = new Vector2(cx, ocy);
-            var m = GUI.matrix;
-            GUIUtility.RotateAroundPivot((-heading - Mathf.PI / 2) * Mathf.Rad2Deg, pivot);
-            GUI.DrawTexture(new Rect(cx - 12.3f, ocy - 12.3f, 24.6f, 24.6f), arrow);
-            GUI.matrix = m;
+            if (rt) rt.Release();
+            rt = new RenderTexture(tw, th, 0, RenderTextureFormat.ARGB32) { name = "Minimap", filterMode = FilterMode.Bilinear };
         }
-        GUI.EndGroup();
-        if (!bare && Event.current.type == EventType.Repaint)
+        var prevRT = RenderTexture.active; var prevGui = GUI.matrix;
+        RenderTexture.active = rt;
+        GL.PushMatrix();
+        GL.LoadPixelMatrix(0, Wd, Hd, 0);
+        GL.Clear(false, true, new Color(.114f, .263f, .376f, 1));
+        var M = Matrix4x4.Translate(new Vector3(cx, ocy, 0)) * Matrix4x4.Rotate(Quaternion.Euler(0, 0, rot)) * Matrix4x4.Translate(new Vector3(-cx, -ocy, 0));
+        GL.MultMatrix(M);
+        Rect Img(Info f, float c0, float r0, float n)
+        {
+            float zL = f.z1 - c0 * f.res, xT = f.x0 + r0 * f.res;
+            return new Rect(cx - (zL - az) * scale, ocy + (xT - ax) * scale, n * f.res * scale, n * f.res * scale);
+        }
+        if (info != null)
+        {
+            if (far) Graphics.DrawTexture(Img(info.far, 0, 0, info.far.size), far);
+            var nf = info.near; int T = (int)nf.tile, nTiles = range > 520 ? 0 : (int)(nf.size / T);   // zoomed out: the world image only
+            float colC = (nf.z1 - az) / nf.res, rowC = (ax - nf.x0) / nf.res, span = (range * 1.5f + 40) / nf.res;
+            for (int row = Mathf.FloorToInt((rowC - span) / T); row <= Mathf.FloorToInt((rowC + span) / T); row++)
+                for (int col = Mathf.FloorToInt((colC - span) / T); col <= Mathf.FloorToInt((colC + span) / T); col++)
+                {
+                    if (row < 0 || col < 0 || row >= nTiles || col >= nTiles) continue;
+                    string key = row + "_" + col;
+                    if (tiles.TryGetValue(key, out var tex)) Graphics.DrawTexture(Img(nf, col * T, row * T, T), tex);
+                    else if (!loading.Contains(key)) StartCoroutine(LoadTile(row, col));
+                }
+        }
+        GL.PopMatrix();
+        GL.PushMatrix();
+        GL.LoadPixelMatrix(0, Wd, Hd, 0);
+        // blips: round, with a dark rim; shop doors small, mission givers yellow, the objective pink (pinned to the edge)
+        void Blip(float x, float z, Color c, float sz, bool edge)
+        {
+            var q = Pt(x, z);
+            if (edge) { q.x = Mathf.Clamp(q.x, sz, Wd - sz); q.y = Mathf.Clamp(q.y, sz, Hd - sz); }
+            else if (q.x < -sz || q.y < -sz || q.x > Wd + sz || q.y > Hd + sz) return;
+            Graphics.DrawTexture(new Rect(q.x - sz / 2 - 1.5f, q.y - sz / 2 - 1.5f, sz + 3, sz + 3), dot, new Rect(0, 0, 1, 1), 0, 0, 0, 0, new Color(0, 0, 0, .35f));
+            Graphics.DrawTexture(new Rect(q.x - sz / 2, q.y - sz / 2, sz, sz), dot, new Rect(0, 0, 1, 1), 0, 0, 0, 0, c * .5f);
+        }
+        var I = Interiors.Instance;
+        if (I != null && I.Ready) foreach (var d in I.doors) { ColorUtility.TryParseHtmlString(d.col, out var dc); Blip(d.x, d.z, dc, 6, false); }
+        var Ms = Missions.Instance;
+        if (Ms != null)
+        {
+            foreach (var g in Ms.GiverSpots) Blip(g.x, g.y, C("#ffe17a"), 10, false);
+            if (Ms.Target.HasValue) Blip(Ms.Target.Value.x, Ms.Target.Value.y, C("#ff4f9a"), 11, true);
+        }
+        // north marker on the rim
+        if (rotate)
+        {
+            var n = new Vector2(sr, -cr);          // screen direction of north (game -x) after rotation
+            float k = Mathf.Min((Wd / 2 - 9) / Mathf.Max(.001f, Mathf.Abs(n.x)), (Hd / 2 - 9) / Mathf.Max(.001f, Mathf.Abs(n.y)));
+            var np = new Vector2(Wd / 2, Hd / 2) + n * k;
+            Graphics.DrawTexture(new Rect(np.x - 8, np.y - 8, 16, 16), dot, new Rect(0, 0, 1, 1), 0, 0, 0, 0, new Color(.05f, .09f, .13f, .45f));
+            northAt = np;
+        }
+        // player arrow
+        float arrowDeg = (-heading - Mathf.PI / 2) * Mathf.Rad2Deg + rot;
+        var AM = Matrix4x4.Translate(new Vector3(cx, ocy, 0)) * Matrix4x4.Rotate(Quaternion.Euler(0, 0, arrowDeg)) * Matrix4x4.Translate(new Vector3(-cx, -ocy, 0));
+        GL.MultMatrix(AM);
+        Graphics.DrawTexture(new Rect(cx - 13, ocy - 13, 26, 26), arrow);
+        GL.PopMatrix();
+        RenderTexture.active = prevRT;
+        GUI.matrix = prevGui;
+
+        GUI.DrawTexture(new Rect(R.x, R.y + top, Wd, Hd), rt, ScaleMode.StretchToFill, false);
+        if (rotate && northAt.HasValue)
+        {
+            var np = northAt.Value;
+            GUI.Label(new Rect(R.x + np.x - 8, R.y + top + np.y - 8, 16, 16), "N", northStyle ?? (northStyle = new GUIStyle(head) { alignment = TextAnchor.MiddleCenter, fontSize = 10, normal = { textColor = Color.white } }));
+        }
+        if (!bare)
         {
             GUI.color = C("#d9edf61a");
             GUI.DrawTexture(new Rect(R.x, R.y + top - 1, Wd, 1), white); GUI.DrawTexture(new Rect(R.x, R.y + bottom, Wd, 1), white);
             GUI.color = Color.white;
+            GUI.Label(new Rect(R.x + 12, R.y + 201, 170, 14), RoadNet.ZoneName(ax, az), foot);
         }
-        if (!bare) GUI.Label(new Rect(R.x + 12, R.y + 201, 170, 14), RoadNet.ZoneName(ax, az), foot);
         // unload tiles that are far away
         if (tiles.Count > 12 && info != null)
         {
