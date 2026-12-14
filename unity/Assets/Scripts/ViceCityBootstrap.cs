@@ -41,6 +41,7 @@ public static class ViceCityBootstrap
         vehicles.gameObject.AddComponent<FX>();
         new GameObject("Realism").AddComponent<Realism>();
         if (Realism.On) new GameObject("Palms").AddComponent<PalmField>();
+        new GameObject("Expressways").AddComponent<Expressways>();
         var interiors = new GameObject("Interiors").AddComponent<Interiors>();
         interiors.player = player.transform; interiors.follow = follow;
         interiors.gameObject.AddComponent<Shops>();

@@ -26,13 +26,17 @@ public class CarSim
 
     readonly float[,] circles = new float[3, 2];
 
+    // ground under (px, pz) for this car: the terrain, or an expressway deck within reach of its height
+    float G(float px, float pz) => Expressways.Ground(px, pz, y);
+
     public void Step(float dt)
     {
         if (Surface == null) return;
+        float oldX = x, oldZ = z;
         float sn = Mathf.Sin(h), cs = Mathf.Cos(h);
         vf = vx * sn + vz * cs; vl = vx * cs - vz * sn;
         float a = 0f;
-        float water = WaterLevel - Surface(x, z);
+        float water = WaterLevel - G(x, z);
         float wetDrag = water > .15f ? 1f + Mathf.Min(water, 1.5f) * 1.6f : 1f;
 
         if (thr > 0)
@@ -50,7 +54,7 @@ public class CarSim
         braking = (thr < 0 && vf > .4f) || (thr > 0 && vf < -.4f) || hb > 0;
         if (hb > 0 && Mathf.Abs(vf) > .01f) a -= Mathf.Sign(vf) * Mathf.Min(Mathf.Abs(vf) / dt, 11f);
         a -= vf * Mathf.Abs(vf) * .0012f; a -= vf * (wetDrag - 1f) * .9f;
-        float gF = (Surface(x + sn * t.wb / 2f, z + cs * t.wb / 2f) - Surface(x - sn * t.wb / 2f, z - cs * t.wb / 2f)) / t.wb;
+        float gF = (G(x + sn * t.wb / 2f, z + cs * t.wb / 2f) - G(x - sn * t.wb / 2f, z - cs * t.wb / 2f)) / t.wb;
         a -= 9.8f * gF * .8f;
         vf += a * dt; lastAcc = a;
 
@@ -69,9 +73,10 @@ public class CarSim
         // ride height: highest support under the four wheels and centre
         sn = Mathf.Sin(h); cs = Mathf.Cos(h);
         float wbh = t.wb / 2f, hw = t.W / 2f;
-        float hC = Surface(x, z);
-        float hFL = Surface(x + sn * wbh + cs * hw, z + cs * wbh - sn * hw), hFR = Surface(x + sn * wbh - cs * hw, z + cs * wbh + sn * hw);
-        float hBL = Surface(x - sn * wbh + cs * hw, z - cs * wbh - sn * hw), hBR = Surface(x - sn * wbh - cs * hw, z - cs * wbh + sn * hw);
+        Expressways.Edge(this, oldX, oldZ, hw);
+        float hC = G(x, z);
+        float hFL = G(x + sn * wbh + cs * hw, z + cs * wbh - sn * hw), hFR = G(x + sn * wbh - cs * hw, z + cs * wbh + sn * hw);
+        float hBL = G(x - sn * wbh + cs * hw, z - cs * wbh - sn * hw), hBR = G(x - sn * wbh - cs * hw, z - cs * wbh + sn * hw);
         float hF = (hFL + hFR) * .5f, hB = (hBL + hBR) * .5f, hL = (hFL + hBL) * .5f, hR = (hFR + hBR) * .5f;
         float targetY = Mathf.Max(Mathf.Max(hC, hF), Mathf.Max(Mathf.Max(hB, hL), Mathf.Max(hR, (hFL + hFR + hBL + hBR) * .25f)));
         if (y < targetY - .02f) y = targetY; else y = Mathf.Lerp(y, targetY, Mathf.Min(1f, dt * 22f));
@@ -80,11 +85,13 @@ public class CarSim
         // static collisions against the game's building boxes
         Circles();
         float r = hw + .08f; hit = 0;
+        float above = y - Surface(x, z);    // up on a deck: the boxes underneath (piers, low roofs) don't reach
         for (int k = 0; k < 3; k++)
         {
             float px = circles[k, 0], pz = circles[k, 1];
             foreach (var col in WorldColliders.Query(px, pz, r + 1f))
             {
+                if (above > col.h - .2f) continue;
                 if (!WorldColliders.CircleBox(px, pz, r, col, out float nx, out float nz, out float pen)) continue;
                 x += nx * pen; z += nz * pen; px += nx * pen; pz += nz * pen;
                 float vn = vx * nx + vz * nz;

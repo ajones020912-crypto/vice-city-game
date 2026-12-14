@@ -328,6 +328,10 @@ public class WorldLoader : MonoBehaviour
             {
                 r.shadowCastingMode = ShadowCastingMode.On;
                 r.receiveShadows = true;
+                // the baked expressways (old layout, no driving surface): Expressways builds the live ones
+                bool expressway = r.sharedMaterials.Length > 0;
+                foreach (var m in r.sharedMaterials) if (!Expressways.IsBakedExpressway(m)) { expressway = false; break; }
+                if (expressway) r.enabled = false;
             }
             if (Realism.Instance) Realism.Instance.Apply(go, gltf, json);
             t.go = go; t.import = gltf;
