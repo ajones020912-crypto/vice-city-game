@@ -1,7 +1,8 @@
 using UnityEngine;
 
 // Third-person camera matching the browser game (updateCamera in index.html).
-// On foot: looks at a point 1.65 m above the feet, 0.25 m over the right shoulder, 4.4 m back.
+// On foot: looks at a point 1.65 m above the feet, 0.25 m over the right shoulder, 4.4 m back, and swings round
+// behind you (with a lag) while you run and leave the mouse alone.
 // In a car: 9.6 m back + 0.05 m per m/s, 3.6 m up, aims 1.2 m above the car, FOV widens with speed
 // (70 + up to 22 degrees) and swings back behind the car after 1.4 s without mouse movement.
 // Both pull in when a wall blocks the view and ease back out. Click locks the cursor, Esc releases it.
@@ -12,6 +13,7 @@ public class FollowCamera : MonoBehaviour
     public float minPitch = -35f, maxPitch = 70f;
 
     CarController car;
+    PlayerController pc;
     Camera cam;
     float yaw, pitch = 14f, zoom = 1f, distS, mouseIdle = 99f;
     bool init;
@@ -62,6 +64,17 @@ public class FollowCamera : MonoBehaviour
         }
         else
         {
+            // delayed follow: while you run and leave the mouse alone, the camera swings round behind you, so a
+            // turn first shows your side (turning right shows the left side) and then catches up
+            if (!pc) pc = target.GetComponent<PlayerController>();
+            bool aiming = Combat.Instance && (Combat.Instance.Aiming || Combat.Instance.FaceCamera);
+            float gs = pc ? pc.GroundSpeed : 0f;
+            if (!aiming && mouseIdle > .35f && gs > .6f)
+            {
+                float rate = Mathf.Lerp(.9f, 2.4f, Mathf.InverseLerp(1f, 7.5f, gs));
+                yaw += Mathf.DeltaAngle(yaw, target.eulerAngles.y) * (1f - Mathf.Exp(-rate * dt));
+                pitch = Mathf.Lerp(pitch, 12f, dt * .6f);
+            }
             Quaternion r0 = Quaternion.Euler(0, yaw, 0);
             want = (Combat.Instance && Combat.Instance.Aiming ? 2.6f : 4.4f) * zoom;
             height = .2f * Mathf.Min(1.5f, zoom);
