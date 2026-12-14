@@ -87,7 +87,7 @@ public class Minimap : MonoBehaviour
 
     static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out var c); return c; }
 
-    public void Draw(Rect R, float ax, float az, float heading, float speed, bool inCar)
+    public void Draw(Rect R, float ax, float az, float heading, float speed, bool inCar, bool bare = false)
     {
         if (head == null)
         {
@@ -97,15 +97,15 @@ public class Minimap : MonoBehaviour
         }
         float target = inCar ? 185 + Mathf.Min(100, speed * 2) : 125;
         range += (target - range) * (1 - Mathf.Exp(-Mathf.Min(.05f, Time.deltaTime) * 4));
-        const float top = 29, bottom = 190;
+        float top = bare ? 0 : 29, bottom = bare ? R.height : 190;
         float Wd = R.width, cx = Wd / 2, cy = (top + bottom) / 2, scale = Wd / (range * 2);
 
-        if (Event.current.type == EventType.Repaint)
+        if (!bare)
         {
-            GUI.color = C("#0c1824"); GUI.DrawTexture(R, white); GUI.color = Color.white;
+            if (Event.current.type == EventType.Repaint) { GUI.color = C("#0c1824"); GUI.DrawTexture(R, white); GUI.color = Color.white; }
+            GUI.Label(new Rect(R.x + 12, R.y + 9, 150, 14), GameState.wanted > 0 ? "WANTED " + GameState.wanted : "LOCAL MAP", head);
+            GUI.Label(new Rect(R.x + Wd - 112, R.y + 9, 100, 14), "N ^", new GUIStyle(head) { alignment = TextAnchor.UpperRight, normal = { textColor = C("#e7f3f4") } });
         }
-        GUI.Label(new Rect(R.x + 12, R.y + 9, 150, 14), GameState.wanted > 0 ? "WANTED " + GameState.wanted : "LOCAL MAP", head);
-        GUI.Label(new Rect(R.x + Wd - 112, R.y + 9, 100, 14), "N ^", new GUIStyle(head) { alignment = TextAnchor.UpperRight, normal = { textColor = C("#e7f3f4") } });
 
         GUI.BeginGroup(new Rect(R.x, R.y + top, Wd, bottom - top));
         if (Event.current.type == EventType.Repaint)
@@ -159,14 +159,13 @@ public class Minimap : MonoBehaviour
             GUI.matrix = m;
         }
         GUI.EndGroup();
-        if (Event.current.type == EventType.Repaint)
+        if (!bare && Event.current.type == EventType.Repaint)
         {
             GUI.color = C("#d9edf61a");
             GUI.DrawTexture(new Rect(R.x, R.y + top - 1, Wd, 1), white); GUI.DrawTexture(new Rect(R.x, R.y + bottom, Wd, 1), white);
             GUI.color = Color.white;
         }
-        GUI.Label(new Rect(R.x + 12, R.y + 201, 170, 14), RoadNet.ZoneName(ax, az), foot);
-        GUI.Label(new Rect(R.x + Wd - 112, R.y + 201, 100, 14), "", footR);
+        if (!bare) GUI.Label(new Rect(R.x + 12, R.y + 201, 170, 14), RoadNet.ZoneName(ax, az), foot);
         // unload tiles that are far away
         if (tiles.Count > 12 && info != null)
         {

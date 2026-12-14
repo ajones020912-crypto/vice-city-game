@@ -1,98 +1,158 @@
-# Builds unity/Assets/WebGLTemplates/ViceCity/index.html: a full-window Unity page that carries the browser game's
-# own HUD (the CSS from index.html and the same HUD markup), driven from C# through Plugins/WebGL/HudBridge.jslib.
-import re, os
+# Builds unity/Assets/WebGLTemplates/ViceCity/index.html: the full-window Unity page with the "Neon Deco" HUD
+# (glowing pink / teal outlines, Righteous + Outfit type). The game pushes its state through
+# Plugins/WebGL/HudBridge.jslib -> window.vcHud / vcCar / vcToast; the map itself is drawn by Unity inside #vcMap.
+import os
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-src = open(os.path.join(root, 'index.html'), encoding='utf-8').read()
-head = src[:src.index('</head>')]
-css = '\n'.join(re.findall(r'<style[^>]*>(.*?)</style>', head, re.S))
-help_lines = ['WASD · Move / drive', 'Mouse · Look around · LMB shoot', '1–5 / Mouse wheel · Weapons', 'E · Enter/use · doors · shops',
-              'R · Rob the register (inside, armed)', 'Shift · Run · Space · Jump/handbrake']
-markup = '''
-<div id="hud" class="panel"><b style="color:#ff83bd;letter-spacing:2px">VICE CITY</b> · <span id="char">JASON</span><br>Cash: $<span id="cash">500</span>　Time: <span id="time">08:00</span><br>Vehicle: <span id="vehicle">On foot</span><br>Rep: <span id="rep">0</span> · Profile: <span id="profile">Pro</span>
-<div class="vital-head"><span>HEALTH</span><span id="hpValue">100 / 100</span></div><div id="healthTrack" class="vital-track"><i id="hpTrail"></i><i id="hpb"></i></div><div id="regenStatus">Healthy</div><div class="vital-head armor-head"><span>ARMOR</span><span id="armorValue">0 / 100</span></div><div class="vital-track armor-track" id="armorTrack"><i id="arb" style="width:0"></i></div>
-<div id="stars">★★★★★★</div><div id="heat"></div><div id="wpn">Fists</div><small id="zone"></small>
-<div id="vcAlcoholHUD" style="margin-top:7px;padding-top:4px"><button id="vcAlcoholBag" style="padding:4px 8px;font-size:10px;margin:0">Drinks inventory [I]</button></div></div>
-<div id="goal" class="panel"><b style="color:#ffe17a" id="mtitle">OBJECTIVE</b><br><span id="objective"></span></div>
-<div id="controlsDock"><div id="speedo"><svg class="sp-svg" viewBox="0 0 200 178" aria-hidden="true"><defs><linearGradient id="spGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3fd1c4"/><stop offset=".55" stop-color="#ff9e4f"/><stop offset="1" stop-color="#ff3d6e"/></linearGradient><filter id="spGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><path id="spTrack" class="sp-track"/><path id="spFill" class="sp-fill"/><g id="spTicks"></g><g id="spNeedle"><polygon class="sp-needle" points="100,92.5 166,96 100,99.5 92,96"/></g><circle class="sp-hub" cx="100" cy="96" r="13"/><text id="spdGear" x="100" y="96.5">N</text><text id="spd" x="100" y="160">0</text><text id="spdMph" class="sp-unit" x="100" y="174">MPH</text></svg><div class="sp-bars"><div class="sp-bar">FUEL<b><span id="spFuel"></span></b></div><div class="sp-bar">CAR<b><span id="spHp"></span></b></div></div></div><div id="vehiclePanel"><div class="vehicle-panel-head"><b>MY VEHICLES</b><button id="vehicleClose" class="alt">×</button></div><div id="vehicleList"></div></div><div class="controls-actions"><button id="controlsToggle" type="button">CONTROLS ▾</button><button id="vehicleToggle" class="vehicle-toggle">🚘 VEHICLES</button></div><div id="help" class="panel" hidden>''' + '<br>'.join(help_lines) + '''</div></div>
-<div id="toast"></div><div id="prompt"></div>
-'''
-page = '''<!DOCTYPE html>
-<html lang="en-us">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
-<title>{{{ PRODUCT_NAME }}}</title>
-<style>
-''' + css + '''
-/* Unity page: the game fills the window, the HUD sits on top */
-html,body{background:#000;width:100%;height:100%}
+
+CSS = r'''
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:Outfit,system-ui,sans-serif;user-select:none}
 #unity-canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none}
-#vcLoad{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:linear-gradient(160deg,#2a1748,#b4447c 55%,#f6a25e);z-index:100;font-family:system-ui,Arial,sans-serif}
-#vcLoad b{font-size:34px;letter-spacing:6px;color:#fff;text-shadow:0 4px 18px #0008}
-#vcLoadBar{width:min(360px,70vw);height:8px;border-radius:6px;background:#ffffff33;overflow:hidden}#vcLoadBar i{display:block;height:100%;width:0;background:#fff;border-radius:6px}
-body.vc-loading #hud,body.vc-loading #controlsDock,body.vc-loading #goal{display:none}
-#hud,#goal,#controlsDock,#toast,#prompt{z-index:20}
-</style>
-</head>
-<body class="vc-loading">
-<canvas id="unity-canvas" tabindex="-1"></canvas>
-''' + markup + '''
-<div id="vcLoad"><b>VICE CITY</b><div id="vcLoadBar"><i></i></div></div>
-<script>
+.hud{position:fixed;z-index:20;pointer-events:none}
+.neon-pink{border:1.5px solid #ff5fb8;box-shadow:0 0 14px #ff3fa477,inset 0 0 14px #ff3fa433}
+.neon-teal{border:1.5px solid #5ff2ff;box-shadow:0 0 10px #22e4ff99,inset 0 0 10px #22e4ff44}
+.rf{font-family:Righteous,Outfit,sans-serif;font-weight:400}
+
+/* status: top right */
+#vcStatus{top:18px;right:20px;text-align:right;padding:14px 16px 14px 26px;border-radius:18px;background:radial-gradient(120% 120% at 100% 0,#0b0820ee,#0b082099 70%,#0b082000)}
+#vcCash{font-size:40px;color:#7dffc8;text-shadow:0 0 6px #3dffb0,0 0 22px #00ff9d88,0 2px 0 #0007;letter-spacing:1px;line-height:1}
+#vcCash small{font-size:22px;vertical-align:8px;margin-right:2px}
+#vcClock{font-size:18px;color:#ffd6ec;text-shadow:0 0 8px #ff4fa8,0 1px 0 #0008;margin-top:6px}
+#vcRep{font-size:13px;color:#e9dcff;opacity:.8;margin-top:2px}
+#vcStars{margin-top:8px;display:flex;gap:5px;justify-content:flex-end}
+#vcStars i{width:20px;height:20px;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);background:#ffffff30}
+#vcStars i.on{background:#ffd84a;filter:drop-shadow(0 0 6px #ffb800)}
+#vcStars.flash i.on{animation:vcBlink .5s steps(2) infinite}
+@keyframes vcBlink{50%{background:#ff4d6d}}
+#vcWpn{margin-top:12px;display:inline-flex;align-items:center;gap:12px;padding:8px 14px;border-radius:14px;background:#08142acc}
+#vcWpn b{font-size:17px;color:#bff8ff}
+#vcWpn span{font-size:22px}#vcWpn em{font-style:normal;font-size:14px;opacity:.6}
+
+/* objective + notices: top left */
+#vcLeft{top:22px;left:26px;width:300px;display:flex;flex-direction:column;gap:10px}
+#vcGoal{padding:14px 18px 15px;border-radius:16px;background:#120a24d9;display:none}
+#vcGoal.on{display:block}
+#vcGoal h3{margin:0 0 4px;font-size:19px;color:#ff9ad4;text-shadow:0 0 8px #ff3fa4}
+#vcGoal p{margin:0;font-size:15px;line-height:1.4;color:#f3e8ff}
+.vcToast{padding:10px 16px;border-radius:12px;font-size:15px;line-height:1.35;background:#0b1428e0;border:1.5px solid var(--c);box-shadow:0 0 14px var(--g);transition:opacity .18s,transform .18s}
+.vcToast b{display:block;font-family:Righteous,Outfit,sans-serif;font-weight:400;color:var(--c);font-size:14px}
+.vcToast.out{opacity:0;transform:translateX(-8px)}
+.vcToast[data-tone=error]{--c:#ff6d86;--g:#ff2d55aa;background:#2a0712e0}
+.vcToast[data-tone=warning]{--c:#ffc861;--g:#ffa82b88;background:#2a1a07e0}
+.vcToast[data-tone=success]{--c:#7dffc8;--g:#00ff9d77;background:#06201ae0}
+.vcToast[data-tone=info]{--c:#7fe9ff;--g:#22e4ff77}
+
+/* map + vitals: bottom left */
+#vcMapWrap{left:26px;bottom:26px;width:262px}
+#vcMap{height:162px;border-radius:10px;box-shadow:0 0 16px #22e4ffaa,0 0 0 5px #06102099;border:2px solid #5ff2ff}
+#vcTubes{display:flex;gap:8px;margin-top:10px}
+.tube{height:9px;border-radius:9px;background:#ffffff18;position:relative;overflow:hidden}
+.tube i{position:absolute;inset:0 auto 0 0;border-radius:9px;transition:width .25s}
+#vcHp{flex:3}#vcAr{flex:1.3}
+#vcHpTrail{background:#ffffff55}
+#vcHpFill{background:#3dff9e;box-shadow:0 0 10px #3dff9e}
+#vcHp.low #vcHpFill{background:#ff4d6d;box-shadow:0 0 12px #ff4d6d;animation:vcPulse 1s ease-in-out infinite}
+@keyframes vcPulse{50%{opacity:.55}}
+#vcArFill{background:#4fb4ff;box-shadow:0 0 10px #4fb4ff}
+#vcZone{margin-top:8px;display:inline-block;padding:2px 10px;border-radius:10px;background:#0b0820cc;font-size:15px;color:#e8f9ff;text-shadow:0 0 8px #22e4ff,0 1px 0 #000a}
+#vcRegen{display:inline-block;margin-left:8px;font-size:12px;color:#c9ffe6;padding:2px 8px;border-radius:9px;background:#0b0820b3}#vcRegen:empty{display:none}
+
+/* buttons + panels */
+#vcDock{left:300px;bottom:26px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:auto}
+#vcDock .row{display:flex;gap:8px}
+#vcDock button{font:600 13px Outfit,sans-serif;color:#dff9ff;background:#08142acc;border:1.5px solid #5ff2ff88;border-radius:20px;padding:7px 14px;cursor:pointer}
+#vcDock button:hover,#vcDock button[aria-expanded=true]{border-color:#5ff2ff;box-shadow:0 0 10px #22e4ff88}
+#vcDock button:focus-visible{outline:2px solid #ff5fb8;outline-offset:2px}
+.vcPanel{border-radius:14px;background:#08142ae6;padding:12px 16px;font-size:13px;line-height:1.7;color:#e6f7ff;max-width:320px}
+.vcPanel[hidden]{display:none}
+.vcPanel h4{margin:0 0 4px;font-size:15px;color:#bff8ff}
+.vcPanel kbd{font:inherit;color:#ff9ad4}
+
+/* prompt */
+#vcPrompt{bottom:120px;left:50%;transform:translateX(-50%);display:none;gap:12px;align-items:center;padding:9px 18px 9px 9px;border-radius:30px;background:#0b0f22e6;font-size:17px;white-space:nowrap}
+#vcPrompt.on{display:flex}
+#vcPrompt .key{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#ff5fb8;color:#1a0717;box-shadow:0 0 12px #ff5fb8}
+
+/* speedometer: bottom right */
+#vcSpeedo{right:30px;bottom:26px;width:230px;height:230px;border-radius:50%;background:radial-gradient(circle,#0b0820f0 0 58%,#0b082000 72%);display:none}
+#vcSpeedo.on{display:block}
+#vcSpeedo svg{position:absolute;inset:0}
+#vcSpeedo .num{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+#vcSpd{display:block;font-size:64px;line-height:.9;color:#fff;text-shadow:0 0 14px #ff5fb8}
+#vcSpd.hot{color:#ffd0dc;text-shadow:0 0 16px #ff3d6e}
+#vcSpeedo small{display:block;font-size:15px;color:#ffb3dc;letter-spacing:3px;margin-top:4px}
+#vcGear{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);font-size:22px;color:#7dffc8;text-shadow:0 0 8px #3dffb0}
+#vcCarHp{position:absolute;left:50%;top:44px;transform:translateX(-50%);font-size:12px;color:#d8f6ff;opacity:.8;white-space:nowrap}
+
+/* loading */
+#vcLoad{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,#2a1046,#0b0820 70%);z-index:100}
+#vcLoad b{font-family:Righteous,Outfit,sans-serif;font-weight:400;font-size:44px;color:#ffd6ec;text-shadow:0 0 10px #ff4fa8,0 0 30px #ff3fa4aa}
+#vcLoadBar{width:min(360px,70vw);height:8px;border-radius:6px;border:1.5px solid #5ff2ff;box-shadow:0 0 10px #22e4ff88;overflow:hidden}
+#vcLoadBar i{display:block;height:100%;width:0;background:#5ff2ff;box-shadow:0 0 10px #5ff2ff}
+body.vc-loading .hud{display:none}
+
+@media (max-width:800px),(max-height:560px){
+ #vcStatus{transform:scale(.82);transform-origin:top right}#vcLeft{transform:scale(.85);transform-origin:top left}
+ #vcSpeedo{transform:scale(.75);transform-origin:bottom right}#vcDock{left:26px;bottom:auto;top:auto;transform:translateY(-250px)}}
+@media (prefers-reduced-motion:reduce){#vcStars.flash i.on,#vcHp.low #vcHpFill{animation:none}.vcToast{transition:none}}
+'''
+
+HTML = r'''
+<div class="hud rf" id="vcStatus"><div id="vcCash"><small>$</small><span>0</span></div><div id="vcClock">08:00 · Jason</div><div id="vcRep" class="hud-sub"></div>
+ <div id="vcStars"></div><div id="vcWpn" class="neon-teal"><b>Fists</b><span></span></div></div>
+<div class="hud" id="vcLeft"><div id="vcGoal" class="neon-pink"><h3 class="rf" id="vcGoalT">Objective</h3><p id="vcGoalP"></p></div><div id="vcToasts" style="display:flex;flex-direction:column;gap:8px"></div></div>
+<div class="hud" id="vcMapWrap"><div id="vcMap"></div><div id="vcTubes"><div class="tube" id="vcHp"><i id="vcHpTrail"></i><i id="vcHpFill"></i></div><div class="tube" id="vcAr"><i id="vcArFill"></i></div></div><div><span id="vcZone" class="rf"></span><span id="vcRegen"></span></div></div>
+<div class="hud" id="vcDock">
+ <div id="vcHelp" class="vcPanel neon-teal" hidden><h4 class="rf">Controls</h4><kbd>WASD</kbd> move / drive · <kbd>Mouse</kbd> look<br><kbd>Left click</kbd> shoot / punch · <kbd>Right click</kbd> aim<br><kbd>1–5</kbd> / wheel weapons · <kbd>E</kbd> enter, doors, shops<br><kbd>R</kbd> rob the register (inside, armed)<br><kbd>Shift</kbd> run · <kbd>Space</kbd> jump / handbrake</div>
+ <div id="vcVeh" class="vcPanel neon-teal" hidden><h4 class="rf">My vehicles</h4><div id="vcVehList"></div></div>
+ <div class="row"><button id="vcHelpBtn" aria-expanded="false">Controls</button><button id="vcVehBtn" aria-expanded="false">Vehicles</button></div></div>
+<div class="hud neon-pink" id="vcPrompt"><span class="key rf" id="vcKey">E</span><span id="vcPromptT"></span></div>
+<div class="hud" id="vcSpeedo"><svg viewBox="0 0 230 230" width="230" height="230"><defs><filter id="vcGlow"><feGaussianBlur stdDeviation="3"/></filter></defs>
+ <path d="M40 180 A95 95 0 1 1 190 180" fill="none" stroke="#ffffff1c" stroke-width="10" stroke-linecap="round"/>
+ <path id="vcArcG" d="M40 180 A95 95 0 1 1 190 180" fill="none" stroke="#ff5fb8" stroke-width="10" stroke-linecap="round" stroke-dasharray="424" stroke-dashoffset="424" filter="url(#vcGlow)"/>
+ <path id="vcArc" d="M40 180 A95 95 0 1 1 190 180" fill="none" stroke="#ffd0ea" stroke-width="4" stroke-linecap="round" stroke-dasharray="424" stroke-dashoffset="424"/></svg>
+ <div id="vcCarHp"></div><div class="num"><div><b id="vcSpd" class="rf">0</b><small class="rf">MPH</small></div></div><div id="vcGear" class="rf">N</div></div>
+'''
+
+JS = r'''
 const $=s=>document.querySelector(s);
-// ---- the browser game's notices (toast) and speedometer, unchanged
-function notificationPresentation(text){
- if(/wanted level:|speeding reported|manhunt/i.test(text))return ['error','POLICE ALERT'];
- if(/failed|busted|wasted|out of ammo/i.test(text))return ['error','ALERT'];
- if(/slow down|not enough|cannot|can't|please wait|costs|blocked|locked/i.test(text))return ['warning','WARNING'];
- if(/saved|purchased|bought|completed|you lost the cops|wanted level dropped|heat cleared|repaired|resprayed|received/i.test(text))return ['success','SUCCESS'];
- return ['info','UPDATE'];
-}
-function toast(msg,ms=3200){
- const container=$('#toast');if(!container)return;const text=String(msg==null?'':msg);if(!text)return;const number=Number(ms),duration=Number.isFinite(number)?Math.max(0,number):3200,[tone,label]=notificationPresentation(text),card=document.createElement('div'),heading=document.createElement('strong'),copy=document.createElement('span');
- card.className='vc-notice';card.dataset.tone=tone;card.style.setProperty('--notice-duration',duration+'ms');heading.className='vc-notice-label';heading.textContent=label;copy.className='vc-notice-copy';copy.textContent=text;card.append(heading,copy);
- const queue=toast._q||(toast._q=[]),record={card,timer:null};const remove=()=>{clearTimeout(record.timer);card.remove();const i=queue.indexOf(record);if(i>=0)queue.splice(i,1);};record.remove=remove;queue.push(record);container.prepend(card);while(queue.length>4)queue[0].remove();
- record.timer=setTimeout(()=>{card.classList.add('vc-notice-out');record.timer=setTimeout(remove,180);},duration);
-}
-const SPD={cx:100,cy:96,r:80,a0:150,sweep:240,max:0,len:80*240*Math.PI/180,last:{}};
-const spPt=(ang,r)=>{const a=ang*Math.PI/180;return[(SPD.cx+r*Math.cos(a)).toFixed(1),(SPD.cy+r*Math.sin(a)).toFixed(1)]};
-(function(){const [x0,y0]=spPt(SPD.a0,SPD.r),[x1,y1]=spPt(SPD.a0+SPD.sweep,SPD.r),d=`M${x0} ${y0}A${SPD.r} ${SPD.r} 0 1 1 ${x1} ${y1}`;
- const tr=$('#spTrack'),fi=$('#spFill');tr.setAttribute('d',d);fi.setAttribute('d',d);fi.style.strokeDasharray=SPD.len;fi.style.strokeDashoffset=SPD.len})();
-function speedoScale(max,step,maj){if(SPD.max===max)return;SPD.max=max;let h='';
- for(let v=0;v<=max+.1;v+=step){const f=v/max,ang=SPD.a0+SPD.sweep*f,isM=v%maj===0,red=f>.84?' red':'';const [ax,ay]=spPt(ang,SPD.r-9),[bx,by]=spPt(ang,SPD.r-(isM?18:14));
-  h+=`<line class="sp-tick${isM?' maj':''}${red}" x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}"/>`;if(isM){const [lx,ly]=spPt(ang,SPD.r-29);h+=`<text class="sp-lab${red}" x="${lx}" y="${ly}">${v}</text>`}}
- $('#spTicks').innerHTML=h}
-function updateSpeedo(c){const km=Math.max(0,Math.round(c.speed*3.6)),mph=Math.max(0,Math.round(c.speed*2.23694));
- const max=Math.max(80,Math.ceil(c.top*2.23694*1.05/20)*20);speedoScale(max,max>160?20:10,max>160?40:20);
- const f=Math.min(1,mph/SPD.max),L=SPD.last;
- if(L.km!==mph){L.km=mph;$('#spd').textContent=mph;$('#spd').classList.toggle('hot',f>.84);
-  $('#spFill').style.strokeDashoffset=(SPD.len*(1-f)).toFixed(1);$('#spNeedle').style.transform=`rotate(${(SPD.a0+SPD.sweep*f).toFixed(1)}deg)`}
- const gear=c.rev?'R':km<1?'N':km<25?'1':km<50?'2':km<85?'3':km<125?'4':'5';if(L.gear!==gear){L.gear=gear;$('#spdGear').textContent=gear}
- const fuel=Math.round(Math.max(0,Math.min(100,c.fuel))),hp=Math.round(Math.max(0,Math.min(100,c.hp)));
- if(L.fuel!==fuel){L.fuel=fuel;const e=$('#spFuel');e.style.width=fuel+'%';e.classList.toggle('low',fuel<20)}
- if(L.hp!==hp){L.hp=hp;const e=$('#spHp');e.style.width=hp+'%';e.classList.toggle('low',hp<30)}}
-// ---- state pushed from the game (HudBridge.cs): same fields updateHUD() writes in the browser game
-let vcLast='';
-window.vcHud=function(json){if(json===vcLast)return;vcLast=json;const s=JSON.parse(json);
- $('#char').textContent=s.char;$('#cash').textContent=s.cash;$('#time').textContent=s.time;$('#vehicle').textContent=s.vehicle;$('#rep').textContent=s.rep;$('#profile').textContent=s.profile;
- $('#hpValue').textContent=Math.ceil(s.hp)+' / 100';$('#hpb').style.width=Math.max(0,s.hp)+'%';$('#hpTrail').style.width=Math.max(0,s.trail)+'%';
- $('#healthTrack').classList.toggle('low-health',s.hp<=25);$('#hpb').style.background=s.hp<=25?'linear-gradient(90deg,#e34b58,#ff9a75)':'linear-gradient(90deg,#25ba86,#8df3ba)';$('#regenStatus').textContent=s.regen;
- $('#armorValue').textContent=Math.ceil(s.armor)+' / 100';$('#arb').style.width=s.armor+'%';
- let st='';for(let i=0;i<6;i++)st+=i<s.wanted?'<b>★</b>':'★';$('#stars').innerHTML=st;$('#stars').className=s.flash?'flash':'';
- $('#wpn').textContent=s.wpn;$('#zone').textContent=s.zone;
- const g=$('#goal');if(s.objText){$('#mtitle').textContent=s.objTitle||'OBJECTIVE';$('#objective').textContent=s.objText;g.classList.add('on')}else g.classList.remove('on');
- const p=$('#prompt');if(s.prompt){p.textContent=s.prompt;p.style.display='block'}else p.style.display='none';
- const sp=$('#speedo');sp.style.display=s.car?'block':'none';
- vcVehicles=s.owned||'';};
-window.vcCar=function(json){const c=JSON.parse(json);if(c)updateSpeedo(c)};
+$('#vcStars').innerHTML='<i></i>'.repeat(6);
+function tone(t){
+ if(/wanted level:|speeding reported|manhunt/i.test(t))return['error','Police alert'];
+ if(/failed|busted|wasted|out of ammo/i.test(t))return['error','Alert'];
+ if(/slow down|not enough|cannot|can't|please wait|costs|blocked|locked/i.test(t))return['warning','Heads up'];
+ if(/saved|purchased|bought|completed|you lost the cops|wanted level dropped|heat cleared|repaired|resprayed|received/i.test(t))return['success','Done'];
+ return['info','Update'];}
+function toast(msg,ms){const text=String(msg||'');if(!text)return;const [tn,label]=tone(text),c=document.createElement('div');c.className='vcToast';c.dataset.tone=tn;
+ const b=document.createElement('b');b.textContent=label;c.append(b,document.createTextNode(text));const box=$('#vcToasts');box.prepend(c);while(box.children.length>3)box.lastChild.remove();
+ setTimeout(()=>{c.classList.add('out');setTimeout(()=>c.remove(),200)},Math.max(1200,ms||3200));}
+const ARC=424;let carTop=0,last='';
+window.vcHud=function(json){if(json===last)return;last=json;const s=JSON.parse(json);
+ $('#vcCash span').textContent=Number(s.cash).toLocaleString('en-US');
+ $('#vcClock').textContent=s.time+' · '+s.char.charAt(0)+s.char.slice(1).toLowerCase();
+ $('#vcRep').textContent='Rep '+s.rep;
+ [...$('#vcStars').children].forEach((e,i)=>e.classList.toggle('on',i<s.wanted));$('#vcStars').classList.toggle('flash',!!s.flash);
+ const w=s.wpn.split(' · ');$('#vcWpn b').textContent=w[0];$('#vcWpn span').innerHTML=w[1]?w[1].replace(/[<&]/g,''):'';
+ $('#vcHpFill').style.width=Math.max(0,s.hp)+'%';$('#vcHpTrail').style.width=Math.max(0,s.trail)+'%';$('#vcHp').classList.toggle('low',s.hp<=25);
+ $('#vcArFill').style.width=s.armor+'%';$('#vcAr').style.opacity=s.armor>0?1:.55;
+ $('#vcZone').textContent=s.zone.split(' · ')[0].toLowerCase().replace(/\b\w/g,m=>m.toUpperCase());
+ $('#vcRegen').textContent=s.hp<100?s.regen:'';
+ const g=$('#vcGoal');if(s.objText){$('#vcGoalT').textContent=s.objTitle?s.objTitle.charAt(0)+s.objTitle.slice(1).toLowerCase():'Objective';$('#vcGoalP').textContent=s.objText;g.classList.add('on')}else g.classList.remove('on');
+ const p=$('#vcPrompt');if(s.prompt){const m=/^\[(\w)\]\s*(.*)$/.exec(s.prompt);$('#vcKey').textContent=m?m[1]:'E';$('#vcPromptT').textContent=m?m[2]:s.prompt;p.classList.add('on')}else p.classList.remove('on');
+ $('#vcSpeedo').classList.toggle('on',!!s.car);
+ $('#vcVehList').textContent=s.owned?s.owned+' · parked where you left it':'No saved vehicles yet. Drive a car and it stays parked for you.';};
+window.vcCar=function(json){const c=JSON.parse(json);if(!c)return;const mph=Math.max(0,Math.round(c.speed*2.23694)),km=c.speed*3.6;
+ if(c.top!==carTop)carTop=c.top;const max=Math.max(80,Math.ceil(c.top*2.23694*1.05/20)*20),f=Math.min(1,mph/max);
+ $('#vcSpd').textContent=mph;$('#vcSpd').classList.toggle('hot',f>.84);
+ const off=(ARC*(1-f)).toFixed(1);$('#vcArc').setAttribute('stroke-dashoffset',off);$('#vcArcG').setAttribute('stroke-dashoffset',off);
+ $('#vcGear').textContent=c.rev?'R':km<1?'N':km<25?'1':km<50?'2':km<85?'3':km<125?'4':'5';
+ $('#vcCarHp').textContent='Car '+Math.round(c.hp)+'%';};
 window.vcToast=toast;
-let vcVehicles='';
-$('#controlsToggle').onclick=e=>{const panel=$('#help'),open=panel.hidden;panel.hidden=!open;e.target.textContent=open?'CONTROLS ▴':'CONTROLS ▾';$('#unity-canvas').focus()};
-$('#vehicleToggle').onclick=()=>{const panel=$('#vehiclePanel'),on=panel.style.display!=='block';panel.style.display=on?'block':'none';
- $('#vehicleList').innerHTML=vcVehicles?'<div class="vehicle-entry"><b>'+vcVehicles.replace(/[<&]/g,'')+'</b><br><small>Parked where you left it</small></div>':'<div class="vehicle-empty">No saved vehicles yet. Drive a car and it stays parked for you.</div>';$('#unity-canvas').focus()};
-$('#vehicleClose').onclick=()=>{$('#vehiclePanel').style.display='none';$('#unity-canvas').focus()};
-$('#vcAlcoholBag').onclick=()=>{toast('Your drinks inventory is empty',2200);$('#unity-canvas').focus()};
-// ---- Unity loader
+function panel(btn,id){const p=$(id),open=p.hidden;['#vcHelp','#vcVeh'].forEach(x=>$(x).hidden=true);['#vcHelpBtn','#vcVehBtn'].forEach(x=>$(x).setAttribute('aria-expanded','false'));
+ p.hidden=!open;$(btn).setAttribute('aria-expanded',String(open));$('#unity-canvas').focus();}
+$('#vcHelpBtn').onclick=()=>panel('#vcHelpBtn','#vcHelp');$('#vcVehBtn').onclick=()=>panel('#vcVehBtn','#vcVeh');
+'''
+
+LOADER = r'''
 var canvas=$('#unity-canvas');
 var config={dataUrl:"Build/{{{ DATA_FILENAME }}}",frameworkUrl:"Build/{{{ FRAMEWORK_FILENAME }}}",
 #if USE_THREADS
@@ -112,10 +172,15 @@ var config={dataUrl:"Build/{{{ DATA_FILENAME }}}",frameworkUrl:"Build/{{{ FRAMEW
 var script=document.createElement("script");script.src="Build/{{{ LOADER_FILENAME }}}";
 script.onload=()=>{createUnityInstance(canvas,config,p=>{$('#vcLoadBar i').style.width=100*p+'%'}).then(u=>{window.unityInstance=u;$('#vcLoad').remove();document.body.classList.remove('vc-loading');canvas.focus()}).catch(m=>alert(m))};
 document.body.appendChild(script);
-</script>
-</body>
-</html>
 '''
+
+page = ('<!DOCTYPE html>\n<html lang="en-us">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">\n'
+        '<title>{{{ PRODUCT_NAME }}}</title>\n'
+        '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
+        '<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">\n'
+        '<style>' + CSS + '</style>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
+        + HTML + '<div id="vcLoad"><b>Vice City</b><div id="vcLoadBar"><i></i></div></div>\n<script>' + JS + LOADER + '</script>\n</body>\n</html>\n')
 out = os.path.join(root, 'unity/Assets/WebGLTemplates/ViceCity/index.html')
 os.makedirs(os.path.dirname(out), exist_ok=True)
 open(out, 'w', encoding='utf-8').write(page)
