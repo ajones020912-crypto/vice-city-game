@@ -87,7 +87,7 @@ public class Minimap : MonoBehaviour
 
     static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out var c); return c; }
 
-    public void Draw(Rect R, float ax, float az, float heading, float speed, bool inCar, bool bare = false)
+    public void Draw(Rect R, float ax, float az, float heading, float speed, bool inCar, bool bare = false, float fixedRange = -1)
     {
         if (head == null)
         {
@@ -96,7 +96,8 @@ public class Minimap : MonoBehaviour
             footR = new GUIStyle(head) { alignment = TextAnchor.UpperRight, fontStyle = FontStyle.Normal }; footR.normal.textColor = C("#9db3c1");
         }
         float target = inCar ? 185 + Mathf.Min(100, speed * 2) : 125;
-        range += (target - range) * (1 - Mathf.Exp(-Mathf.Min(.05f, Time.deltaTime) * 4));
+        if (fixedRange > 0) range = fixedRange;
+        else range += (target - range) * (1 - Mathf.Exp(-Mathf.Min(.05f, Time.deltaTime) * 4));
         float top = bare ? 0 : 29, bottom = bare ? R.height : 190;
         float Wd = R.width, cx = Wd / 2, cy = (top + bottom) / 2, scale = Wd / (range * 2);
 
@@ -121,7 +122,7 @@ public class Minimap : MonoBehaviour
             if (info != null)
             {
                 if (far) GUI.DrawTexture(Img(info.far, 0, 0, info.far.size), far);
-                var nf = info.near; int T = (int)nf.tile, nTiles = (int)(nf.size / T);
+                var nf = info.near; int T = (int)nf.tile, nTiles = range > 420 ? 0 : (int)(nf.size / T);   // zoomed out: the world image only
                 float colC = (nf.z1 - az) / nf.res, rowC = (ax - nf.x0) / nf.res, span = (range + 40) / nf.res;
                 for (int row = Mathf.FloorToInt((rowC - span) / T); row <= Mathf.FloorToInt((rowC + span) / T); row++)
                     for (int col = Mathf.FloorToInt((colC - span) / T); col <= Mathf.FloorToInt((colC + span) / T); col++)

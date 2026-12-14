@@ -88,7 +88,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:
 #vcLoad b{font-family:Righteous,Outfit,sans-serif;font-weight:400;font-size:44px;color:#ffd6ec;text-shadow:0 0 10px #ff4fa8,0 0 30px #ff3fa4aa}
 #vcLoadBar{width:min(360px,70vw);height:8px;border-radius:6px;border:1.5px solid #5ff2ff;box-shadow:0 0 10px #22e4ff88;overflow:hidden}
 #vcLoadBar i{display:block;height:100%;width:0;background:#5ff2ff;box-shadow:0 0 10px #5ff2ff}
-body.vc-loading .hud{display:none}
+body.vc-loading .hud,body.vc-map .hud{display:none}
 
 @media (max-width:800px),(max-height:560px){
  #vcStatus{transform:scale(.82);transform-origin:top right}#vcLeft{transform:scale(.85);transform-origin:top left}
@@ -102,7 +102,7 @@ HTML = r'''
 <div class="hud" id="vcLeft"><div id="vcGoal" class="neon-pink"><h3 class="rf" id="vcGoalT">Objective</h3><p id="vcGoalP"></p></div><div id="vcToasts" style="display:flex;flex-direction:column;gap:8px"></div></div>
 <div class="hud" id="vcMapWrap"><div id="vcMap"></div><div id="vcTubes"><div class="tube" id="vcHp"><i id="vcHpTrail"></i><i id="vcHpFill"></i></div><div class="tube" id="vcAr"><i id="vcArFill"></i></div></div><div><span id="vcZone" class="rf"></span><span id="vcRegen"></span></div></div>
 <div class="hud" id="vcDock">
- <div id="vcHelp" class="vcPanel neon-teal" hidden><h4 class="rf">Controls</h4><kbd>WASD</kbd> move / drive · <kbd>Mouse</kbd> look<br><kbd>Left click</kbd> shoot / punch · <kbd>Right click</kbd> aim<br><kbd>1–5</kbd> / wheel weapons · <kbd>E</kbd> enter, doors, shops<br><kbd>R</kbd> rob the register (inside, armed)<br><kbd>Shift</kbd> run · <kbd>Space</kbd> jump / handbrake</div>
+ <div id="vcHelp" class="vcPanel neon-teal" hidden><h4 class="rf">Controls</h4><kbd>WASD</kbd> move / drive · <kbd>Mouse</kbd> look<br><kbd>Left click</kbd> shoot / punch · <kbd>Right click</kbd> aim<br><kbd>1–5</kbd> / wheel weapons · <kbd>E</kbd> enter, doors, shops<br><kbd>R</kbd> rob the register (inside, armed)<br><kbd>Shift</kbd> run · <kbd>Space</kbd> jump / handbrake · <kbd>M</kbd> map</div>
  <div id="vcVeh" class="vcPanel neon-teal" hidden><h4 class="rf">My vehicles</h4><div id="vcVehList"></div></div>
  <div class="row"><button id="vcHelpBtn" aria-expanded="false">Controls</button><button id="vcVehBtn" aria-expanded="false">Vehicles</button></div></div>
 <div class="hud neon-pink" id="vcPrompt"><span class="key rf" id="vcKey">E</span><span id="vcPromptT"></span></div>
@@ -126,7 +126,7 @@ function toast(msg,ms){const text=String(msg||'');if(!text)return;const [tn,labe
  const b=document.createElement('b');b.textContent=label;c.append(b,document.createTextNode(text));const box=$('#vcToasts');box.prepend(c);while(box.children.length>3)box.lastChild.remove();
  setTimeout(()=>{c.classList.add('out');setTimeout(()=>c.remove(),200)},Math.max(1200,ms||3200));}
 const ARC=424;let carTop=0,last='';
-window.vcHud=function(json){if(json===last)return;last=json;const s=JSON.parse(json);
+window.vcHud=function(json){if(json===last)return;last=json;const s=JSON.parse(json);document.body.classList.toggle('vc-map',!!s.map);
  $('#vcCash span').textContent=Number(s.cash).toLocaleString('en-US');
  $('#vcClock').textContent=s.time+' · '+s.char.charAt(0)+s.char.slice(1).toLowerCase();
  $('#vcRep').textContent='Rep '+s.rep;
