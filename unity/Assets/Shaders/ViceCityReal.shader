@@ -1,0 +1,127 @@
+// Realistic world surface: keeps the exported colour/texture of every building, road and tile (glTF base colour
+// x vertex colour) and layers photographic detail on top, projected in world space so it needs no UVs or tangents:
+//   ground (up-facing): asphalt colour/normal/roughness (ambientCG Asphalt026C, CC0), dried and wet patches
+//   walls: concrete micro-detail (ambientCG Concrete044B, CC0); dark/blue-ish facade pixels become glossy glass
+// Lit by Unity's Standard BRDF, so it picks up the HDR sky ambient and the reflection probe.
+Shader "ViceCity/Real"
+{
+    Properties
+    {
+        _MainTex ("Base colour", 2D) = "white" {}
+        _Color ("Base colour factor", Color) = (1,1,1,1)
+        _ST ("Base texture scale/offset", Vector) = (1,1,0,0)
+        _Rot ("Base texture rotation", Vector) = (0,0,0,0)
+        _Rough ("Roughness", Range(0,1)) = 1
+        _Metal ("Metallic", Range(0,1)) = 0
+        _EmisTex ("Emission", 2D) = "white" {}
+        _Emis ("Emission factor", Color) = (0,0,0,0)
+        _GroundCol ("Ground detail colour", 2D) = "gray" {}
+        _GroundNrm ("Ground detail normal (GL)", 2D) = "bump" {}
+        _GroundRgh ("Ground detail roughness", 2D) = "white" {}
+        _WallCol ("Wall detail colour", 2D) = "gray" {}
+        _WallNrm ("Wall detail normal (GL)", 2D) = "bump" {}
+        _Wet ("Wetness", Range(0,1)) = 0.55
+        _Detail ("Detail strength", Range(0,1)) = 1
+        _Cull ("Cull", Float) = 2
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" }
+        LOD 300
+        Cull [_Cull]
+        CGPROGRAM
+        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
+        #pragma target 3.5
+        #include "UnityCG.cginc"
+
+        sampler2D _MainTex, _EmisTex, _GroundCol, _GroundNrm, _GroundRgh, _WallCol, _WallNrm;
+        float4 _Color, _ST, _Emis; float4 _Rot;
+        float _Rough, _Metal, _Wet, _Detail;
+
+        struct Input
+        {
+            float2 uvBase;
+            float3 worldPos;
+            float4 frame;     // xyz: world tangent used for the planar projection, w: 1 ground / 0 wall
+            float4 color : COLOR;
+        };
+
+        void vert(inout appdata_full v, out Input o)
+        {
+            UNITY_INITIALIZE_OUTPUT(Input, o);
+            float2 uv = v.texcoord.xy;
+            o.uvBase = float2(uv.x * _ST.x + uv.y * _Rot.y, uv.x * _Rot.x + uv.y * _ST.y) + _ST.zw;
+            float3 wn = normalize(UnityObjectToWorldNormal(v.normal));
+            float ground = wn.y > 0.7 ? 1 : 0;
+            // ground: tangent +X, bitangent +Z ; walls: tangent horizontal along the wall, bitangent up
+            float3 side = cross(float3(0, 1, 0), wn);
+            float3 wt = ground > 0.5 ? float3(1, 0, 0) : (dot(side, side) > 1e-4 ? normalize(side) : float3(1, 0, 0));
+            float w = ground > 0.5 ? -1 : 1;
+            o.frame = float4(wt, ground);
+            v.tangent = float4(normalize(mul((float3x3)unity_WorldToObject, wt)), w * unity_WorldTransformParams.w);
+        }
+
+        float3 UnpackGL(float4 c) { float3 n; n.xy = c.xy * 2 - 1; n.z = sqrt(saturate(1 - dot(n.xy, n.xy))); return n; }
+        float Lum(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+
+        void surf(Input IN, inout SurfaceOutputStandard o)
+        {
+            float4 base = tex2D(_MainTex, IN.uvBase) * _Color * IN.color;
+            float3 albedo = base.rgb;
+            float3 p = IN.worldPos;
+            float ground = IN.frame.w;
+            float2 puv = ground > 0.5 ? p.xz : float2(dot(p, IN.frame.xyz), p.y);
+
+            float lum = Lum(albedo);
+            float sat = max(albedo.r, max(albedo.g, albedo.b)) - min(albedo.r, min(albedo.g, albedo.b));
+            float grey = saturate(1 - sat * 6);                 // grass, sand and paint keep their colour
+            float3 nrm = float3(0, 0, 1);
+            float smooth = 1 - _Rough;
+            float metal = _Metal;
+
+            if (ground > 0.5)
+            {
+                float2 uvA = puv * 0.19, uvB = puv * 0.043 + 0.37;
+                float3 dc = (tex2D(_GroundCol, uvA).rgb + tex2D(_GroundCol, uvB).rgb) * 0.5;
+                float dl = Lum(dc) / 0.16;                      // ambientCG asphalt averages ~0.16 linear
+                float k = _Detail * (0.35 + 0.55 * grey);
+                albedo *= lerp(1, clamp(dl, 0.55, 1.6), k);
+                nrm = normalize(lerp(float3(0, 0, 1), UnpackGL(tex2D(_GroundNrm, uvA)), 0.75 * k));
+                float r = tex2D(_GroundRgh, uvA).r;
+                smooth = lerp(smooth, 1 - r, k);
+                // puddles: low-frequency mask from the roughness map, only on grey hard surfaces
+                float m = tex2D(_GroundRgh, puv * 0.011 + 0.21).r;
+                float puddle = smoothstep(0.52, 0.6, m) * grey * _Wet;
+                float damp = grey * _Wet * 0.5;
+                albedo *= 1 - 0.35 * max(puddle, damp);
+                smooth = max(smooth, lerp(damp * 0.75, 0.95, puddle));
+                nrm = normalize(lerp(nrm, float3(0, 0, 1), puddle));
+            }
+            else
+            {
+                float2 uvW = puv * 0.33;
+                float3 dc = tex2D(_WallCol, uvW).rgb;
+                float dl = Lum(dc) / 0.45;
+                float k = _Detail * 0.45;
+                albedo *= lerp(1, clamp(dl, 0.7, 1.3), k);
+                nrm = normalize(lerp(float3(0, 0, 1), UnpackGL(tex2D(_WallNrm, uvW)), 0.6 * k));
+                // glass: dark or blue-tinted facade pixels (the exported window texels) turn glossy
+                float blue = saturate((albedo.b - max(albedo.r, albedo.g)) * 6);
+                float dark = saturate((0.09 - lum) * 14);
+                float glass = saturate(max(blue, dark)) * saturate(1 - sat * 1.5 + blue);
+                smooth = lerp(smooth, 0.93, glass);
+                metal = lerp(metal, 0.35, glass);
+                nrm = normalize(lerp(nrm, float3(0, 0, 1), glass));
+            }
+
+            o.Albedo = albedo;
+            o.Normal = nrm;
+            o.Smoothness = saturate(smooth);
+            o.Metallic = metal;
+            o.Emission = tex2D(_EmisTex, IN.uvBase).rgb * _Emis.rgb;
+            o.Alpha = 1;
+        }
+        ENDCG
+    }
+    FallBack "Diffuse"
+}
