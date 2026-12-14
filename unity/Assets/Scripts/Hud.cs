@@ -141,8 +141,9 @@ public class Hud : MonoBehaviour
         GUI.Label(new Rect(x, y, w, 16), RoadNet.ZoneName(gx, gz) + (car != null ? " · HP " + Mathf.Max(0, Mathf.RoundToInt(car.hp / Mathf.Max(1, car.sim.t.hp) * 100)) + "%" : ""), zoneStyle);
 
         }
-        // ---- minimap
+        // ---- minimap (full-screen map on M)
         float heading = car != null ? car.sim.h : (player ? -player.eulerAngles.y * Mathf.Deg2Rad : 0);
+        if (map != null && MapOpen) { DrawFullMap(W, H, gx, gz, heading); return; }
         if (map != null)
         {
             // Neon Deco page: the map sits inside the HTML frame (#vcMap: left 26, bottom 77, 262 x 166, 2 px border)
@@ -225,10 +226,41 @@ public class Hud : MonoBehaviour
         return pr;
     }
 
+    // ---- full-screen map (M): scroll to zoom, M or Esc to close
+    public static bool MapOpen;
+    float mapRange = 700;
+    void MapKeys()
+    {
+        if (Input.GetKeyDown(KeyCode.M) && !(Shops.Instance && Shops.Instance.Open)) MapOpen = !MapOpen;
+        if (MapOpen && Input.GetKeyDown(KeyCode.Escape)) MapOpen = false;
+        if (MapOpen) { float w = Input.mouseScrollDelta.y; if (w != 0) mapRange = Mathf.Clamp(mapRange * (w > 0 ? .8f : 1.25f), 120, 3200); }
+    }
+    void DrawFullMap(float W, float H, float gx, float gz, float heading)
+    {
+        if (Event.current.type == EventType.Repaint) { GUI.color = new Color(.02f, .03f, .08f, .78f); GUI.DrawTexture(new Rect(0, 0, W, H), white); GUI.color = Color.white; }
+        float mw = Mathf.Min(W - 60, (H - 110) * 1.45f), mh = Mathf.Min(H - 110, mw / 1.45f);
+        var R = new Rect((W - mw) / 2, (H - mh) / 2 + 10, mw, mh);
+        if (Event.current.type == EventType.Repaint)
+        {
+            GUI.color = C("#5ff2ff"); GUI.DrawTexture(new Rect(R.x - 3, R.y - 3, R.width + 6, R.height + 6), white);
+            GUI.color = C("#06102a"); GUI.DrawTexture(new Rect(R.x - 1, R.y - 1, R.width + 2, R.height + 2), white); GUI.color = Color.white;
+        }
+        map.Draw(R, gx, gz, heading, 0, false, true, mapRange);
+        var t = new GUIStyle(title) { fontSize = 22 }; t.normal.textColor = C("#ff9ad4");
+        GUI.Label(new Rect(R.x, R.y - 40, 400, 30), "Map · " + RoadNet.ZoneName(gx, gz), t);
+        var hint = new GUIStyle(small) { fontSize = 13, alignment = TextAnchor.UpperRight }; hint.normal.textColor = C("#bff8ff");
+        GUI.Label(new Rect(R.xMax - 400, R.y - 34, 400, 20), "Scroll to zoom  ·  M to close", hint);
+        var leg = new GUIStyle(small) { fontSize = 13 }; leg.normal.textColor = C("#e6f7ff");
+        float lx = R.x; float ly = R.yMax + 10;
+        void Key(Color c, string s) { if (Event.current.type == EventType.Repaint) { GUI.color = c; GUI.DrawTexture(new Rect(lx, ly + 4, 10, 10), white); GUI.color = Color.white; } GUI.Label(new Rect(lx + 16, ly, 140, 18), s, leg); lx += 150; }
+        Key(C("#ff4f9a"), "Objective"); Key(C("#ffe17a"), "Missions"); Key(C("#5ff2ff"), "Shops & doors"); Key(Color.white, "You");
+    }
+
     // pushes the state the browser game's updateHUD() shows into the HTML HUD
     float pushT;
     void Update()
     {
+        MapKeys();
         if (!HudBridge.Active) return;
         var v = Vehicles.Instance;
         bool ready = v != null && (WorldLoader.Instance == null || WorldLoader.Instance.Ready);
@@ -262,6 +294,7 @@ public class Hud : MonoBehaviour
           .Append(",\"wpn\":").Append(HudBridge.Q(wpn)).Append(",\"zone\":").Append(HudBridge.Q(zone))
           .Append(",\"objTitle\":").Append(HudBridge.Q(GameState.objTitle)).Append(",\"objText\":").Append(HudBridge.Q(GameState.objText))
           .Append(",\"prompt\":").Append(HudBridge.Q(PromptText()))
+          .Append(",\"map\":").Append(MapOpen ? "true" : "false")
           .Append(",\"car\":").Append(car != null ? "true" : "false").Append(",\"owned\":").Append(HudBridge.Q(own)).Append("}");
         HudBridge.Hud(sb.ToString());
     }
