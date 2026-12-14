@@ -14,6 +14,8 @@ public class HumanRig : MonoBehaviour
     readonly Dictionary<string, List<Material>> mats = new Dictionary<string, List<Material>>();
     public bool lead;          // jasonC / luciaC lean punch
     public string design = "";
+    public bool realistic;     // Rocketbox model: rest pose differs, so hips / spine heights are applied as offsets
+    float restHipsY = .93f, restSpineY = .08f;
 
     // game-space Euler angles per joint
     Vector3 eHips, eSpine, eHead, eRoot;
@@ -41,6 +43,8 @@ public class HumanRig : MonoBehaviour
             }
         }
         foreach (var g in guns.Values) g.gameObject.SetActive(false);
+        if (hips) restHipsY = hips.localPosition.y;
+        if (spine) restSpineY = spine.localPosition.y;
         ph = Random.value * 6f;
         // per-character material copies so each person can be recoloured
         foreach (var r in modelRoot.GetComponentsInChildren<Renderer>(true))
@@ -174,8 +178,8 @@ public class HumanRig : MonoBehaviour
 
     void Apply()
     {
-        var hpPos = hips.localPosition; hpPos.y = hipsY; hips.localPosition = hpPos; hips.localRotation = Q(eHips);
-        if (spine) { var sp = spine.localPosition; sp.y = spineY; spine.localPosition = sp; spine.localRotation = Q(eSpine); }
+        var hpPos = hips.localPosition; hpPos.y = restHipsY + (hipsY - .93f); hips.localPosition = hpPos; hips.localRotation = Q(eHips);
+        if (spine) { var sp = spine.localPosition; sp.y = restSpineY + (spineY - .08f); spine.localPosition = sp; spine.localRotation = Q(eSpine); }
         if (headP) headP.localRotation = Q(eHead);
         for (int i = 0; i < 2; i++)
         {

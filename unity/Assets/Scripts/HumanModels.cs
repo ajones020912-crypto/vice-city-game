@@ -9,22 +9,60 @@ public static class HumanModels
 {
     static readonly Dictionary<string, Task<GltfImport>> cache = new Dictionary<string, Task<GltfImport>>();
 
-    static Task<GltfImport> Get(string design)
+    // Realistic people (Microsoft Rocketbox, MIT, converted to the game's rig by tools/unity-export/rb2glb.py):
+    // StreamingAssets/World/ai/real/<name>.glb. Each game design maps to a few look-alikes picked at random.
+    static readonly Dictionary<string, string[]> Real = new Dictionary<string, string[]>
     {
-        if (!cache.TryGetValue(design, out var t)) cache[design] = t = Load(design);
+        ["player"] = new[] { "Male_Adult_01" },
+        ["jasonC"] = new[] { "Male_Adult_01" },
+        ["luciaC"] = new[] { "Female_Adult_11" },
+        ["tourist"] = new[] { "Female_Party_01", "Female_Adult_17", "Male_Adult_16", "Male_Adult_09" },
+        ["jogger"] = new[] { "Female_Adult_01", "Female_Adult_05", "Female_Adult_03", "Female_Party_02", "Female_Adult_11" },
+        ["office"] = new[] { "Business_Male_01", "Business_Male_06", "Business_Female_01", "Business_Female_03" },
+        ["fisherman"] = new[] { "Male_Adult_08", "Male_Adult_11", "Male_Adult_14", "Male_Adult_06" },
+        ["officer"] = new[] { "Police_Male_01", "Police_Male_06", "Police_Male_07" },
+        ["harbor"] = new[] { "Male_Adult_04", "Male_Adult_10", "Male_Adult_17", "Male_Adult_12" },
+    };
+
+    static Task<GltfImport> Get(string file)
+    {
+        if (!cache.TryGetValue(file, out var t)) cache[file] = t = Load(file);
         return t;
     }
-    static async Task<GltfImport> Load(string design)
+    static async Task<GltfImport> Load(string file)
     {
         var g = new GltfImport();
-        if (await g.Load(Application.streamingAssetsPath + "/World/ai/humans/" + design + ".glb")) return g;
-        Debug.LogError("Character model failed: " + design); return null;
+        if (await g.Load(Application.streamingAssetsPath + "/World/ai/" + file + ".glb")) return g;
+        Debug.LogError("Character model failed: " + file); return null;
+    }
+
+    // The old models carry the weapons (node "gun" under the right forearm); one hidden copy is kept as a template
+    // and cloned onto each realistic character's right forearm.
+    static Task<Transform> gunTask;
+    static Task<Transform> GunTemplate() => gunTask ?? (gunTask = MakeGunTemplate());
+    static async Task<Transform> MakeGunTemplate()
+    {
+        var g = await Get("humans/player");
+        if (g == null) return null;
+        var tmp = new GameObject("GunSource"); tmp.SetActive(false); Object.DontDestroyOnLoad(tmp);
+        if (!await g.InstantiateMainSceneAsync(tmp.transform)) return null;
+        Transform gun = null;
+        foreach (var t in tmp.GetComponentsInChildren<Transform>(true)) if (t.name == "gun") { gun = t; break; }
+        if (gun == null) return null;
+        var keep = new GameObject("GunTemplate"); keep.SetActive(false); Object.DontDestroyOnLoad(keep);
+        gun.SetParent(keep.transform, false);
+        Object.Destroy(tmp);
+        return gun;
     }
 
     // Builds the model under parent (feet at the parent's origin) and returns its rig.
     public static async Task<HumanRig> Spawn(string design, Transform parent)
     {
-        var g = await Get(design);
+        string[] variants = null; bool real = Realism.On && Real.TryGetValue(design, out variants);
+        string file = real ? "real/" + variants[Random.Range(0, variants.Length)] : "humans/" + design;
+        var g = await Get(file);
+        if (g == null && real) { real = false; g = await Get(file = "humans/" + design); }
+        Transform gunT = real ? await GunTemplate() : null;
         if (g == null || parent == null) return null;
         var holder = new GameObject("Model " + design).transform;
         holder.SetParent(parent, false);
@@ -32,6 +70,13 @@ public static class HumanModels
         if (parent == null) return null;
         var rig = parent.gameObject.GetComponent<HumanRig>() ?? parent.gameObject.AddComponent<HumanRig>();
         rig.design = design; rig.lead = design == "jasonC" || design == "luciaC" || design == "player";
+        if (real)
+        {
+            foreach (var t in holder.GetComponentsInChildren<Transform>(true))
+                if (t.name == "elR" && gunT) { Object.Instantiate(gunT.gameObject, t, false).name = "gun"; break; }
+            foreach (var sk in holder.GetComponentsInChildren<SkinnedMeshRenderer>(true)) sk.updateWhenOffscreen = false;
+        }
+        rig.realistic = real;
         rig.Bind(holder);
         return rig;
     }
