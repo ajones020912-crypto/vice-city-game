@@ -143,7 +143,12 @@ public class Hud : MonoBehaviour
         }
         // ---- minimap
         float heading = car != null ? car.sim.h : (player ? -player.eulerAngles.y * Mathf.Deg2Rad : 0);
-        if (map != null) map.Draw(new Rect(W - 264 - 19, H - 222 - 19, 264, 222), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null);
+        if (map != null)
+        {
+            // Neon Deco page: the map sits inside the HTML frame (#vcMap: left 26, bottom 77, 262 x 166, 2 px border)
+            if (html) map.Draw(new Rect(28, H - 77 - 166 + 2, 258, 162), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null, true);
+            else map.Draw(new Rect(W - 264 - 19, H - 222 - 19, 264, 222), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null);
+        }
 
         // ---- speedometer
         if (car != null && !html) Speedo(new Rect(W - 200 - 22, H - 216 - 128, 200, 120), car);
