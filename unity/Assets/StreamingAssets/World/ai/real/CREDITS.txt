@@ -1,0 +1,3 @@
+Realistic characters: Microsoft Rocketbox Avatar Library (https://github.com/microsoft/Microsoft-Rocketbox),
+MIT License (see LICENSE-Rocketbox.md). Converted to the game's rig with tools/unity-export/rb2glb.py
+(arms lowered, bones renamed to hips/spine/headP/shL/elL/shR/elR/hpL/knL/hpR/knR) and glbjpeg.py.
