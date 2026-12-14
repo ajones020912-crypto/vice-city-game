@@ -77,7 +77,9 @@ public static class HumanModels
             foreach (var sk in holder.GetComponentsInChildren<SkinnedMeshRenderer>(true)) sk.updateWhenOffscreen = false;
         }
         rig.realistic = real;
+        rig.female = real && (file.Contains("Female") || file.EndsWith("Lead_F"));
         rig.Bind(holder);
+        if (real) rig.UseMocap();
         return rig;
     }
 
