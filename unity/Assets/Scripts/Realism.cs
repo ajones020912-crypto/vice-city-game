@@ -25,7 +25,9 @@ public class Realism : MonoBehaviour
     readonly Dictionary<Material, Material> swapped = new Dictionary<Material, Material>();
     readonly List<(GameObject, Dictionary<Material, float>)> pending = new List<(GameObject, Dictionary<Material, float>)>();
     [Serializable] class GExtras { public string citySurface; }
-    [Serializable] class GMat { public GExtras extras; }
+    [Serializable] class GTex { public int index = -1; }
+    [Serializable] class GPbr { public float metallicFactor = 1, roughnessFactor = 1; public GTex baseColorTexture; }
+    [Serializable] class GMat { public GExtras extras; public bool doubleSided; public GPbr pbrMetallicRoughness; }
     [Serializable] class GRoot { public GMat[] materials; }
     // extras.citySurface -> ViceCity/Real _Surf: 1 asphalt, 2 plaster/concrete, 3 rock/sand, 4 glass (0 = guess)
     static float SurfCode(string s) => s == "asphalt" ? 1 : s == "plaster" || s == "concrete" ? 2 : s == "rock" || s == "sand" ? 3 : s == "glass" ? 4 : 0;
@@ -182,7 +184,11 @@ public class Realism : MonoBehaviour
                 for (int i = 0; i < g.materials.Length && i < gltf.MaterialCount; i++)
                 {
                     var m = gltf.GetMaterial(i);
-                    if (m) surf[m] = SurfCode(g.materials[i].extras?.citySurface);
+                    if (!m) continue;
+                    var gm = g.materials[i]; var pb = gm.pbrMetallicRoughness;
+                    // the browser game's double-sided "palm" material (palm fronds): 5, so PalmField can hide them
+                    bool palm = gm.doubleSided && pb != null && Mathf.Abs(pb.metallicFactor - .02f) < 1e-4f && Mathf.Abs(pb.roughnessFactor - .6f) < 1e-4f && (pb.baseColorTexture == null || pb.baseColorTexture.index < 0);
+                    surf[m] = palm ? 5 : SurfCode(gm.extras?.citySurface);
                 }
         }
         catch (Exception e) { Debug.LogWarning("Realism surfaces: " + e.Message); }

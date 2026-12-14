@@ -23,7 +23,7 @@ Shader "ViceCity/Real"
         _Wet ("Wetness", Range(0,1)) = 0.55
         _Detail ("Detail strength", Range(0,1)) = 1
         _Cull ("Cull", Float) = 2
-        _Surf ("Surface (0 guess, 1 asphalt, 2 plaster, 3 rock/sand, 4 glass)", Float) = 0
+        _Surf ("Surface (0 guess, 1 asphalt, 2 plaster, 3 rock/sand, 4 glass, 5 palm fronds)", Float) = 0
     }
     SubShader
     {
@@ -38,6 +38,7 @@ Shader "ViceCity/Real"
         sampler2D _MainTex, _EmisTex, _GroundCol, _GroundNrm, _GroundRgh, _WallCol, _WallNrm;
         float4 _Color, _ST, _Emis; float4 _Rot;
         float _Rough, _Metal, _Wet, _Detail, _Surf;
+        float _VCHidePalms;   // global, set by PalmField once the realistic palms are planted
 
         struct Input
         {
@@ -50,6 +51,13 @@ Shader "ViceCity/Real"
         void vert(inout appdata_full v, out Input o)
         {
             UNITY_INITIALIZE_OUTPUT(Input, o);
+            // hide the browser game's baked palms (PalmField draws realistic ones in the same spots): trunk vertices
+            // carry the palm trunk's two exact colours, frond vertices are the green ones of the palm material (5)
+            float3 vc = v.color.rgb;
+            float3 dA = abs(vc - float3(0.45, 0.33, 0.22)), dB = abs(vc - float3(0.509, 0.373, 0.249));
+            bool trunk = max(dA.x, max(dA.y, dA.z)) < 0.012 || max(dB.x, max(dB.y, dB.z)) < 0.012;
+            bool frond = _Surf > 4.5 && _Surf < 5.5 && vc.g > 1.8 * vc.r;
+            if (_VCHidePalms > 0.5 && (trunk || frond)) v.vertex = float4(0, 0, 0, 1);
             float2 uv = v.texcoord.xy;
             o.baseUV = float2(uv.x * _ST.x + uv.y * _Rot.y, uv.x * _Rot.x + uv.y * _ST.y) + _ST.zw;
             float3 wn = normalize(UnityObjectToWorldNormal(v.normal));
@@ -113,7 +121,7 @@ Shader "ViceCity/Real"
                 // windows: only a dielectric sheen (Fresnel), so the window pattern stays readable
                 float blue = saturate((albedo.b - max(albedo.r, albedo.g)) * 6);
                 float dark = saturate((0.06 - lum) * 18);
-                float glass = _Surf > 3.5 ? 1 : saturate(max(blue, dark)) * saturate(1 - sat * 1.5 + blue) * (_Surf > 0.5 ? 0 : 1);
+                float glass = (_Surf > 3.5 && _Surf < 4.5) ? 1 : saturate(max(blue, dark)) * saturate(1 - sat * 1.5 + blue) * (_Surf > 0.5 ? 0 : 1);
                 smooth = lerp(smooth, 0.86, glass);
                 nrm = normalize(lerp(nrm, float3(0, 0, 1), glass));
             }
