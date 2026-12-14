@@ -121,6 +121,7 @@ public class Realism : MonoBehaviour
         }
         RenderSettings.ambientMode = AmbientMode.Skybox;
         RenderSettings.ambientProbe = sh;
+        baseSH = sh; dayEast = new Vector3(toSun.x, 0, toSun.z).normalized; if (dayEast.sqrMagnitude < .5f) dayEast = Vector3.right;
 
         sun.intensity = sunI;
         sun.color = new Color(1f, .95f, .87f);
@@ -139,11 +140,12 @@ public class Realism : MonoBehaviour
             m.SetColor("_SunCol", sun.color * 4);
             m.SetColor("_Horizon", upperAvg * skyScale * .55f);
             RenderSettings.skybox = m;
+            skyMat = m;
         }
         var horizon = Color.black; float hw = 0;
         for (int k = 0; k < dirs.Length; k++) if (dirs[k].y > 0 && dirs[k].y < .2f) { horizon += rad[k]; hw++; }
         horizon = horizon / Mathf.Max(1, hw) * skyScale;
-        RenderSettings.fogColor = horizon;
+        RenderSettings.fogColor = horizon; baseFog = horizon;
         RenderSettings.fogStartDistance = 160;
         RenderSettings.fogEndDistance = 2400;
 
@@ -169,6 +171,87 @@ public class Realism : MonoBehaviour
         {
             var tm = cam.GetComponent<Tonemap>();
             if (tm) { tm.exposure = .82f; tm.bloom = .05f; tm.threshold = 1.2f; tm.grade = 1; tm.vignette = .35f; }
+            tonemap = tm;
+        }
+        lit = true;
+    }
+
+    // ---- day / night cycle, driven by the game clock (GameState.clock, one hour = 16.7 s)
+    SphericalHarmonicsL2 baseSH; Material skyMat; Tonemap tonemap; Color baseFog; Vector3 dayEast = Vector3.right;
+    bool lit; float shT, probeT;
+    const float SunI = 2.5f, Tilt = 25f;      // noon sun 65 degrees up
+    static float Smooth(float a, float b, float x) { float t = Mathf.Clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
+
+    // direction to the sun at an hour: rises along dayEast at 6:00, highest at 12:00, sets opposite at 18:00
+    Vector3 SunAt(float hour)
+    {
+        float th = (hour - 6f) / 12f * Mathf.PI;
+        var south = Vector3.Cross(dayEast, Vector3.up).normalized;
+        float ti = Tilt * Mathf.Deg2Rad;
+        return (Mathf.Cos(th) * dayEast + Mathf.Sin(th) * (Mathf.Cos(ti) * Vector3.up + Mathf.Sin(ti) * south)).normalized;
+    }
+
+    void Update()
+    {
+        if (!lit || !On) return;
+        var light = RenderSettings.sun; if (!light) return;
+        float hour = GameState.clock;
+        var sunDir = SunAt(hour);
+        float e = sunDir.y;
+        float dayF = Smooth(-.1f, .25f, e), sunF = Smooth(-.02f, .15f, e), night = 1 - Smooth(-.2f, .05f, e);
+        float dusk = Mathf.Exp(-(e / .14f) * (e / .14f)) * (e > -.3f ? 1 : 0);
+        var moonDir = new Vector3(-sunDir.x, Mathf.Max(.55f, Mathf.Abs(sunDir.y)), -sunDir.z).normalized;
+
+        // the one directional light is the sun by day and the moon by night
+        if (e > -.04f)
+        {
+            light.transform.rotation = Quaternion.LookRotation(-sunDir);
+            light.intensity = SunI * sunF;
+            light.color = Color.Lerp(new Color(1f, .52f, .28f), new Color(1f, .95f, .87f), Smooth(.03f, .4f, e));
+        }
+        else
+        {
+            light.transform.rotation = Quaternion.LookRotation(-moonDir);
+            light.intensity = .28f * night;
+            light.color = new Color(.62f, .72f, 1f);
+        }
+        light.shadowStrength = Mathf.Lerp(.55f, .92f, dayF);
+
+        // ambient: the sky's light scaled down and tinted orange at dusk, blue at night (refreshed a few times a second)
+        shT -= Time.deltaTime;
+        if (shT <= 0)
+        {
+            shT = .25f;
+            var tint = Color.Lerp(new Color(.42f, .52f, 1f), Color.white, dayF);
+            tint *= Color.Lerp(Color.white, new Color(1.15f, .78f, .62f), dusk);
+            float k = Mathf.Lerp(.075f, 1f, dayF);
+            var sh = baseSH;
+            for (int c = 0; c < 3; c++) for (int i = 0; i < 9; i++) sh[c, i] = baseSH[c, i] * tint[c] * k;
+            RenderSettings.ambientProbe = sh;
+            var nightFog = new Color(.012f, .018f, .036f);
+            RenderSettings.fogColor = Color.Lerp(nightFog, baseFog * Color.Lerp(Color.white, new Color(1.25f, .72f, .55f), dusk), dayF);
+            RenderSettings.reflectionIntensity = Mathf.Lerp(.25f, 1f, dayF);
+            Shader.SetGlobalFloat("_VCNight", night);
+            if (WorldLoader.WaterMat) WorldLoader.WaterMat.SetFloat("_Night", Mathf.Clamp01(night * 1.1f));
+        }
+        if (skyMat)
+        {
+            skyMat.SetVector("_SunDir", sunDir);
+            skyMat.SetVector("_MoonDir", moonDir);
+            skyMat.SetFloat("_Day", dayF); skyMat.SetFloat("_Dusk", dusk); skyMat.SetFloat("_Night", night);
+            skyMat.SetColor("_SunCol", light.color * 4 * sunF);
+            // keep the panorama's own bright sun region on the sun's side of the sky
+            var hs = new Vector3(info.sun[0], info.sun[1], info.sun[2]);
+            skyMat.SetFloat("_Yaw", Mathf.Atan2(hs.z, -hs.x) - Mathf.Atan2(sunDir.z, sunDir.x));
+        }
+        probeT -= Time.deltaTime;
+        if (probe && probeT <= 0) { probeT = 1.5f; probe.RenderProbe(); }
+        // eyes adjust: brighter exposure and more lamp glow at night
+        if (tonemap)
+        {
+            tonemap.exposure = Mathf.Lerp(1.7f, .82f, dayF);
+            tonemap.bloom = Mathf.Lerp(.16f, .05f, dayF);
+            tonemap.threshold = Mathf.Lerp(.75f, 1.2f, dayF);
         }
     }
 
@@ -217,6 +300,7 @@ public class Realism : MonoBehaviour
     {
         var n = new Material(real) { name = m.name + " (real)" };
         if (m.HasProperty("baseColorTexture")) n.SetTexture("_MainTex", m.GetTexture("baseColorTexture"));
+        n.SetFloat("_HasTex", m.HasProperty("baseColorTexture") && m.GetTexture("baseColorTexture") ? 1 : 0);
         if (m.HasProperty("baseColorFactor")) n.SetColor("_Color", m.GetColor("baseColorFactor"));
         if (m.IsKeywordEnabled("_TEXTURE_TRANSFORM"))
         {

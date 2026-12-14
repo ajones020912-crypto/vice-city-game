@@ -266,5 +266,6 @@ public class Combat : MonoBehaviour
     {
         foreach (var k in new[] { "pistol", "smg", "shot", "rifle" }) { GameState.owned.Add(k); GameState.ammo[k] = Mathf.Max(GameState.ammo[k], 999); }
     }
+    public void DevClock(float hour) { GameState.clock = Mathf.Repeat(hour, 24f); }   // test hook: jump to an hour
     public void DevWanted(int stars) { GameState.AddCrime(Mathf.Max(.1f, new[] { 0, 1, 4, 8, 14, 22, 30 }[Mathf.Clamp(stars, 0, 6)] - GameState.crime)); }
 }

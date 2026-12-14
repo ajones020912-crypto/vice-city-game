@@ -23,6 +23,7 @@ Shader "ViceCity/Real"
         _Wet ("Wetness", Range(0,1)) = 0.55
         _Detail ("Detail strength", Range(0,1)) = 1
         _Cull ("Cull", Float) = 2
+        _HasTex ("Has base texture", Float) = 0
         _Surf ("Surface (0 guess, 1 asphalt, 2 plaster, 3 rock/sand, 4 glass, 5 palm fronds)", Float) = 0
     }
     SubShader
@@ -38,7 +39,9 @@ Shader "ViceCity/Real"
         sampler2D _MainTex, _EmisTex, _GroundCol, _GroundNrm, _GroundRgh, _WallCol, _WallNrm;
         float4 _Color, _ST, _Emis; float4 _Rot;
         float _Rough, _Metal, _Wet, _Detail, _Surf;
-        float _VCHidePalms;   // global, set by PalmField once the realistic palms are planted
+        float _VCHidePalms;
+        float _VCNight;       // global night amount (Realism day/night cycle)
+        float _HasTex;        // material has a base texture (facades): its dark / blue texels are windows   // global, set by PalmField once the realistic palms are planted
 
         struct Input
         {
@@ -90,6 +93,7 @@ Shader "ViceCity/Real"
             float3 nrm = float3(0, 0, 1);
             float smooth = 1 - _Rough;
             float metal = _Metal;
+            float3 nightGlow = 0;
 
             if (ground > 0.5)
             {
@@ -124,13 +128,22 @@ Shader "ViceCity/Real"
                 float glass = (_Surf > 3.5 && _Surf < 4.5) ? 1 : saturate(max(blue, dark)) * saturate(1 - sat * 1.5 + blue) * (_Surf > 0.5 ? 0 : 1);
                 smooth = lerp(smooth, 0.86, glass);
                 nrm = normalize(lerp(nrm, float3(0, 0, 1), glass));
+                // night: about half the windows of textured facades light up (one window per 1/4 texture cell)
+                if (_VCNight > 0.01 && _HasTex > 0.5)
+                {
+                    float win = saturate(max(blue, saturate((0.3 - lum) * 5))) * (1 - natural);
+                    float2 cell = floor(IN.baseUV * 4.0 + 0.0005) + floor(IN.worldPos.xz / 37.0) * 13.0;
+                    float r = frac(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453);
+                    float3 warm = lerp(float3(1.0, 0.72, 0.42), float3(0.75, 0.85, 1.0), step(0.85, r));
+                    nightGlow = warm * win * step(0.5, r) * _VCNight * 1.8;
+                }
             }
 
             o.Albedo = albedo;
             o.Normal = nrm;
             o.Smoothness = saturate(smooth);
             o.Metallic = metal;
-            o.Emission = tex2D(_EmisTex, IN.baseUV).rgb * _Emis.rgb;
+            o.Emission = tex2D(_EmisTex, IN.baseUV).rgb * _Emis.rgb + nightGlow;
             o.Alpha = 1;
         }
         ENDCG

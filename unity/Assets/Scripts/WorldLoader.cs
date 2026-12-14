@@ -15,6 +15,7 @@ using UnityEngine.Rendering;
 // The browser game uses right-handed axes; glTF import flips X, so game (x, y, z) is Unity (-x, y, z) everywhere.
 public class WorldLoader : MonoBehaviour
 {
+    public static Material WaterMat;   // the sea, so the day/night cycle (Realism) can darken it
     [Serializable] class Env
     {
         public float[] skyTop, skyHor, sunDir, fogColor, hemiSky, hemiGround, sunColor, sunLightDir, spawn;
@@ -201,6 +202,7 @@ public class WorldLoader : MonoBehaviour
         wm.SetFloat("_FogFar", env.waterFogFar);
         wm.SetFloat("_WS", env.worldHalf);
         wm.SetFloat("_Night", env.night);
+        WaterMat = wm;
 
         // Same 10 km plane at the game's water level
         var mesh = new Mesh { name = "Water" };
