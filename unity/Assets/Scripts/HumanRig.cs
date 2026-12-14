@@ -99,12 +99,14 @@ public class HumanRig : MonoBehaviour
         var S = mocap; float v = Mathf.Max(0, speed);
         // locomotion: walk -> jog -> sprint, phase-synchronised (every cycle starts on the left foot)
         MocapLib.Clip A, B; float w;
-        if (v <= S.jog.speed) { A = S.walk; B = S.jog; w = Mathf.InverseLerp(S.walk.speed * 1.15f, S.jog.speed * .92f, v); }
-        else { A = S.jog; B = S.sprint; w = Mathf.InverseLerp(S.jog.speed * 1.1f, S.sprint.speed * .9f, v); }
+        // clean gaits at the game's speeds (peds walk ~1.4, the player jogs at 3.7 and sprints at 7.6): blends only
+        // happen in the short spans between them
+        if (v <= S.jog.speed * 1.25f) { A = S.walk; B = S.jog; w = Mathf.InverseLerp(S.walk.speed * 1.25f, S.jog.speed * .8f, v); }
+        else { A = S.jog; B = S.sprint; w = Mathf.InverseLerp(S.jog.speed * 1.3f, S.sprint.speed * .95f, v); }
         w = w * w * (3 - 2 * w);
         gaitW = Mathf.Lerp(gaitW, w, Mathf.Min(1, dt * 8));
         float durA = A.frames / (float)A.fps, durB = B.frames / (float)B.fps, sp = Mathf.Lerp(A.speed, B.speed, gaitW);
-        float rate = Mathf.Lerp(1 / durA, 1 / durB, gaitW) * Mathf.Clamp(v / sp, .65f, 1.6f);
+        float rate = Mathf.Lerp(1 / durA, 1 / durB, gaitW) * Mathf.Clamp(v / sp, .7f, 1.3f);
         locoW = Mathf.MoveTowards(locoW, v > .25f ? 1 : 0, dt * 4.5f);
         if (locoW > 0) mPhase += dt * rate;
         mIdleT += dt / (S.idle.frames / (float)S.idle.fps);

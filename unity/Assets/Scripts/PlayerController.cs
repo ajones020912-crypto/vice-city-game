@@ -14,6 +14,7 @@ public class PlayerController : MonoBehaviour
     float vy;
     Vector3 knock;                   // knock-back from being hit by a car (decays)
     public float GroundSpeed { get; private set; }
+    Vector3 vel;
 
     void Awake() => cc = GetComponent<CharacterController>();
 
@@ -45,10 +46,18 @@ public class PlayerController : MonoBehaviour
         }
         vy -= gravity * Time.deltaTime;
         knock *= Mathf.Max(0, 1 - 3 * Time.deltaTime);
-        Vector3 move = input * speed + knock;
+        // momentum: speed up and slow down over a few tenths of a second instead of jumping to full speed
+        float dt = Time.deltaTime;
+        Vector3 want = input * speed;
+        float accel = want.sqrMagnitude > vel.sqrMagnitude ? (cc.isGrounded ? 16f : 5f) : (cc.isGrounded ? 22f : 5f);
+        vel = Vector3.MoveTowards(vel, want, accel * dt);
+        Vector3 move = vel + knock;
         var before = transform.position;
-        cc.Move((move + Vector3.up * vy) * Time.deltaTime);
+        cc.Move((move + Vector3.up * vy) * dt);
         var delta = transform.position - before; delta.y = 0;
-        GroundSpeed = Time.deltaTime > 0 ? delta.magnitude / Time.deltaTime : 0;
+        float actual = dt > 0 ? delta.magnitude / dt : 0;
+        if (actual < vel.magnitude * .5f && vel.sqrMagnitude > 1f) vel *= Mathf.Max(0, 1 - 6 * dt);   // pushing into a wall
+        // the animation reads a steady speed (per-frame displacement jitters with the controller's collision steps)
+        GroundSpeed = Mathf.Lerp(GroundSpeed, Mathf.Min(actual, vel.magnitude + .2f), 1 - Mathf.Exp(-14f * dt));
     }
 }
