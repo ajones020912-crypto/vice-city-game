@@ -147,7 +147,7 @@ public class Hud : MonoBehaviour
         if (map != null)
         {
             // Neon Deco page: the map sits inside the HTML frame (#vcMap: left 26, bottom 77, 262 x 166, 2 px border)
-            if (html) map.Draw(new Rect(28, H - 77 - 166 + 2, 258, 162), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null, true);
+            if (html) map.Draw(new Rect(28, H - 77 - 166 + 2, 258, 162), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null, true, -1, true);
             else map.Draw(new Rect(W - 264 - 19, H - 222 - 19, 264, 222), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null);
         }
 
