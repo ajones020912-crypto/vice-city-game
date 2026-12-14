@@ -66,7 +66,8 @@ public class Vehicles : MonoBehaviour
     }
 
     // realistic models (Realism on): car type -> StreamingAssets/World/real/cars/<file>.glb (see its CREDITS.txt)
-    static readonly Dictionary<string, string> RealCars = new Dictionary<string, string> { ["sports"] = "sports_real", ["rareCoupe"] = "sports_real" };
+    static readonly Dictionary<string, string> RealCars = new Dictionary<string, string> { ["sports"] = "sports_real", ["rareCoupe"] = "sports_real",
+        ["sedan"] = "sedan_gen", ["taxi"] = "taxi_gen", ["suv"] = "suv_gen" };
 
     Task<GltfImport> Model(string tk)
     {
