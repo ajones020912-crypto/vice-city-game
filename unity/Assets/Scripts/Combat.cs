@@ -141,7 +141,7 @@ public class Combat : MonoBehaviour
             if (r.kind == "ped")
             {
                 Peds.Instance.Hurt(r.ped, w.dmg * (r.head ? 3 : 1), px, pz, "gun", true);
-                FX.Emit(hp.x, hp.y, hp.z, 0, 1, 0, .3f, .3f, .1f, FX.BLOOD, FX.BLOOD2, 0, .8f);
+                Gore.Shot(hp, d, r.head);
             }
             else if (r.kind == "car")
             {
@@ -217,6 +217,7 @@ public class Combat : MonoBehaviour
     {
         if (respawnT >= 0) return;
         GameState.alive = false; GameState.banner = "WASTED"; GameState.bannerColor = new Color(1, .23f, .31f);
+        if (player) { var pp = player; Gore.Pool(() => new Vector3(-pp.position.x, pp.position.y - 1f, pp.position.z), 1.1f); }
         if (InCar) Vehicles.Instance.Exit(true);
         int fee = Mathf.Min(GameState.cash, Mathf.RoundToInt(GameState.cash * .1f + 50));
         GameState.cash -= fee;
