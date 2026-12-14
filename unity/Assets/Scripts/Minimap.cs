@@ -145,6 +145,7 @@ public class Minimap : MonoBehaviour
             rt = new RenderTexture(tw, th, 0, RenderTextureFormat.ARGB32) { name = "Minimap", filterMode = FilterMode.Bilinear };
         }
         var prevRT = RenderTexture.active; var prevGui = GUI.matrix;
+        GUI.matrix = Matrix4x4.identity;   // the HUD's screen scaling would otherwise apply inside the texture too
         RenderTexture.active = rt;
         GL.PushMatrix();
         GL.LoadPixelMatrix(0, Wd, Hd, 0);

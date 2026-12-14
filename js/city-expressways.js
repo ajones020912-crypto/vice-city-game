@@ -23,7 +23,7 @@
   }
   return {id,name,points,width,length,ramp};
  }
- function layout(){
+ function layout(roads=[]){
   const main=(y,approach)=> (s,len)=>.066+y*smooth(Math.min(s,len-s)/approach);
   const cityGrade=main(13,148),gulfGrade=main(24,310);
   const north=ribbon('i1','Vice City Expressway',[[-220,-420],[20,-420],[245,-420],[410,-420],[660,-420],[890,-420],[1170,-420],[1500,-420]],22,cityGrade);
@@ -32,6 +32,9 @@
   function offRamp(number,name,parent,start,end,side,wide,final,target){
    const horizontal=parent.id==='i1',base=horizontal?-420:380,lo=horizontal?parent.points[0].x:parent.points[0].z;
    const dir=Math.sign(end-start),lead=horizontal?7.5:10.5,length=Math.abs(end-start);
+   // land beside the street as a slip lane (overlapping its near edge), not on its centre line
+   const [to,tc]=target,street=roads.find(r=>r.o===to&&Math.abs(r.c-tc)<.8&&r.a<end-6&&r.b>end+6);
+   if(street)final=Math.max(wide,final-street.w/2);
    const main=p=>(horizontal?cityGrade:gulfGrade)(p-lo,parent.length);
    const points=[];let routeLength=0;
    for(let i=0,n=Math.ceil(length/3);i<=n;i++){
@@ -64,7 +67,7 @@
  }
  function build(api){
   const {T,world,heightAt,queryCols,footprintHitsRoad,addCol,roads=[]}=api,hash=new Map();
-  const planned=layout(),routes=[];
+  const planned=layout(roads),routes=[];
   const sample=(a,b,t,k)=>mix(a[k],b[k],t);
   const offset=(p,d)=>[p.x+p.nx*d,p.y,p.z+p.nz*d];
   const blocker=(x,z,y,low)=>queryCols(x,z,1).find(c=>x+.65>c.x0&&x-.65<c.x1&&z+.65>c.z0&&z-.65<c.z1&&heightAt(x,z)+c.h>y-(low?.15:1.8));
