@@ -13,10 +13,10 @@ public static class HumanModels
     // StreamingAssets/World/ai/real/<name>.glb. Each game design maps to a few look-alikes picked at random.
     static readonly Dictionary<string, string[]> Real = new Dictionary<string, string[]>
     {
-        ["player"] = new[] { "Male_Adult_01" },
-        ["jasonC"] = new[] { "Male_Adult_01" },
-        ["luciaC"] = new[] { "Female_Adult_11" },
-        ["tourist"] = new[] { "Female_Party_01", "Female_Adult_17", "Male_Adult_16", "Male_Adult_09" },
+        ["player"] = new[] { "Lead_Player" },
+        ["jasonC"] = new[] { "Lead_M" },
+        ["luciaC"] = new[] { "Lead_F" },
+        ["tourist"] = new[] { "Male_Adult_01", "Female_Adult_17", "Male_Adult_16", "Male_Adult_09" },
         ["jogger"] = new[] { "Female_Adult_01", "Female_Adult_05", "Female_Adult_03", "Female_Party_02", "Female_Adult_11" },
         ["office"] = new[] { "Business_Male_01", "Business_Male_06", "Business_Female_01", "Business_Female_03" },
         ["fisherman"] = new[] { "Male_Adult_08", "Male_Adult_11", "Male_Adult_14", "Male_Adult_06" },
