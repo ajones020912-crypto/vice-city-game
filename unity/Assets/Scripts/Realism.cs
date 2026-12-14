@@ -23,7 +23,12 @@ public class Realism : MonoBehaviour
     SkyInfo info;
     Shader real;
     readonly Dictionary<Material, Material> swapped = new Dictionary<Material, Material>();
-    readonly List<GameObject> pending = new List<GameObject>();
+    readonly List<(GameObject, Dictionary<Material, float>)> pending = new List<(GameObject, Dictionary<Material, float>)>();
+    [Serializable] class GExtras { public string citySurface; }
+    [Serializable] class GMat { public GExtras extras; }
+    [Serializable] class GRoot { public GMat[] materials; }
+    // extras.citySurface -> ViceCity/Real _Surf: 1 asphalt, 2 plaster/concrete, 3 rock/sand, 4 glass (0 = guess)
+    static float SurfCode(string s) => s == "asphalt" ? 1 : s == "plaster" || s == "concrete" ? 2 : s == "rock" || s == "sand" ? 3 : s == "glass" ? 4 : 0;
     ReflectionProbe probe;
     float skyScale = 1, yaw;
 
@@ -53,7 +58,7 @@ public class Realism : MonoBehaviour
         yield return null;
         SetupLighting();
         Ready = true;
-        foreach (var go in pending) if (go) Apply(go);
+        foreach (var (go, surf) in pending) if (go) Swap(go, surf);
         pending.Clear();
     }
 
@@ -103,7 +108,7 @@ public class Realism : MonoBehaviour
                 if (p.y > 0) { eUp += (rad[k].r * .2126f + rad[k].g * .7152f + rad[k].b * .0722f) * dw[k] * p.y / Mathf.PI; upperAvg += rad[k] * dw[k]; upperW += dw[k]; }
             }
         upperAvg /= Mathf.Max(1e-4f, upperW);
-        const float ambientUp = 0.55f, sunI = 2.6f;
+        const float ambientUp = 0.48f, sunI = 2.5f;
         skyScale = ambientUp / Mathf.Max(1e-4f, eUp);
         var ground = new Color(.27f, .25f, .22f) * (upperAvg.grayscale * skyScale * .55f + sunI * Mathf.Max(0, toSun.y) / Mathf.PI);
         var sh = new SphericalHarmonicsL2();
@@ -161,15 +166,32 @@ public class Realism : MonoBehaviour
         if (cam)
         {
             var tm = cam.GetComponent<Tonemap>();
-            if (tm) { tm.exposure = .95f; tm.bloom = .06f; tm.threshold = 1.2f; tm.grade = 1; tm.vignette = .35f; }
+            if (tm) { tm.exposure = .82f; tm.bloom = .05f; tm.threshold = 1.2f; tm.grade = 1; tm.vignette = .35f; }
         }
     }
 
     // called for every streamed world tile
-    public void Apply(GameObject root)
+    public void Apply(GameObject root, GLTFast.GltfImport gltf, string json)
     {
         if (!On) return;
-        if (!Ready) { pending.Add(root); return; }
+        var surf = new Dictionary<Material, float>();
+        try
+        {
+            var g = JsonUtility.FromJson<GRoot>(json);
+            if (g?.materials != null)
+                for (int i = 0; i < g.materials.Length && i < gltf.MaterialCount; i++)
+                {
+                    var m = gltf.GetMaterial(i);
+                    if (m) surf[m] = SurfCode(g.materials[i].extras?.citySurface);
+                }
+        }
+        catch (Exception e) { Debug.LogWarning("Realism surfaces: " + e.Message); }
+        if (!Ready) { pending.Add((root, surf)); return; }
+        Swap(root, surf);
+    }
+
+    void Swap(GameObject root, Dictionary<Material, float> surf)
+    {
         foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
         {
             var mats = r.sharedMaterials; bool changed = false;
@@ -178,7 +200,7 @@ public class Realism : MonoBehaviour
                 var m = mats[i];
                 if (m == null || m.shader == null || m.shader.name != "glTF/PbrMetallicRoughness") continue;
                 if (m.IsKeywordEnabled("_ALPHATEST_ON") || m.IsKeywordEnabled("_ALPHABLEND_ON") || m.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON") || m.renderQueue > 2450) continue;
-                if (!swapped.TryGetValue(m, out var n)) swapped[m] = n = Convert(m);
+                if (!swapped.TryGetValue(m, out var n)) { swapped[m] = n = Convert(m); n.SetFloat("_Surf", surf.TryGetValue(m, out var sc) ? sc : 0); }
                 mats[i] = n; changed = true;
             }
             if (changed) r.sharedMaterials = mats;

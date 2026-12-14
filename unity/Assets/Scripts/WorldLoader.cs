@@ -308,7 +308,16 @@ public class WorldLoader : MonoBehaviour
         try
         {
             var gltf = new GltfImport();
-            bool ok = await gltf.Load(root + "tiles/tile_" + t.info.k + ".gltf", new ImportSettings { GenerateMipMaps = true, AnisotropicFilterLevel = 4 });
+            string url = root + "tiles/tile_" + t.info.k + ".gltf", json = null;
+            // the JSON is fetched first so the realistic shading can read each material's surface tag (extras.citySurface)
+            using (var req = UnityWebRequest.Get(url))
+            {
+                var op = req.SendWebRequest();
+                while (!op.isDone) await Task.Yield();
+                if (req.result == UnityWebRequest.Result.Success) json = req.downloadHandler.text;
+            }
+            if (json == null || this == null) { gltf.Dispose(); return; }
+            bool ok = await gltf.LoadGltfJson(json, new Uri(url), new ImportSettings { GenerateMipMaps = true, AnisotropicFilterLevel = 4 });
             if (!ok || this == null) { gltf.Dispose(); return; }
             var go = new GameObject("Tile " + t.info.k);
             go.transform.SetParent(tileRoot, false);
@@ -318,7 +327,7 @@ public class WorldLoader : MonoBehaviour
                 r.shadowCastingMode = ShadowCastingMode.On;
                 r.receiveShadows = true;
             }
-            if (Realism.Instance) Realism.Instance.Apply(go);
+            if (Realism.Instance) Realism.Instance.Apply(go, gltf, json);
             t.go = go; t.import = gltf;
         }
         catch (Exception e) { Debug.LogError($"Tile {t.info.k}: {e}"); }

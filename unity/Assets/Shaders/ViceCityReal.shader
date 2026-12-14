@@ -23,6 +23,7 @@ Shader "ViceCity/Real"
         _Wet ("Wetness", Range(0,1)) = 0.55
         _Detail ("Detail strength", Range(0,1)) = 1
         _Cull ("Cull", Float) = 2
+        _Surf ("Surface (0 guess, 1 asphalt, 2 plaster, 3 rock/sand, 4 glass)", Float) = 0
     }
     SubShader
     {
@@ -36,7 +37,7 @@ Shader "ViceCity/Real"
 
         sampler2D _MainTex, _EmisTex, _GroundCol, _GroundNrm, _GroundRgh, _WallCol, _WallNrm;
         float4 _Color, _ST, _Emis; float4 _Rot;
-        float _Rough, _Metal, _Wet, _Detail;
+        float _Rough, _Metal, _Wet, _Detail, _Surf;
 
         struct Input
         {
@@ -75,6 +76,9 @@ Shader "ViceCity/Real"
             float lum = Lum(albedo);
             float sat = max(albedo.r, max(albedo.g, albedo.b)) - min(albedo.r, min(albedo.g, albedo.b));
             float grey = saturate(1 - sat * 6);                 // grass, sand and paint keep their colour
+            float natural = _Surf > 2.5 && _Surf < 3.5 ? 1 : 0;  // rock / sand: no puddles, softer detail
+            if (_Surf > 0.5 && _Surf < 1.5) grey = 1;          // tagged asphalt always gets the road treatment
+            float wet = _Wet * (1 - natural);
             float3 nrm = float3(0, 0, 1);
             float smooth = 1 - _Rough;
             float metal = _Metal;
@@ -91,8 +95,8 @@ Shader "ViceCity/Real"
                 smooth = lerp(smooth, 1 - r, k);
                 // puddles: low-frequency mask from the roughness map, only on grey hard surfaces
                 float m = tex2D(_GroundRgh, puv * 0.011 + 0.21).r;
-                float puddle = smoothstep(0.52, 0.6, m) * grey * _Wet;
-                float damp = grey * _Wet * 0.5;
+                float puddle = smoothstep(0.52, 0.6, m) * grey * wet;
+                float damp = grey * wet * 0.5;
                 albedo *= 1 - 0.35 * max(puddle, damp);
                 smooth = max(smooth, lerp(damp * 0.75, 0.95, puddle));
                 nrm = normalize(lerp(nrm, float3(0, 0, 1), puddle));
@@ -106,11 +110,11 @@ Shader "ViceCity/Real"
                 albedo *= lerp(1, clamp(dl, 0.7, 1.3), k);
                 nrm = normalize(lerp(float3(0, 0, 1), UnpackGL(tex2D(_WallNrm, uvW)), 0.6 * k));
                 // glass: dark or blue-tinted facade pixels (the exported window texels) turn glossy
+                // windows: only a dielectric sheen (Fresnel), so the window pattern stays readable
                 float blue = saturate((albedo.b - max(albedo.r, albedo.g)) * 6);
-                float dark = saturate((0.09 - lum) * 14);
-                float glass = saturate(max(blue, dark)) * saturate(1 - sat * 1.5 + blue);
-                smooth = lerp(smooth, 0.93, glass);
-                metal = lerp(metal, 0.35, glass);
+                float dark = saturate((0.06 - lum) * 18);
+                float glass = _Surf > 3.5 ? 1 : saturate(max(blue, dark)) * saturate(1 - sat * 1.5 + blue) * (_Surf > 0.5 ? 0 : 1);
+                smooth = lerp(smooth, 0.86, glass);
                 nrm = normalize(lerp(nrm, float3(0, 0, 1), glass));
             }
 
