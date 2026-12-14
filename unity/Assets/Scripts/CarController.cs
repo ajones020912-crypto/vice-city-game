@@ -21,6 +21,44 @@ public class CarController : MonoBehaviour
     readonly List<Wheel> spin = new List<Wheel>(), steerPivots = new List<Wheel>();
     BoxCollider box;
 
+    // Realism: the models' own wheels are swapped for one detailed wheel (real/cars/wheel.glb: axle along X, outer
+    // face -X after glTFast's mirror, tyre 0.69 m across, 0.25 m wide), fitted to each wheel's size and side.
+    public void FitWheels(GameObject tpl)
+    {
+        if (tpl == null) return;
+        foreach (var w in spin)
+        {
+            var rs = w.t.GetComponentsInChildren<MeshRenderer>();
+            if (rs.Length == 0) continue;
+            Vector3 lo = Vector3.one * 1e9f, hi = -Vector3.one * 1e9f;
+            foreach (var r in rs)
+            {
+                var mf = r.GetComponent<MeshFilter>(); if (!mf || !mf.sharedMesh) continue;
+                var b = mf.sharedMesh.bounds;
+                for (int k = 0; k < 8; k++)
+                {
+                    var c = new Vector3((k & 1) == 0 ? b.min.x : b.max.x, (k & 2) == 0 ? b.min.y : b.max.y, (k & 4) == 0 ? b.min.z : b.max.z);
+                    var p = transform.InverseTransformPoint(r.transform.TransformPoint(c));
+                    lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p);
+                }
+            }
+            if (lo.x > hi.x) continue;
+            Vector3 size = hi - lo, ctr = (hi + lo) / 2;
+            bool axX = size.x <= size.z;
+            float width = axX ? size.x : size.z, dia = Mathf.Max(size.y, axX ? size.z : size.x);
+            if (dia < .2f) continue;
+            Vector3 axis = axX ? Vector3.right : Vector3.forward;
+            float side = Mathf.Sign(axX ? ctr.x : ctr.z); if (side == 0) side = 1;
+            foreach (var r in rs) r.enabled = false;
+            var g = Instantiate(tpl, w.t, false); g.name = "wheelFit"; g.SetActive(true);
+            g.transform.position = transform.TransformPoint(ctr);
+            g.transform.rotation = Quaternion.FromToRotation(Vector3.left, transform.TransformDirection(axis * side));
+            float ps = Mathf.Max(1e-4f, w.t.lossyScale.y), radial = dia / .69f;
+            g.transform.localScale = new Vector3(Mathf.Clamp(width / .25f, radial * .6f, radial * 1.5f), radial, radial) / ps;
+            foreach (var r in g.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.enabled = true; }
+        }
+    }
+
     public void BindModel(Transform model)
     {
         foreach (var t in model.GetComponentsInChildren<Transform>(true))
@@ -33,6 +71,13 @@ public class CarController : MonoBehaviour
         {
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             r.receiveShadows = true;
+            // the concept car's glass is nearly clear without the browser's reflections, and its white seats glare
+            foreach (var m in r.sharedMaterials)
+            {
+                if (!m || !m.HasProperty("baseColorFactor")) continue;
+                if (m.name.StartsWith("Glass")) m.SetColor("baseColorFactor", new Color(.025f, .032f, .04f, .8f));
+                else if (m.name.StartsWith("Interior 3 Pearl")) m.SetColor("baseColorFactor", new Color(.06f, .06f, .065f, 1));
+            }
             bool has = false;
             foreach (var m in r.sharedMaterials) if (m && m.name.StartsWith("paint")) has = true;
             if (!has) continue;

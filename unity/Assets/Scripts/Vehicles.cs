@@ -106,7 +106,24 @@ public class Vehicles : MonoBehaviour
         if (model == null || cc == null) return;
         var holder = new GameObject("Model").transform;
         holder.SetParent(cc.transform, false);
-        if (await model.InstantiateMainSceneAsync(holder) && cc != null) cc.BindModel(holder);
+        if (await model.InstantiateMainSceneAsync(holder) && cc != null)
+        {
+            cc.BindModel(holder);
+            if (Realism.On) cc.FitWheels(await WheelTemplate());
+        }
+    }
+
+    // one hidden copy of real/cars/wheel.glb, cloned onto every car (CarController.FitWheels)
+    Task<GameObject> wheelTask;
+    Task<GameObject> WheelTemplate() => wheelTask ?? (wheelTask = LoadWheel());
+    async Task<GameObject> LoadWheel()
+    {
+        var g = new GltfImport();
+        if (!await g.Load(root + "real/cars/wheel.glb")) { Debug.LogError("wheel.glb failed"); return null; }
+        var go = new GameObject("WheelTemplate"); go.transform.SetParent(transform, false);
+        if (!await g.InstantiateMainSceneAsync(go.transform)) return null;
+        go.SetActive(false);
+        return go;
     }
 
     public void Remove(CarController c)
