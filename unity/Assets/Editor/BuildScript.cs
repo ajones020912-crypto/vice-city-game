@@ -54,6 +54,7 @@ public static class BuildScript
         AlwaysIncludeShader("ViceCity/Real");
         AlwaysIncludeShader("ViceCity/SkyHDRI");
         AlwaysIncludeShader("ViceCity/Foliage");
+        AlwaysIncludeShader("ViceCity/Decal");
         MakeGltfVariantMaterials();
 
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

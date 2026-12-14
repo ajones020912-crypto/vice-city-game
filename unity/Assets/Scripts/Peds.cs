@@ -253,7 +253,7 @@ public class Peds : MonoBehaviour
                     var car = Vehicles.Instance ? Vehicles.Instance.PlayerCar : null;
                     float acc = Mathf.Clamp(1 - d / 45, .05f, .4f) * (car != null && car.sim.Speed > 10 ? .5f : 1);
                     MuzzleFlash(p);
-                    if (Random.value < acc) { if (car != null) { Vehicles.Instance.DamageCar(car, 3, "shot"); GameState.HurtPlayer(1.5f); } else GameState.HurtPlayer(4 + Random.value * 3); }
+                    if (Random.value < acc) { if (car != null) { Vehicles.Instance.DamageCar(car, 3, "shot"); GameState.HurtPlayer(1.5f); } else GameState.HurtPlayer(4 + Random.value * 3); if (car == null) PlayerBleeds(p); }
                 }
             }
             return;
@@ -290,7 +290,7 @@ public class Peds : MonoBehaviour
                 var car = Vehicles.Instance ? Vehicles.Instance.PlayerCar : null;
                 float acc = Mathf.Clamp(1 - d / 32, .05f, .5f) * (car != null && car.sim.Speed > 10 ? .5f : 1);
                 MuzzleFlash(p);
-                if (Random.value < acc) { if (car != null) { Vehicles.Instance.DamageCar(car, 3, "shot"); GameState.HurtPlayer(2); } else GameState.HurtPlayer(5 + Random.value * 3); }
+                if (Random.value < acc) { if (car != null) { Vehicles.Instance.DamageCar(car, 3, "shot"); GameState.HurtPlayer(2); } else GameState.HurtPlayer(5 + Random.value * 3); if (car == null) PlayerBleeds(p); }
             }
         }
         if (d < 1.9f && !inCar && alive) { p.bust += dt; if (p.bust > 1.1f && !GameState.busted && Combat.Instance) Combat.Instance.Bust(); }
@@ -303,6 +303,14 @@ public class Peds : MonoBehaviour
         Combat.GunSound(p.x, p.y, p.z);
     }
 
+    // the player is hit on foot: a small spray away from the shooter
+    void PlayerBleeds(Ped p)
+    {
+        if (!player) return;
+        var at = new Vector3(-player.position.x, player.position.y + .35f, player.position.z);
+        Gore.Shot(at, new Vector3(at.x - p.x, 0, at.z - p.z), false, .45f);
+    }
+
     public void Die(Ped p, float sx, float sz, string src)
     {
         if (p.dead) return;
@@ -311,6 +319,7 @@ public class Peds : MonoBehaviour
         float dx = p.x - sx, dz = p.z - sz, l = Mathf.Sqrt(dx * dx + dz * dz); if (l < 1e-4f) l = 1;
         p.vx = dx / l * (src == "car" ? 5 : 2.5f); p.vz = dz / l * (src == "car" ? 5 : 2.5f);
         if (src == "water") p.t = 1;
+        else { var pd = p; Gore.Pool(() => new Vector3(pd.x, pd.y, pd.z), pd.scale); }
         if (p.gang) { if (Random.value < .6f) Pickups.Drop("ammo", p.x, p.z, 15); Pickups.Drop("cash", p.x + .5f, p.z, 40 + Random.Range(0, 100)); }
         else if (p.cop) { if (Random.value < .7f) Pickups.Drop("ammo", p.x, p.z, 12); Pickups.Drop("cash", p.x + .5f, p.z, 30 + Random.Range(0, 80)); }
         else if (Random.value < .55f) Pickups.Drop("cash", p.x, p.z, 5 + Random.Range(0, 60));
@@ -325,6 +334,12 @@ public class Peds : MonoBehaviour
     {
         if (p.dead) return;
         p.hp -= d;
+        {
+            float gx = p.x - sx, gz = p.z - sz, gl = Mathf.Max(.01f, Mathf.Sqrt(gx * gx + gz * gz)); var gd = new Vector3(gx / gl, 0, gz / gl);
+            if (src == "punch") Gore.Punch(new Vector3(p.x, p.y + 1.55f, p.z), gd);
+            else if (src == "car") Gore.RunOver(new Vector3(p.x, p.y, p.z), gd * (d / 7f));
+            else if (src == "blast") Gore.Shot(new Vector3(p.x, p.y + 1.1f, p.z), gd + Vector3.up * .4f, true, 1.6f);
+        }
         if (byPlayer) { if (p.cop) GameState.AddCrime(src == "gun" || src == "punch" ? 3 : 2); else if (p.gang) AlertGang(p); else GameState.AddCrime(p.hp <= 0 ? 1.6f : .8f); }
         if (p.hp <= 0)
         {
