@@ -3,9 +3,11 @@
 This folder is a **Unity 6** project for the Unity version of the game. It sits next to the current browser game
 (`index.html` at the repo root), which keeps running on Render exactly as before.
 
-Right now it is a **starter**: when the game starts it builds a small pastel city block grid with palm trees, a
-player you walk with **WASD** (Shift runs, Space jumps), and a follow camera (click to look around, scroll to zoom,
-Esc frees the mouse). Its job is to prove the pipeline works end to end: GitHub -> automatic build -> Render.
+It loads the browser game's real world (exported by `tools/unity-export/` into `Assets/StreamingAssets/World/`)
+and already has driving, traffic, pedestrians, drivable expressways, realistic characters with motion-capture
+animation, realistic cars and palms, a day/night cycle, weapons, police and wanted levels, car damage, interiors,
+shops, missions, saving, the browser game's HUD, a minimap and a full-screen map (**M**). It is still a work in
+progress and does not yet have everything the browser game has.
 
 ## How it fits together
 
