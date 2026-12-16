@@ -251,6 +251,12 @@
  };
  VCTrees.attach=function(group){parent=group;this.dirty=true};
  VCTrees.group=()=>parent;
+ VCTrees.variantOf=t=>hash(t[1],t[3])%SP[t[0]].variants;
+ // tools/unity-export/trees: the same models and atlas for the Unity version (raw RGBA as base64, geometry as arrays)
+ VCTrees.exportModels=function(kinds=['oak','pine','cypress','mangrove']){const T3=root.THREE,img=paintAtlas(),d=img.data;let bin='';
+  for(let i=0;i<d.length;i+=0x8000)bin+=String.fromCharCode.apply(null,d.subarray(i,i+0x8000));
+  const models={};for(const k of kinds)for(let v=0;v<SP[k].variants;v++)for(const lod of[0,1]){const g=SP[k].build(T3,v,lod);models[k+v+'_lod'+lod]={p:g.p,n:g.n,u:g.u,c:g.c.filter((_,i)=>i%3===0),l:g.l,i:g.i}}
+  return{size:S,rgba:btoa(bin),models}};
  VCTrees.stats=function(){const o={total:list.length,drawn:0,lod0:0,lod1:0,meshes:meshes.length};for(const im of meshes){o.drawn+=im.count;o[/lod0$/.test(im.name)?'lod0':'lod1']+=im.count}return o};
  root.VCTrees=VCTrees;
 })(typeof window!=='undefined'?window:globalThis);

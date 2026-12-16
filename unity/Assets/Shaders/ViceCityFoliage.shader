@@ -11,6 +11,8 @@ Shader "ViceCity/Foliage"
         _Smooth ("Smoothness", Range(0,1)) = 0.25
         _Frond ("Frond (1) or trunk (0)", Float) = 0
         _Translucency ("Back light", Range(0,1)) = 0.35
+        _VCol ("Use vertex colour (TreeField crown shading)", Float) = 0
+        _UVFlutter ("Flutter along uv.x (palm fronds) or with height (trees)", Float) = 1
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
     SubShader
@@ -25,8 +27,8 @@ Shader "ViceCity/Foliage"
         #include "UnityCG.cginc"
         sampler2D _MainTex, _BumpMap;
         float4 _Color;
-        float _Smooth, _Frond, _Translucency;
-        struct Input { float2 uv_MainTex; float facing : VFACE; };
+        float _Smooth, _Frond, _Translucency, _VCol, _UVFlutter;
+        struct Input { float2 uv_MainTex; float facing : VFACE; float4 color : COLOR; };
         void vert(inout appdata_full v)
         {
             float3 wpos = mul(unity_ObjectToWorld, float4(0, 0, 0, 1)).xyz;
@@ -38,7 +40,7 @@ Shader "ViceCity/Foliage"
             v.vertex.x += sway; v.vertex.z += sway * 0.6;
             if (_Frond > 0.5)
             {
-                float u = v.texcoord.x;  // 0 at the crown, 1 at the frond tip
+                float u = _UVFlutter > 0.5 ? v.texcoord.x : h * 0.6;  // palm: 0 at the crown, 1 at the frond tip; trees: height
                 float flutter = sin(t * 3.1 + ph * 3 + u * 4) * 0.06 * u * u + sin(t * 7.3 + ph * 5 + u * 9) * 0.015 * u;
                 v.vertex.y += flutter;
                 v.vertex.xz += v.normal.xz * flutter * 0.5;
@@ -47,6 +49,7 @@ Shader "ViceCity/Foliage"
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
             float4 c = tex2D(_MainTex, IN.uv_MainTex) * _Color;
+            c.rgb *= lerp(float3(1, 1, 1), IN.color.rgb, _VCol);
             o.Albedo = c.rgb;
             o.Alpha = c.a;
             float3 n = _Frond > 0.5 ? float3(0, 0, 1) : UnpackNormal(tex2D(_BumpMap, IN.uv_MainTex));

@@ -271,7 +271,11 @@ public class Realism : MonoBehaviour
                     var gm = g.materials[i]; var pb = gm.pbrMetallicRoughness;
                     // the browser game's double-sided "palm" material (palm fronds): 5, so PalmField can hide them
                     bool palm = gm.doubleSided && pb != null && Mathf.Abs(pb.metallicFactor - .02f) < 1e-4f && Mathf.Abs(pb.roughnessFactor - .6f) < 1e-4f && (pb.baseColorTexture == null || pb.baseColorTexture.index < 0);
-                    surf[m] = palm ? 5 : SurfCode(gm.extras?.citySurface);
+                    // the single-sided untextured "plain" scenery material (where the old oaks, pines and cypresses were baked):
+                    // 0.25, which every other check treats like 0 (guess), so TreeField can hide those trees and nothing else
+                    bool plain = !gm.doubleSided && pb != null && Mathf.Abs(pb.metallicFactor - .02f) < 1e-4f && Mathf.Abs(pb.roughnessFactor - .82f) < 1e-4f && (pb.baseColorTexture == null || pb.baseColorTexture.index < 0);
+                    float code = SurfCode(gm.extras?.citySurface);
+                    surf[m] = palm ? 5 : plain && code == 0 ? .25f : code;
                 }
         }
         catch (Exception e) { Debug.LogWarning("Realism surfaces: " + e.Message); }
