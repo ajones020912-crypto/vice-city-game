@@ -37,6 +37,12 @@ public static class BuildScript
         PlayerSettings.stripEngineCode = false;
         PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.WebGL, ManagedStrippingLevel.Minimal);
         AlwaysIncludeShader("Standard");
+        // keep imported mesh data on the CPU (glTFast frees it by default): cars dent by moving their vertices
+        {
+            var wt = UnityEditor.Build.NamedBuildTarget.WebGL;
+            var defs = PlayerSettings.GetScriptingDefineSymbols(wt);
+            if (!defs.Contains("GLTFAST_KEEP_MESH_DATA")) PlayerSettings.SetScriptingDefineSymbols(wt, string.IsNullOrEmpty(defs) ? "GLTFAST_KEEP_MESH_DATA" : defs + ";GLTFAST_KEEP_MESH_DATA");
+        }
 
         // Match the browser game's rendering: linear lighting (three.js linear workflow + sRGB output), WebGL 2
         PlayerSettings.colorSpace = ColorSpace.Linear;
