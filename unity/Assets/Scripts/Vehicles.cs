@@ -194,6 +194,7 @@ public class Vehicles : MonoBehaviour
             if (c == PlayerCar || c.ai != null || s.Speed > .05f || s.thr != 0)
             {
                 s.Step(dt);
+                if (s.hit > 1f) c.Crumple(s.hit, s.hitX, s.hitZ, s.hitNx, s.hitNz, true);
                 if (s.hit > 2.5f) CarImpact(c, s.hit);
             }
             CarEffects(c, dt);
@@ -208,6 +209,7 @@ public class Vehicles : MonoBehaviour
             {
                 var a = cars[i]; var b = cars[j];
                 float imp = CarSim.Collide(a.sim, b.sim);
+                if (imp > 1) { a.Crumple(imp, CarSim.CX, CarSim.CZ, CarSim.CNx, CarSim.CNz, true); b.Crumple(imp, CarSim.CX, CarSim.CZ, -CarSim.CNx, -CarSim.CNz, true); }
                 if (imp > 3)
                 {
                     float ma = a.sim.t.mass, mb = b.sim.t.mass;
@@ -317,7 +319,7 @@ public class Vehicles : MonoBehaviour
 
     public void Repair(CarController c)
     {
-        c.hp = types.TryGetValue(c.tk, out var t) && t.hp > 0 ? t.hp : 100; c.fire = 0; c.smokeT = 0;
+        c.hp = types.TryGetValue(c.tk, out var t) && t.hp > 0 ? t.hp : 100; c.fire = 0; c.smokeT = 0; c.Unbend();
     }
     public void Respray(CarController c)
     {

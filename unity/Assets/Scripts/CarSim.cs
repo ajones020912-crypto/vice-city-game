@@ -19,6 +19,7 @@ public class CarSim
     public float thr, steerIn, hb; // inputs
     public bool braking, playerDriven;
     public float hit;              // hardest wall impact (m/s) in the last Step, for crash damage
+    public float hitX, hitZ, hitNx, hitNz;   // where it hit (game space) and the surface normal, for dents
     public float Speed => Mathf.Sqrt(vx * vx + vz * vz);
 
     public static Func<float, float, float> Surface;   // game-space ground height (heightAt)
@@ -98,7 +99,8 @@ public class CarSim
                 if (vn < 0)
                 {
                     vx -= 1.3f * vn * nx; vz -= 1.3f * vn * nz; vx *= .985f; vz *= .985f;
-                    float imp = -vn; hit = Mathf.Max(hit, imp); float nl = nx * cs - nz * sn, off = (k - 1) * -(t.L / 2f - .95f);
+                    float imp = -vn; if (imp > hit) { hitX = px - nx * r; hitZ = pz - nz * r; hitNx = nx; hitNz = nz; }
+                    hit = Mathf.Max(hit, imp); float nl = nx * cs - nz * sn, off = (k - 1) * -(t.L / 2f - .95f);
                     yr += off * nl * imp * .035f;
                 }
             }
@@ -117,6 +119,8 @@ public class CarSim
     }
 
     // Port of carCarCollide: three circles per car, mass-weighted push apart and impulse.
+    // last car-to-car contact (game space): the point and the normal pointing from b to a
+    public static float CX, CZ, CNx, CNz;
     public static float Collide(CarSim a, CarSim b)
     {
         float imp = 0, dx = b.x - a.x, dz = b.z - a.z;
@@ -134,6 +138,7 @@ public class CarSim
                 float vrel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
                 if (vrel < 0)
                 {
+                    if (-vrel > imp) { CX = (ca[i, 0] + cb[j, 0]) * .5f; CZ = (ca[i, 1] + cb[j, 1]) * .5f; CNx = nx; CNz = nz; }
                     imp = Mathf.Max(imp, -vrel);
                     float j2 = -1.25f * vrel / (1f / ma + 1f / mb);
                     a.vx += j2 / ma * nx; a.vz += j2 / ma * nz; b.vx -= j2 / mb * nx; b.vz -= j2 / mb * nz;
