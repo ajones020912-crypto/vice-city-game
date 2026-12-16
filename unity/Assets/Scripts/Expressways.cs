@@ -57,6 +57,8 @@ public class Expressways : MonoBehaviour
                 for (int i = 0; i < n; i++) { int k = i * 6; ps[i] = new P { x = src.pts[k], y = src.pts[k + 1], z = src.pts[k + 2], nx = src.pts[k + 3], nz = src.pts[k + 4], s = src.pts[k + 5] }; }
                 routes.Add(new R { id = src.id, width = src.width, length = src.length, ramp = src.ramp, p = ps });
             }
+            // the ramp barriers follow the ground clearance, so wait (briefly) for the terrain
+            for (int k = 0; CarSim.Surface == null && k < 600; k++) yield return null;
             Index();
             BuildBoxes(d.boxes);   // piers join the concrete mesh
             BuildMeshes();
@@ -114,6 +116,11 @@ public class Expressways : MonoBehaviour
         return e.Find(x, z, y + tolerance, out var h) ? Mathf.Max(baseH, h.y) : baseH;
     }
 
+    // where a deck side gets its barrier (and the rail collision): the main roads clear their 21 m end runs; the
+    // ramps keep it right from the diverge until the deck is down near the ground, like the main overpass
+    static bool Railed(R road, float s, float clear) =>
+        road.ramp ? clear > 1.1f || (s > 21 && s < road.length - 21) : s > 21 && s < road.length - 21;
+
     // guard rails: push a car (or walker) back onto the deck it was on
     public static bool Edge(CarSim o, float oldX, float oldZ, float radius)
     {
@@ -123,7 +130,7 @@ public class Expressways : MonoBehaviour
         var s = hit.seg;
         float over = Mathf.Abs(hit.side) - s.hw + radius + .25f; if (over <= 0) return false;
         float sAt = s.a.s + hit.t * s.span;
-        if (sAt < 21 || sAt > s.route.length - 21) return false;
+        if (!Railed(s.route, sAt, hit.y - (CarSim.Surface != null ? CarSim.Surface(o.x, o.z) : 0))) return false;
         if (e.Find(o.x, o.z, hit.y + .75f, out var other, 0, s.route) && other.y >= hit.y - .8f) return false;
         float sg = Mathf.Sign(hit.side), nx = -s.dz / s.span * sg, nz = s.dx / s.span * sg;
         o.x -= nx * over; o.z -= nz * over;
@@ -196,7 +203,7 @@ public class Expressways : MonoBehaviour
                     float S(float v) => side * v;
                     float s = (a.s + b.s) / 2, x = (a.x + b.x) / 2 + a.nx * side * hw, z = (a.z + b.z) / 2 + a.nz * side * hw, y = (a.y + b.y) / 2;
                     bool join = Find(x, z, y + .75f, out var j, .4f, road);
-                    bool rail = s > 21 && s < road.length - 21 && (!join || j.y < y - .8f);
+                    bool rail = Railed(road, s, y - (CarSim.Surface != null ? CarSim.Surface(x, z) : 0)) && (!join || j.y < y - .8f);
                     float top = rail ? .66f : 0;
                     // deck edge: overhang soffit, drip lip and the tall smooth fascia
                     Sweep("concrete", a, b, S(hw - 1.6f), -1.2f, S(hw - .05f), -.98f, S(hw + .08f), -.98f, S(hw + .08f), top);

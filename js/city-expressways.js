@@ -115,13 +115,16 @@
    const deck=find(x,z,y+tolerance);
    return deck?Math.max(base,deck.y):base;
   }
+  // where a deck side gets its barrier (and the rail collision): the main roads clear their 21 m end runs; the
+  // ramps keep it right from the diverge until the deck is down near the ground, like the main overpass
+  const railed=(road,s,clear)=>road.ramp?clear>1.1||s>21&&s<road.length-21:s>21&&s<road.length-21;
   function edge(o,oldX,oldZ,radius){
    const old=find(oldX,oldZ,o.y+.7);if(!old||Math.abs(old.y-o.y)>1.8)return false;
    const hit=find(o.x,o.z,o.y+.85,radius+.7);
    if(!hit||Math.abs(hit.y-old.y)>1.8)return false;
    const {seg,side,t}=hit,{span,dx,dz,hw,route}=seg;
    const over=Math.abs(side)-hw+radius+.25;if(over<=0)return false;
-   const s=seg.a.s+t*span;if(s<21||s>route.length-21||find(o.x,o.z,hit.y+.75,0,route)?.y>=hit.y-.8)return false;
+   const s=seg.a.s+t*span;if(!railed(route,s,hit.y-heightAt(o.x,o.z))||find(o.x,o.z,hit.y+.75,0,route)?.y>=hit.y-.8)return false;
    const nx=-dz/span*Math.sign(side),nz=dx/span*Math.sign(side);
    o.x-=nx*over;o.z-=nz*over;
    const v=o.vx*nx+o.vz*nz;if(v>0){o.vx-=nx*v*1.12;o.vz-=nz*v*1.12;}
@@ -164,7 +167,7 @@
      const S=v=>side*v;
      const s=(a.s+b.s)/2,x=(a.x+b.x)/2+a.nx*side*hw,z=(a.z+b.z)/2+a.nz*side*hw,y=(a.y+b.y)/2;
      const join=find(x,z,y+.75,.4,road);
-     const rail=s>21&&s<road.length-21&&(!join||join.y<y-.8);
+     const rail=railed(road,s,y-heightAt(x,z))&&(!join||join.y<y-.8);
      const top=rail?.66:0;
      // deck edge: overhang soffit, drip lip and the tall smooth fascia
      sweep('concrete',a,b,[[S(hw-1.6),-1.2],[S(hw-.05),-.98],[S(hw+.08),-.98],[S(hw+.08),top]]);
