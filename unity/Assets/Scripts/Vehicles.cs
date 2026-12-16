@@ -113,6 +113,21 @@ public class Vehicles : MonoBehaviour
         }
     }
 
+    // a car model with no physics, for other online players (Multiplayer.cs); null when the type has no model here
+    public async System.Threading.Tasks.Task<GameObject> Ghost(string tk, int color, Transform parent)
+    {
+        if (!types.ContainsKey(tk)) return null;
+        var model = await Model(tk);
+        if (model == null || parent == null) return null;
+        var holder = new GameObject("Ghost " + tk).transform; holder.SetParent(parent, false);
+        if (!await model.InstantiateMainSceneAsync(holder) || parent == null) { if (holder) Destroy(holder.gameObject); return null; }
+        var paint = GameState.Hex(color);
+        foreach (var r in holder.GetComponentsInChildren<Renderer>())
+            foreach (var m in r.materials)
+                if (m.name.StartsWith("paint")) { if (m.HasProperty("baseColorFactor")) m.SetColor("baseColorFactor", paint); if (m.HasProperty("_Color")) m.SetColor("_Color", paint); }
+        return holder.gameObject;
+    }
+
     // one hidden copy of real/cars/wheel.glb, cloned onto every car (CarController.FitWheels)
     Task<GameObject> wheelTask;
     Task<GameObject> WheelTemplate() => wheelTask ?? (wheelTask = LoadWheel());
