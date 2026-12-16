@@ -19,6 +19,7 @@ node run-ai.js out                      # road network + characters + recolourab
 for f in out/ai/humans/*.raw.glb out/ai/cars/*.raw.glb; do node cchar.mjs $f ${f%.raw.glb}.glb && rm $f; done
 node run-player.js out && node cchar.mjs out/player.glb out/ai/humans/player.glb && rm out/player.glb
 node run-map.js out && python3 tile-map.py out   # minimap tiles -> out/ai/map/
+node run-grass.js out                   # where the 3D grass grows -> out/real/grass.bin (GrassField)
 python3 finalize.py out
 rm -rf ../../unity/Assets/StreamingAssets/World && cp -r out ../../unity/Assets/StreamingAssets/World
 ```
