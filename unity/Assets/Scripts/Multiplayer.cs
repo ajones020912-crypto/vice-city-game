@@ -27,7 +27,7 @@ public class Multiplayer : MonoBehaviour
     {
         public State s; public GameObject root; public HumanRig rig; public bool rigLoading;
         public Vector3 pos, target; public float yaw, targetYaw, speed;
-        public GameObject car; public string carTk; public bool carLoading;
+        public GameObject car; public string carTk; public bool carLoading, seen;
     }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -56,6 +56,7 @@ public class Multiplayer : MonoBehaviour
 
     public void OnJoined(string json)
     {
+        Debug.Log("[MP] joined " + json);
         var d = JsonUtility.FromJson<Snapshot>(json);
         Online = true; Count = d.count;
         if (!string.IsNullOrEmpty(d.name)) myName = d.name;
@@ -64,7 +65,12 @@ public class Multiplayer : MonoBehaviour
         if (d.players != null) foreach (var p in d.players) Upsert(p);
     }
 
-    public void OnUpsert(string json) { var s = JsonUtility.FromJson<State>(json); if (s != null) Upsert(s); }
+    int upserts;
+    public void OnUpsert(string json)
+    {
+        try { var s = JsonUtility.FromJson<State>(json); if (s != null) Upsert(s); if (upserts++ < 3) Debug.Log("[MP] upsert " + json); }
+        catch (Exception e) { Debug.LogError("[MP] OnUpsert: " + e); }
+    }
     public void OnLeft(string id) => Remove(id);
     public void OnLeftWorld() { Online = false; foreach (var id in new List<string>(peers.Keys)) Remove(id); }
 
@@ -97,7 +103,8 @@ public class Multiplayer : MonoBehaviour
         if (!player) { var pc = FindObjectOfType<PlayerController>(); if (pc) player = pc.transform; }
         if (Online && Input.GetKeyDown(KeyCode.T) && !Hud.MapOpen) VC_MpChat();
         float dt = Time.deltaTime;
-        foreach (var p in peers.Values) Drive(p, dt);
+        foreach (var p in peers.Values)
+            try { Drive(p, dt); } catch (Exception e) { Debug.LogError("[MP] Drive: " + e); }
         if (!Online || player == null) return;
         sendT += dt; if (sendT < .066f) return; sendT = 0;
         var o = new Outgoing { name = myName, @char = myChar, weapon = GameState.weapon, health = Mathf.RoundToInt(GameState.hp), wanted = GameState.wanted };
@@ -115,9 +122,13 @@ public class Multiplayer : MonoBehaviour
         VC_MpSend(JsonUtility.ToJson(o));
     }
 
-    async void Drive(Peer p, float dt)
+    void Drive(Peer p, float dt)
     {
         var s = p.s; if (s == null || p.root == null) return;
+        // the server starts everyone at the origin until their first position arrives
+        bool placed = p.seen || !(Mathf.Abs(s.x) < .01f && Mathf.Abs(s.z) < .01f);
+        p.seen = placed; p.root.SetActive(placed);
+        if (!placed) return;
         float k = 1 - Mathf.Exp(-10f * dt);
         p.pos = Vector3.Lerp(p.pos, p.target, k);
         p.yaw = Mathf.LerpAngle(p.yaw, p.targetYaw, 1 - Mathf.Exp(-12f * dt));
@@ -125,32 +136,45 @@ public class Multiplayer : MonoBehaviour
 
         bool inCar = s.vehicle && !string.IsNullOrEmpty(s.tk);
         // their car (a model without physics), swapped when they change vehicles
-        if (inCar && p.carTk != s.tk && !p.carLoading && Vehicles.Instance)
-        {
-            p.carLoading = true; string tk = s.tk;
-            if (p.car) Destroy(p.car);
-            var g = await Vehicles.Instance.Ghost(tk, s.vcol, p.root.transform);
-            p.carLoading = false;
-            if (p.root == null) { if (g) Destroy(g); return; }
-            p.car = g; p.carTk = tk;
-        }
+        if (inCar && p.carTk != s.tk && !p.carLoading && Vehicles.Instance) LoadCar(p, s.tk, s.vcol);
         if (p.car) p.car.SetActive(inCar);
         // their character
-        if (p.rig == null && !p.rigLoading)
-        {
-            p.rigLoading = true;
-            var holder = new GameObject("Body").transform; holder.SetParent(p.root.transform, false);
-            var rig = await HumanModels.Spawn(s.@char == "lucia" ? "luciaC" : "jasonC", holder);
-            p.rigLoading = false;
-            if (p.root == null) return;
-            p.rig = rig;
-        }
+        if (p.rig == null && !p.rigLoading) LoadBody(p, s.@char);
         if (p.rig != null)
         {
             bool show = !(inCar && p.car);
             p.rig.SetVisible(show);
             if (show) p.rig.Animate(Mathf.Min(dt, .05f), inCar ? 0 : p.speed, s.anim == "dead");
         }
+    }
+
+    async void LoadCar(Peer p, string tk, int col)
+    {
+        p.carLoading = true;
+        try
+        {
+            if (p.car) Destroy(p.car);
+            var g = await Vehicles.Instance.Ghost(tk, col, p.root.transform);
+            if (p.root == null) { if (g) Destroy(g); return; }
+            p.car = g; p.carTk = tk;
+        }
+        catch (Exception e) { Debug.LogError("[MP] car: " + e); p.carTk = tk; }
+        finally { p.carLoading = false; }
+    }
+
+    async void LoadBody(Peer p, string ch)
+    {
+        p.rigLoading = true;
+        try
+        {
+            var holder = new GameObject("Body").transform; holder.SetParent(p.root.transform, false);
+            var rig = await HumanModels.Spawn(ch == "lucia" ? "luciaC" : "jasonC", holder);
+            if (p.root == null) return;
+            p.rig = rig;
+            Debug.Log("[MP] body ready " + (rig != null));
+        }
+        catch (Exception e) { Debug.LogError("[MP] body: " + e); }
+        finally { p.rigLoading = false; }
     }
 
     // ---- name tags
@@ -167,7 +191,7 @@ public class Multiplayer : MonoBehaviour
         var m = GUI.matrix; GUI.matrix = Matrix4x4.identity;
         foreach (var p in peers.Values)
         {
-            if (p.s == null || p.root == null) continue;
+            if (p.s == null || p.root == null || !p.root.activeSelf) continue;
             var w = p.pos + Vector3.up * (p.s.vehicle ? 2.3f : 2.15f);
             var sp = cam.WorldToScreenPoint(w);
             if (sp.z < 0 || sp.z > 180) continue;
