@@ -93,6 +93,16 @@ body.vc-loading .hud,body.vc-map .hud{display:none!important}
 @media (max-width:800px),(max-height:560px){
  #vcStatus{transform:scale(.82);transform-origin:top right}#vcLeft{transform:scale(.85);transform-origin:top left}
  #vcSpeedo{transform:scale(.75);transform-origin:bottom right}#vcDock{left:26px;bottom:auto;top:auto;transform:translateY(-250px)}}
+#vcMp label{display:block;font-size:12px;color:#9fd8e6;margin:6px 0 3px}
+#vcMp input,#vcMp select{font:600 14px Outfit,sans-serif;color:#eafcff;background:#04101fcc;border:1.5px solid #5ff2ff66;border-radius:8px;padding:6px 9px;width:200px;box-sizing:border-box}
+#vcMp .go{margin-top:10px;width:200px;border-color:#ff5fb8;color:#ffd6ec}
+#vcMpStatus{font-size:12px;color:#bfe9f3;margin-top:8px;max-width:220px}
+#vcMpBtn.on{border-color:#7dffc8;color:#c9ffe9;box-shadow:0 0 10px #00ff9d66}
+#vcChat{position:fixed;right:26px;bottom:270px;width:330px;display:flex;flex-direction:column;gap:4px;pointer-events:none;font:15px Outfit,sans-serif}
+#vcChat .m{background:#0b1428cc;border-left:3px solid var(--c,#5ff2ff);border-radius:6px;padding:5px 9px;color:#eafcff;transition:opacity .4s}
+#vcChat .m b{color:var(--c,#5ff2ff);margin-right:6px}
+#vcChat .m.old{opacity:0}
+#vcChatIn{pointer-events:auto;font:15px Outfit,sans-serif;color:#fff;background:#04101fee;border:1.5px solid #ff5fb8;border-radius:8px;padding:7px 10px}
 @media (prefers-reduced-motion:reduce){#vcStars.flash i.on,#vcHp.low #vcHpFill{animation:none}.vcToast{transition:none}}
 '''
 
@@ -104,7 +114,12 @@ HTML = r'''
 <div class="hud" id="vcDock">
  <div id="vcHelp" class="vcPanel neon-teal" hidden><h4 class="rf">Controls</h4><kbd>WASD</kbd> move / drive · <kbd>Mouse</kbd> look<br><kbd>Left click</kbd> shoot / punch · <kbd>Right click</kbd> aim<br><kbd>1–5</kbd> / wheel weapons · <kbd>E</kbd> enter, doors, shops<br><kbd>R</kbd> rob the register (inside, armed)<br><kbd>Shift</kbd> run · <kbd>Space</kbd> jump / handbrake · <kbd>M</kbd> map</div>
  <div id="vcVeh" class="vcPanel neon-teal" hidden><h4 class="rf">My vehicles</h4><div id="vcVehList"></div></div>
- <div class="row"><button id="vcHelpBtn" aria-expanded="false">Controls</button><button id="vcVehBtn" aria-expanded="false">Vehicles</button></div></div>
+ <div id="vcMp" class="vcPanel neon-teal" hidden><h4 class="rf">Online</h4>
+  <label for="vcMpName">Your name</label><input id="vcMpName" maxlength="16" autocomplete="off" placeholder="Player">
+  <label for="vcMpChar">Play as</label><select id="vcMpChar"><option value="jason">Jason</option><option value="lucia">Lucia</option></select>
+  <button id="vcMpGo" class="go">Join the shared city</button><div id="vcMpStatus">Everyone on the browser and Unity versions shares one city. <kbd>T</kbd> to chat once you're in.</div></div>
+ <div class="row"><button id="vcHelpBtn" aria-expanded="false">Controls</button><button id="vcVehBtn" aria-expanded="false">Vehicles</button><button id="vcMpBtn" aria-expanded="false">Online</button></div></div>
+<div class="hud" id="vcChat"></div>
 <div class="hud neon-pink" id="vcPrompt"><span class="key rf" id="vcKey">E</span><span id="vcPromptT"></span></div>
 <div class="hud" id="vcSpeedo"><svg viewBox="0 0 230 230" width="230" height="230"><defs><filter id="vcGlow"><feGaussianBlur stdDeviation="3"/></filter></defs>
  <path d="M40 180 A95 95 0 1 1 190 180" fill="none" stroke="#ffffff1c" stroke-width="10" stroke-linecap="round"/>
@@ -147,9 +162,53 @@ window.vcCar=function(json){const c=JSON.parse(json);if(!c)return;const mph=Math
  $('#vcGear').textContent=c.rev?'R':km<1?'N':km<25?'1':km<50?'2':km<85?'3':km<125?'4':'5';
  $('#vcCarHp').textContent='Car '+Math.round(c.hp)+'%';};
 window.vcToast=toast;
-function panel(btn,id){const p=$(id),open=p.hidden;['#vcHelp','#vcVeh'].forEach(x=>$(x).hidden=true);['#vcHelpBtn','#vcVehBtn'].forEach(x=>$(x).setAttribute('aria-expanded','false'));
- p.hidden=!open;$(btn).setAttribute('aria-expanded',String(open));$('#unity-canvas').focus();}
-$('#vcHelpBtn').onclick=()=>panel('#vcHelpBtn','#vcHelp');$('#vcVehBtn').onclick=()=>panel('#vcVehBtn','#vcVeh');
+function panel(btn,id){const p=$(id),open=p.hidden;['#vcHelp','#vcVeh','#vcMp'].forEach(x=>$(x).hidden=true);['#vcHelpBtn','#vcVehBtn','#vcMpBtn'].forEach(x=>$(x).setAttribute('aria-expanded','false'));
+ p.hidden=!open;$(btn).setAttribute('aria-expanded',String(open));if(id!=='#vcMp')$('#unity-canvas').focus();}
+$('#vcHelpBtn').onclick=()=>panel('#vcHelpBtn','#vcHelp');$('#vcVehBtn').onclick=()=>panel('#vcVehBtn','#vcVeh');$('#vcMpBtn').onclick=()=>panel('#vcMpBtn','#vcMp');
+// ---- multiplayer: the browser game's shared-world server (server.js, Socket.IO). Multiplayer.cs draws the other
+// players; this page owns the connection, the lobby panel and chat.
+const MP_URL='https://vice-city-multiplayer-lux2.onrender.com';
+let mpSock=null,mpIn=false;
+const U=(m,a)=>{if(window.unityInstance)window.unityInstance.SendMessage('Multiplayer',m,a===undefined?'':a)};
+const capture=on=>U('SetCapture',on?'on':'off');      // let the page's text boxes receive keys
+try{$('#vcMpName').value=localStorage.getItem('vcMpName')||''}catch(e){}
+['#vcMpName','#vcMpChar'].forEach(q=>{$(q).addEventListener('focus',()=>capture(false));$(q).addEventListener('blur',()=>capture(true))});
+const mpStatus=t=>$('#vcMpStatus').textContent=t;
+function chatLine(m){const d=document.createElement('div');d.className='m';const c=Number(m.color||0x5ff2ff);d.style.setProperty('--c','#'+c.toString(16).padStart(6,'0'));
+ const b=document.createElement('b');b.textContent=m.from||m.name||'Player';d.append(b,document.createTextNode(String(m.text||'')));const box=$('#vcChat');box.append(d);
+ while(box.children.length>6)box.firstChild.remove();setTimeout(()=>d.classList.add('old'),14000);setTimeout(()=>d.remove(),14500)}
+function mpConnect(){
+ const name=($('#vcMpName').value||'Player').trim().slice(0,16)||'Player',ch=$('#vcMpChar').value;try{localStorage.setItem('vcMpName',name)}catch(e){}
+ if(mpSock){mpSock.disconnect();mpSock=null;mpIn=false;U('OnLeftWorld');$('#vcMpGo').textContent='Join the shared city';$('#vcMpBtn').classList.remove('on');mpStatus('You left the shared city.');return}
+ mpStatus('Connecting… the server sleeps when nobody plays, so the first join can take up to a minute.');
+ const start=()=>{const s=window.io(MP_URL,{transports:['websocket','polling'],reconnection:true,reconnectionDelay:1000,reconnectionDelayMax:8000});mpSock=s;
+  $('#vcMpGo').textContent='Leave the shared city';
+  s.on('connect',()=>{mpStatus('Connected. Joining…');s.emit('join-world',{name,char:ch})});
+  s.on('connect_error',()=>mpStatus('Still waking the server up… retrying.'));
+  s.on('disconnect',r=>{if(mpIn)toast('Connection lost — reconnecting…',3000)});
+  s.on('room-full',()=>mpStatus('The city is full right now. Try again in a moment.'));
+  s.on('room-error',d=>mpStatus((d&&d.message)||'Could not join.'));
+  s.on('online-count',d=>{if(mpIn)mpStatus((d&&d.count)+' player(s) online. T to chat.')});
+  s.on('world-joined',d=>{const first=!mpIn;mpIn=true;$('#vcMpBtn').classList.add('on');U('OnJoined',JSON.stringify({players:d.players||[],count:d.count||1,name,ch}));
+   mpStatus((d.count||1)+' player(s) online. T to chat.');if(first)toast('Online · '+(d.count||1)+' player(s) in the city · T to chat',4500);$('#unity-canvas').focus()});
+  s.on('player-joined',d=>{if(d&&d.player){U('OnUpsert',JSON.stringify(d.player));toast((d.player.name||'A player')+' joined the city',2500)}});
+  s.on('state-update',d=>{if(d&&d.player)U('OnUpsert',JSON.stringify(d.player))});
+  s.on('player-left',d=>{if(d){U('OnLeft',d.id);if(d.name)toast(d.name+' left the city',2500)}});
+  s.on('chat',chatLine);
+  s.on('chat-reject',()=>chatLine({from:'System',text:'Slow down — one message every second or so.',color:0xff6b6b}));
+  s.on('server-shutdown',d=>toast((d&&d.message)||'Server restarting — you will reconnect automatically',5000));};
+ if(window.io)return start();
+ const sc=document.createElement('script');sc.src=MP_URL+'/socket.io/socket.io.js';sc.onload=start;
+ sc.onerror=()=>{mpStatus('Could not reach the multiplayer server. It may still be waking up — try again in a minute.');sc.remove()};document.head.appendChild(sc);}
+$('#vcMpGo').onclick=mpConnect;
+setInterval(()=>{if(mpSock&&mpSock.connected)mpSock.emit('ping-alive')},5000);
+window.vcMpSend=json=>{if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('player-state',JSON.parse(json))};
+window.vcMpOnline=()=>mpIn?1:0;
+window.vcMpChat=()=>{if(!mpIn||$('#vcChatIn'))return;const i=document.createElement('input');i.id='vcChatIn';i.maxLength=140;i.placeholder='Say something… (Enter to send, Esc to cancel)';
+ $('#vcChat').append(i);capture(false);setTimeout(()=>i.focus(),0);
+ const close=()=>{i.remove();capture(true);$('#unity-canvas').focus()};
+ i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){const t=i.value.trim();if(t&&mpSock&&mpSock.connected)mpSock.emit('chat',{text:t});close()}else if(e.key==='Escape')close()});
+ i.addEventListener('blur',()=>{if(document.body.contains(i))close()});};
 '''
 
 LOADER = r'''
