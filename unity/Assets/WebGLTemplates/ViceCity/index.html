@@ -198,6 +198,7 @@ function mpConnect(){
   s.on('state-update',d=>{if(d&&d.player)U('OnUpsert',JSON.stringify(d.player))});
   s.on('player-left',d=>{if(d){U('OnLeft',d.id);if(d.name)toast(d.name+' left the city',2500)}});
   s.on('chat',chatLine);
+  s.on('pvp-hit',d=>{if(d)U('OnPvpHit',JSON.stringify(d))});
   s.on('chat-reject',()=>chatLine({from:'System',text:'Slow down — one message every second or so.',color:0xff6b6b}));
   s.on('server-shutdown',d=>toast((d&&d.message)||'Server restarting — you will reconnect automatically',5000));};
  if(window.io)return start();
@@ -207,6 +208,8 @@ $('#vcMpGo').onclick=mpConnect;
 setInterval(()=>{if(mpSock&&mpSock.connected)mpSock.emit('ping-alive')},5000);
 window.vcMpSend=json=>{if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('player-state',JSON.parse(json))};
 window.vcMpOnline=()=>mpIn?1:0;
+window.vcMpHit=(t,dmg,k)=>{if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('pvp-hit',{target:t,dmg,kind:k})};
+window.vcMpDown=by=>{if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('pvp-down',{by})};
 window.vcMpChat=()=>{if(!mpIn||$('#vcChatIn'))return;const i=document.createElement('input');i.id='vcChatIn';i.maxLength=140;i.placeholder='Say something… (Enter to send, Esc to cancel)';
  $('#vcChat').append(i);capture(false);setTimeout(()=>i.focus(),0);
  const close=()=>{i.remove();capture(true);$('#unity-canvas').focus()};

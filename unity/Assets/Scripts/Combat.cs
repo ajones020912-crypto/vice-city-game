@@ -136,6 +136,13 @@ public class Combat : MonoBehaviour
             float sp = w.spread;
             var d = new Vector3(camD.x + (Random.value - .5f) * sp * 2, camD.y + (Random.value - .5f) * sp * 2, camD.z + (Random.value - .5f) * sp * 2).normalized;
             var r = CastRay(o, d, 110, true);
+            // online players along the shot (closer than whatever else it hit)
+            if (Multiplayer.Online && Multiplayer.Instance && Multiplayer.Instance.RayPeer(o, d, r.t, out float pt, out string pid, out var php))
+            {
+                FX.Tracer(muzzle, php); Gore.Shot(php, d, false, .8f);
+                Multiplayer.Instance.ReportHit(pid, w.dmg * .6f, "gun");
+                continue;
+            }
             var hp = o + d * r.t;
             FX.Tracer(muzzle, hp);
             if (r.kind == "ped")
