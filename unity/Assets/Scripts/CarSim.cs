@@ -24,6 +24,7 @@ public class CarSim
 
     public static Func<float, float, float> Surface;   // game-space ground height (heightAt)
     public static float WaterLevel = -0.35f, WorldHalf = 8000f;
+    public static float GripMul = 1f;   // wet roads (Weather.cs)
 
     readonly float[,] circles = new float[3, 2];
 
@@ -60,7 +61,7 @@ public class CarSim
         vf += a * dt; lastAcc = a;
 
         float slip = Mathf.Abs(vl) / (Mathf.Abs(vf) + 3f);
-        float gr = t.grip * (hb > 0 && Mathf.Abs(vf) > 3f ? .13f : 1f) / (1f + slip * 1.1f) / (wetDrag > 1f ? 1.3f : 1f);
+        float gr = t.grip * GripMul * (hb > 0 && Mathf.Abs(vf) > 3f ? .13f : 1f) / (1f + slip * 1.1f) / (wetDrag > 1f ? 1.3f : 1f);
         vl *= Mathf.Exp(-gr * dt);
         float maxS = t.steer / (1f + Mathf.Abs(vf) * .08f);
         steer += (steerIn * maxS - steer) * Mathf.Min(1f, dt * 7f);
