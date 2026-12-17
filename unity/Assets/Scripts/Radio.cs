@@ -13,20 +13,24 @@ public class Radio : MonoBehaviour
     [DllImport("__Internal")] static extern void VC_RadioPlay(string url, float vol);
     [DllImport("__Internal")] static extern void VC_RadioStop();
     [DllImport("__Internal")] static extern void VC_RadioVolume(float vol);
+    [DllImport("__Internal")] static extern void VC_RadioWheel(string json);
+    [DllImport("__Internal")] static extern void VC_RadioNow(string json);
     const bool LiveOK = true;
 #else
+    static void VC_RadioWheel(string json) { }
+    static void VC_RadioNow(string json) { }
     static void VC_RadioPlay(string url, float vol) { }
     static void VC_RadioStop() { }
     static void VC_RadioVolume(float vol) { }
     const bool LiveOK = false;
 #endif
-    class Live { public string name, url; public bool failed; }
+    class Live { public string name, url, genre, color; public bool failed; }
     static readonly List<Live> LiveStations = new List<Live>
     {
-        new Live { name = "Underground 80s · SomaFM", url = "https://ice1.somafm.com/u80s-128-mp3" },
-        new Live { name = "Vaporwaves · SomaFM", url = "https://ice1.somafm.com/vaporwaves-128-mp3" },
-        new Live { name = "Fluid (instrumental hip hop) · SomaFM", url = "https://ice1.somafm.com/fluid-128-mp3" },
-        new Live { name = "Groove Salad · SomaFM", url = "https://ice1.somafm.com/groovesalad-128-mp3" },
+        new Live { name = "Underground 80s", genre = "80s new wave · SomaFM", color = "#ff4fa3", url = "https://ice1.somafm.com/u80s-128-mp3" },
+        new Live { name = "Vaporwaves", genre = "Vaporwave · SomaFM", color = "#b47bff", url = "https://ice1.somafm.com/vaporwaves-128-mp3" },
+        new Live { name = "Fluid", genre = "Instrumental hip hop · SomaFM", color = "#ffb347", url = "https://ice1.somafm.com/fluid-128-mp3" },
+        new Live { name = "Groove Salad", genre = "Chill electronic · SomaFM", color = "#5ff2a8", url = "https://ice1.somafm.com/groovesalad-128-mp3" },
     };
 
     // Country: the most-voted country stations from the Radio Browser directory (radio-browser.info), fetched at
@@ -49,7 +53,7 @@ public class Radio : MonoBehaviour
                 if (added >= CountryStations || string.IsNullOrEmpty(st.url_resolved) || !st.url_resolved.StartsWith("https://")) continue;
                 string n = (st.name ?? "Country").Trim(); if (n.Length > 34) n = n.Substring(0, 34).Trim() + "…";
                 if (!seen.Add(n.ToLowerInvariant())) continue;
-                LiveStations.Add(new Live { name = n + " · Country", url = st.url_resolved }); added++;
+                LiveStations.Add(new Live { name = n, genre = "Country", color = new[] { "#e8a25a", "#d9774b", "#f2c46b", "#c98b52", "#e6b37a" }[added % 5], url = st.url_resolved }); added++;
             }
             if (dial >= before) dial += added;          // stay on the same generated station / off
             Debug.Log("[Radio] added " + added + " country stations");
@@ -57,12 +61,12 @@ public class Radio : MonoBehaviour
     }
     int dial;            // 0..live-1 live stations, then generated ones, then off
     bool liveOn; float liveVol = -1;
-    class Station { public string name; public int bpm, root; public bool minor; public int[] progA, progB; public string style; public AudioClip clip; }
+    class Station { public string name, genre, color; public int bpm, root; public bool minor; public int[] progA, progB; public string style; public AudioClip clip; }
     static readonly Station[] Stations =
     {
-        new Station { name = "Neon Tide 88.4", style = "synth", bpm = 104, root = 45, minor = true, progA = new[] { 0, 5, 2, 6 }, progB = new[] { 5, 3, 0, 4 } },
-        new Station { name = "Palmline House 101.9", style = "house", bpm = 122, root = 48, minor = true, progA = new[] { 0, 0, 5, 6 }, progB = new[] { 3, 4, 0, 6 } },
-        new Station { name = "Harbor Lo-Fi 94.2", style = "lofi", bpm = 82, root = 50, minor = false, progA = new[] { 1, 4, 0, 5 }, progB = new[] { 3, 2, 1, 4 } },
+        new Station { name = "Neon Tide 88.4", genre = "Synthwave · in-game", color = "#4fe8ff", style = "synth", bpm = 104, root = 45, minor = true, progA = new[] { 0, 5, 2, 6 }, progB = new[] { 5, 3, 0, 4 } },
+        new Station { name = "Palmline House 101.9", genre = "House · in-game", color = "#ff7a59", style = "house", bpm = 122, root = 48, minor = true, progA = new[] { 0, 0, 5, 6 }, progB = new[] { 3, 4, 0, 6 } },
+        new Station { name = "Harbor Lo-Fi 94.2", genre = "Lo-fi beats · in-game", color = "#8fb8ff", style = "lofi", bpm = 82, root = 50, minor = false, progA = new[] { 1, 4, 0, 5 }, progB = new[] { 3, 2, 1, 4 } },
     };
     AudioSource src; bool wasIn;
     const int RATE = 22050;
@@ -77,25 +81,63 @@ public class Radio : MonoBehaviour
     int DialSize => LiveCount + Stations.Length + 1;              // + off
     string Name(int d) => d < LiveCount ? LiveStations[d].name : d < LiveCount + Stations.Length ? Stations[d - LiveCount].name : null;
 
+    // ---- the radio wheel: tap Q for the next station; hold Q to open the wheel (time slows, the camera holds still),
+    // point at a station with the mouse or A / D, let go to tune in. The page draws it (index.html vcRadioWheel).
+    public static bool WheelOpen { get; private set; }
+    float qHeld = -1; int wheelSel; Vector2 aim; string lastWheel;
+    string Genre(int d) => d < LiveCount ? LiveStations[d].genre : d < LiveCount + Stations.Length ? Stations[d - LiveCount].genre : "";
+    string Color(int d) => d < LiveCount ? LiveStations[d].color : d < LiveCount + Stations.Length ? Stations[d - LiveCount].color : "#8a94a6";
+    static string Q(string s) => "\"" + (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    string Entry(int d) => "{\"n\":" + Q(Name(d) ?? "Radio off") + ",\"g\":" + Q(Genre(d)) + ",\"c\":" + Q(Color(d)) + ",\"x\":" + (d < LiveCount && LiveStations[d].failed ? 1 : 0) + "}";
+    void PushWheel()
+    {
+        var sb = new System.Text.StringBuilder("{\"open\":").Append(WheelOpen ? 1 : 0).Append(",\"sel\":").Append(wheelSel).Append(",\"cur\":").Append(dial).Append(",\"items\":[");
+        for (int d = 0; d < DialSize; d++) { if (d > 0) sb.Append(','); sb.Append(Entry(d)); }
+        var j = sb.Append("]}").ToString(); if (j == lastWheel) return; lastWheel = j; VC_RadioWheel(j);
+    }
+    void Announce() => VC_RadioNow(Entry(dial));
+
     void Update()
     {
         var car = Vehicles.Instance ? Vehicles.Instance.PlayerCar : null;
         bool inVeh = car != null && GameState.alive;
-        if (inVeh && Input.GetKeyDown(KeyCode.Q))
+        if (inVeh && Input.GetKeyDown(KeyCode.Q)) qHeld = 0;
+        if (qHeld >= 0)
         {
-            dial = Next(dial);
-            var n = Name(dial); GameState.Toast(n == null ? "Radio off" : "Radio: " + n, 2200);
-            Tune();
+            qHeld += Time.unscaledDeltaTime;
+            if (!inVeh) { CloseWheel(); qHeld = -1; }
+            else if (!WheelOpen && qHeld > .22f) { WheelOpen = true; wheelSel = dial; aim = Vector2.zero; Time.timeScale = .3f; }
+            if (WheelOpen)
+            {
+                aim += new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 3f;
+                if (aim.magnitude > 1) aim = aim.normalized * Mathf.Min(aim.magnitude, 6);
+                if (aim.magnitude > 1.2f) { float a = Mathf.Atan2(aim.x, aim.y); if (a < 0) a += Mathf.PI * 2; wheelSel = Mathf.RoundToInt(a / (Mathf.PI * 2) * DialSize) % DialSize; }
+                if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow)) { wheelSel = (wheelSel + 1) % DialSize; aim = Vector2.zero; }
+                if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow)) { wheelSel = (wheelSel + DialSize - 1) % DialSize; aim = Vector2.zero; }
+                PushWheel();
+            }
+            if (Input.GetKeyUp(KeyCode.Q))
+            {
+                if (WheelOpen) { if (wheelSel != dial && !(wheelSel < LiveCount && LiveStations[wheelSel].failed)) { dial = wheelSel; Tune(); } Announce(); CloseWheel(); }
+                else { dial = Next(dial); Tune(); Announce(); }
+                qHeld = -1;
+            }
         }
         if (inVeh != wasIn)
         {
             wasIn = inVeh;
-            if (inVeh) { Tune(); var n = Name(dial); if (n != null) GameState.Toast("Radio: " + n + " · Q to change", 2600); }
-            else Silence();
+            if (inVeh) { Tune(); Announce(); }
+            else { Silence(); CloseWheel(); }
         }
         float vol = .55f * (1 - .25f * Weather.Rain);
         if (inVeh) src.volume = Mathf.Lerp(src.volume, vol, Time.deltaTime * 2);
         if (liveOn && Mathf.Abs(vol - liveVol) > .02f) { liveVol = vol; VC_RadioVolume(vol); }
+    }
+
+    void CloseWheel()
+    {
+        if (!WheelOpen) return;
+        WheelOpen = false; Time.timeScale = 1; PushWheel();
     }
 
     int Next(int d) { for (int i = 0; i < DialSize; i++) { d = (d + 1) % DialSize; if (d >= LiveCount || !LiveStations[d].failed) return d; } return DialSize - 1; }
@@ -127,7 +169,7 @@ public class Radio : MonoBehaviour
             if (LiveStations[i].url == url && !LiveStations[i].failed)
             {
                 LiveStations[i].failed = true;
-                if (liveOn && dial == i && wasIn) { GameState.Toast("Can't reach " + LiveStations[i].name + " — next station", 2200); dial = Next(dial); Tune(); }
+                if (liveOn && dial == i && wasIn) { GameState.Toast("Can't reach " + LiveStations[i].name + " — next station", 2200); dial = Next(dial); Tune(); Announce(); }
             }
     }
     public void OnStreamPlaying(string url) { }
