@@ -107,15 +107,15 @@ public class SideJobs : MonoBehaviour
 
         if (job == Job.None)
         {
-            if (car != null && GameState.alive)
+            if (car != null && GameState.alive && !car.sim.t.boat)
             {
                 string kind = car.tk == "taxi" ? "taxi fares" : car.tk == "van" ? "paramedic runs" : "deliveries";
                 Prompt = "[J] Start " + kind;
                 if (Input.GetKeyDown(KeyCode.J)) StartJob(car, p);
             }
             // race start rings
-            foreach (var g in startRings) g.SetActive(car != null);
-            if (car != null) for (int i = 0; i < raceStarts.Count; i++)
+            foreach (var g in startRings) g.SetActive(car != null && !car.sim.t.boat);
+            if (car != null && !car.sim.t.boat) for (int i = 0; i < raceStarts.Count; i++)
                     if (Vector2.Distance(p, raceStarts[i]) < 7) { StartRace(car, i); break; }
             return;
         }
