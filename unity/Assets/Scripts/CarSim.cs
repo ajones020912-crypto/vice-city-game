@@ -19,7 +19,8 @@ public class CarSim
     public float thr, steerIn, hb; // inputs
     public bool braking, playerDriven;
     public float hit;              // hardest wall impact (m/s) in the last Step, for crash damage
-    public float hitX, hitZ, hitNx, hitNz;   // where it hit (game space) and the surface normal, for dents
+    public float hitX, hitZ, hitNx, hitNz;
+    public float tyreMul = 1;      // spike strips pop the tyres (PoliceChase): less grip and pull until repaired   // where it hit (game space) and the surface normal, for dents
     public float Speed => Mathf.Sqrt(vx * vx + vz * vz);
 
     public static Func<float, float, float> Surface;   // game-space ground height (heightAt)
@@ -44,7 +45,7 @@ public class CarSim
         if (thr > 0)
         {
             if (vf < -.4f) a = 24f;
-            else a = (t.power * thr * Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Max(vf, 0f) / t.top, 2.3f)) + (vf < 6f ? 2.2f * thr : 0f)) / wetDrag;
+            else a = (t.power * tyreMul * thr * Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Max(vf, 0f) / t.top, 2.3f)) + (vf < 6f ? 2.2f * thr : 0f)) / wetDrag;
         }
         else if (thr < 0)
         {
@@ -61,7 +62,7 @@ public class CarSim
         vf += a * dt; lastAcc = a;
 
         float slip = Mathf.Abs(vl) / (Mathf.Abs(vf) + 3f);
-        float gr = t.grip * GripMul * (hb > 0 && Mathf.Abs(vf) > 3f ? .13f : 1f) / (1f + slip * 1.1f) / (wetDrag > 1f ? 1.3f : 1f);
+        float gr = t.grip * GripMul * (.4f + .6f * tyreMul) * (hb > 0 && Mathf.Abs(vf) > 3f ? .13f : 1f) / (1f + slip * 1.1f) / (wetDrag > 1f ? 1.3f : 1f);
         vl *= Mathf.Exp(-gr * dt);
         float maxS = t.steer / (1f + Mathf.Abs(vf) * .08f);
         steer += (steerIn * maxS - steer) * Mathf.Min(1f, dt * 7f);
