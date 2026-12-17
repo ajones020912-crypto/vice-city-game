@@ -191,6 +191,12 @@ public class Minimap : MonoBehaviour
             foreach (var g in Ms.GiverSpots) Blip(g.x, g.y, C("#ffe17a"), 10, false);
             if (Ms.Target.HasValue) Blip(Ms.Target.Value.x, Ms.Target.Value.y, C("#ff4f9a"), 11, true);
         }
+        var J = SideJobs.Instance;
+        if (J != null)
+        {
+            foreach (var r in J.RaceStarts) Blip(r.x, r.y, C("#4ff2ff"), 9, false);
+            if (J.Target.HasValue) Blip(J.Target.Value.x, J.Target.Value.y, J.TargetColor, 11, true);
+        }
         // north marker on the rim
         if (rotate)
         {

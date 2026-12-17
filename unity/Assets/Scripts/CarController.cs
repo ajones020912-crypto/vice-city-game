@@ -10,6 +10,7 @@ public class CarController : MonoBehaviour
     public string tk, mode = "parked", occ;   // mode: parked | traffic | player | cop | wreck
     public int color;
     public bool keep;
+    public System.Action<CarController, float> driver;   // a custom AI (SideJobs' street racers)
     public TrafficAI.AI ai;
     // damage (damageCar / explodeCar): hp from the car type, burning for 22 s after it explodes, wreck removed after 30 s
     public float hp = 100, fire, wreckT, smokeT;
