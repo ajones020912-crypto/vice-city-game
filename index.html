@@ -6598,6 +6598,7 @@ function mpConnect(){
   mpSocket.on('player-left',d=>{mpRemove(d.id);if(mpActive&&d.name)toast('🌐 '+d.name+' left the city',2500)});
   mpSocket.on('state-update',d=>{if(d?.id)mpUpsert(d.id,d.player)});
   mpSocket.on('chat',m=>mpChat(m));
+  mpSocket.on('pvp-hit',d=>{if(!d||!pl.alive)return;hurtPlayer(d.dmg);if(!pl.alive)mpSocket.emit('pvp-down',{by:d.from})});
   mpSocket.on('chat-reject',()=>mpChat({from:'System',text:'Slow down — one message every second or so.',color:0xff6b6b}));
   mpSocket.on('server-shutdown',d=>toast(d?.message||'Server restarting — you will reconnect automatically',5000));
  };

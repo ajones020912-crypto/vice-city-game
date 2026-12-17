@@ -525,6 +525,29 @@ io.on('connection', (socket) => {
     log.debug(`chat ${p.name}: ${text}`);
   });
 
+  // ---- player vs player ---------------------------------------------------
+  // A shooter reports a hit on another player; the server checks they are close enough (and rate-limits it) and
+  // forwards the damage to the target, who applies it. When the target goes down, everyone hears who did it.
+  socket.on('pvp-hit', (payload = {}) => {
+    const p = players.get(socket.id);
+    const target = players.get(String(payload.target || ''));
+    if (!p || !target || target.id === p.id) return;
+    const now = Date.now();
+    p.pvpWindow = p.pvpWindow && now - p.pvpWindow.t < 1000 ? p.pvpWindow : { t: now, n: 0 };
+    if (++p.pvpWindow.n > 12) return;
+    if (Math.hypot(p.x - target.x, p.z - target.z) > 140) return;
+    const dmg = Math.max(0, Math.min(40, Number(payload.dmg) || 0));
+    if (!dmg) return;
+    const sock = io.sockets.sockets.get(target.id);
+    if (sock) sock.emit('pvp-hit', { from: p.id, name: p.name, dmg, kind: String(payload.kind || 'gun').slice(0, 12) });
+  });
+  socket.on('pvp-down', (payload = {}) => {
+    const p = players.get(socket.id);
+    const by = players.get(String(payload.by || ''));
+    if (!p) return;
+    io.emit('chat', { id: crypto.randomBytes(4).toString('hex'), from: 'City', color: 0xff4f6d, text: by ? `${by.name} wasted ${p.name}` : `${p.name} was wasted`, ts: Date.now() });
+  });
+
   // ---- heartbeat / keep-alive ---------------------------------------------
   socket.on('ping-alive', () => {
     const p = players.get(socket.id);
