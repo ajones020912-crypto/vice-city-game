@@ -222,6 +222,7 @@ public class Hud : MonoBehaviour
         string pr = null;
         if (!string.IsNullOrEmpty(Interiors.Prompt)) pr = Interiors.Prompt;
         else if (v.PlayerCar == null && v.NearCar != null) pr = "[E] Enter " + v.NearCar.sim.t.name;
+        else if (!string.IsNullOrEmpty(SideJobs.Prompt)) pr = SideJobs.Prompt;
         if (Shops.Instance && Shops.Instance.Open) pr = null;
         return pr;
     }

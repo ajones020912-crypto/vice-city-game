@@ -189,9 +189,10 @@ public class Vehicles : MonoBehaviour
                 s.steerIn = (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0) - (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0);
                 s.hb = Input.GetKey(KeyCode.Space) ? 1 : 0;
             }
+            else if (c.driver != null) c.driver(c, dt);
             else if (c.ai != null && !c.dead) TrafficAI.Control(c, dt, px, pz, onFoot);
             else { s.thr = 0; s.steerIn = 0; if (c.occ == null) s.hb = s.Speed < 8f ? 1 : 0; }
-            if (c == PlayerCar || c.ai != null || s.Speed > .05f || s.thr != 0)
+            if (c == PlayerCar || c.ai != null || c.driver != null || s.Speed > .05f || s.thr != 0)
             {
                 s.Step(dt);
                 if (s.hit > 1f) c.Crumple(s.hit, s.hitX, s.hitZ, s.hitNx, s.hitNz, true);
