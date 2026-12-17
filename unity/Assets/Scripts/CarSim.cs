@@ -10,6 +10,7 @@ public class CarType
     public string key, name;
     public float L, W, wb, wr, mass, power, top, grip, steer, hp;
     public string[] colors;
+    public bool boat;
 }
 
 public class CarSim
@@ -32,9 +33,52 @@ public class CarSim
     // ground under (px, pz) for this car: the terrain, or an expressway deck within reach of its height
     float G(float px, float pz) => Expressways.Ground(px, pz, y);
 
+    public float bobPitch, bobRoll;   // boats: wave motion, read by CarController.Place
+
+    // boats: thrust and water drag, the hull grips sideways like a keel, it rides the waves at the water line, and
+    // runs aground (heavy drag, no thrust) in shallows; the same building boxes stop it at the shore
+    void BoatStep(float dt)
+    {
+        float sn = Mathf.Sin(h), cs = Mathf.Cos(h);
+        vf = vx * sn + vz * cs; vl = vx * cs - vz * sn;
+        float depth = WaterLevel - Surface(x, z);
+        bool afloat = depth > .45f;
+        float a = afloat ? (thr > 0 ? t.power * thr * Mathf.Max(0, 1 - Mathf.Pow(Mathf.Max(vf, 0) / t.top, 2)) : thr < 0 ? t.power * .45f * thr : 0) : 0;
+        a -= vf * Mathf.Abs(vf) * .006f + vf * (afloat ? .25f : 3.5f);
+        vf += a * dt;
+        vl *= Mathf.Exp(-(afloat ? 2.2f : 8f) * dt);
+        float yrT = steerIn * t.steer * Mathf.Clamp(Mathf.Abs(vf) / 6f, 0, 1.4f) * Mathf.Sign(vf == 0 ? 1 : vf) * 1.6f;
+        yr += (yrT - yr) * Mathf.Min(1f, dt * 3f);
+        h += yr * dt;
+        sn = Mathf.Sin(h); cs = Mathf.Cos(h);
+        vx = vf * sn + vl * cs; vz = vf * cs - vl * sn;
+        x += vx * dt; z += vz * dt;
+        // ride on the water: bob with the waves, bow lifts as it planes, lean into turns
+        float tm = Time.time, sea = .12f + .1f * Weather.Rain;
+        float targetY = Mathf.Max(Surface(x, z) + .3f, WaterLevel + Mathf.Sin(tm * 1.3f + x * .05f) * sea);
+        y = Mathf.Lerp(y, targetY, Mathf.Min(1, dt * 4));
+        bobPitch = Mathf.Lerp(bobPitch, -Mathf.Clamp(vf / t.top, 0, 1) * .12f + Mathf.Sin(tm * 1.7f + z * .07f) * sea * .3f, dt * 3);
+        bobRoll = Mathf.Lerp(bobRoll, -yr * .12f + Mathf.Sin(tm * 1.1f + x * .06f) * sea * .25f, dt * 3);
+        wheelRot = 0; braking = false;
+        hit = 0; float r = t.W / 2f;
+        Circles();
+        for (int k = 0; k < 3; k++)
+        {
+            float px = circles[k, 0], pz = circles[k, 1];
+            foreach (var col in WorldColliders.Query(px, pz, r + 1f))
+            {
+                if (!WorldColliders.CircleBox(px, pz, r, col, out float nx, out float nz, out float pen)) continue;
+                x += nx * pen; z += nz * pen;
+                float vn = vx * nx + vz * nz;
+                if (vn < 0) { vx -= 1.4f * vn * nx; vz -= 1.4f * vn * nz; if (-vn > hit) { hit = -vn; hitX = px - nx * r; hitZ = pz - nz * r; hitNx = nx; hitNz = nz; } }
+            }
+        }
+    }
+
     public void Step(float dt)
     {
         if (Surface == null) return;
+        if (t.boat) { BoatStep(dt); return; }
         float oldX = x, oldZ = z;
         float sn = Mathf.Sin(h), cs = Mathf.Cos(h);
         vf = vx * sn + vz * cs; vl = vx * cs - vz * sn;

@@ -226,6 +226,7 @@ public class CarController : MonoBehaviour
         if (sim == null) return;
         transform.position = new Vector3(-sim.x, sim.y, sim.z);
         transform.rotation = Quaternion.Euler(0, -sim.h * Mathf.Rad2Deg, 0);
+        if (sim.t.boat) transform.rotation *= Quaternion.Euler(sim.bobPitch * Mathf.Rad2Deg, 0, sim.bobRoll * Mathf.Rad2Deg);
         if (box) { box.size = new Vector3(sim.t.W, 1.4f, sim.t.L); box.center = new Vector3(0, .75f, 0); }
         float spinDeg = sim.wheelRot * Mathf.Rad2Deg, steerDeg = -sim.steer * Mathf.Rad2Deg;
         foreach (var w in spin) w.t.localRotation = w.rest * Quaternion.Euler(spinDeg, 0, 0);

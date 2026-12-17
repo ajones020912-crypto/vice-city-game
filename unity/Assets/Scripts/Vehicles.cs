@@ -62,16 +62,60 @@ public class Vehicles : MonoBehaviour
         var roads = await GetText(root + "ai/roads.json");
         if (roads != null) RoadNet.Load(roads); else Debug.LogError("roads.json missing");
         foreach (var p in file.parked) Spawn(p.tk, Convert.ToInt32(p.color, 16), p.x, p.y, p.z, p.h, "parked");
+        // speedboats (an original model): moored where deep water meets the shore near the city
+        types["speedboat"] = new CarType { key = "speedboat", name = "Speedboat", L = 6.2f, W = 2.3f, wb = 3f, wr = .3f, mass = 1300, power = 10, top = 27, grip = 1, steer = .7f, hp = 140,
+            colors = new[] { "1f5fbf", "d93a3a", "f2f2f2", "1a8f7a", "f0b429" }, boat = true };
+        SpawnBoats();
         ready = true;
+    }
+
+    void SpawnBoats()
+    {
+        if (CarSim.Surface == null) return;
+        var spots = new List<Vector2>();
+        float cx = player ? -player.position.x : 0, cz = player ? player.position.z : 0;
+        for (float r = 120; r < 2400 && spots.Count < 8; r += 40)
+            for (int k = 0; k < 48 && spots.Count < 8; k++)
+            {
+                float a = k * Mathf.PI * 2 / 48 + r * .01f, x = cx + Mathf.Cos(a) * r, z = cz + Mathf.Sin(a) * r;
+                if (CarSim.WaterLevel - CarSim.Surface(x, z) < 1.6f) continue;
+                // a mooring: deep water here with dry land within 12 m
+                Vector2 land = Vector2.zero; bool found = false;
+                for (int j = 0; j < 12 && !found; j++) { float b = j * Mathf.PI / 6; float lx = x + Mathf.Cos(b) * 12, lz = z + Mathf.Sin(b) * 12; if (CarSim.Surface(lx, lz) > CarSim.WaterLevel + .3f) { land = new Vector2(lx, lz); found = true; } }
+                if (!found) continue;
+                bool close = false; foreach (var q in spots) if ((q - new Vector2(x, z)).sqrMagnitude < 220 * 220) close = true;
+                if (close) continue;
+                spots.Add(new Vector2(x, z));
+                float h = Mathf.Atan2(x - land.x, z - land.y);   // bow away from the shore
+                var t = types["speedboat"];
+                var b2 = Spawn("speedboat", Convert.ToInt32(t.colors[spots.Count % t.colors.Length], 16), x, CarSim.WaterLevel, z, h, "parked");
+                if (b2 != null) b2.keep = true;
+            }
+    }
+
+    // nearest dry ground to (x, z) within ~20 m, for stepping off a boat
+    public static bool Shore(float x, float z, out Vector2 land)
+    {
+        for (float r = 2; r <= 20; r += 2)
+            for (int j = 0; j < 16; j++)
+            {
+                float b = j * Mathf.PI / 8, lx = x + Mathf.Cos(b) * r, lz = z + Mathf.Sin(b) * r;
+                if (CarSim.Surface(lx, lz) > CarSim.WaterLevel + .25f)
+                {
+                    bool bad = false; foreach (var col in WorldColliders.Query(lx, lz, 1f)) if (WorldColliders.CircleBox(lx, lz, .45f, col, out _, out _, out _)) bad = true;
+                    if (!bad) { land = new Vector2(lx, lz); return true; }
+                }
+            }
+        land = Vector2.zero; return false;
     }
 
     // realistic models (Realism on): car type -> StreamingAssets/World/real/cars/<file>.glb (see its CREDITS.txt)
     static readonly Dictionary<string, string> RealCars = new Dictionary<string, string> { ["sports"] = "supercar_gen", ["rareCoupe"] = "supercar_gen",
-        ["sedan"] = "sedan_gen", ["taxi"] = "taxi_gen", ["suv"] = "suv_gen" };
+        ["sedan"] = "sedan_gen", ["taxi"] = "taxi_gen", ["suv"] = "suv_gen", ["speedboat"] = "speedboat_gen" };
 
     Task<GltfImport> Model(string tk)
     {
-        string file = Realism.On && RealCars.TryGetValue(tk, out var rf) ? "real/cars/" + rf : "ai/cars/" + tk;
+        string file = (Realism.On || tk == "speedboat") && RealCars.TryGetValue(tk, out var rf) ? "real/cars/" + rf : "ai/cars/" + tk;
         if (!models.TryGetValue(file, out var task)) models[file] = task = LoadModel(file, tk);
         return task;
     }
@@ -478,6 +522,7 @@ public class Vehicles : MonoBehaviour
             foreach (var col in WorldColliders.Query(x, z, 1f)) if (WorldColliders.CircleBox(x, z, .45f, col, out _, out _, out _)) bad = true;
             if (!bad) { gx = x; gz = z; break; }
         }
+        if (s.t.boat && Shore(s.x, s.z, out var land)) { gx = land.x; gz = land.y; }
         float gy = CarSim.Surface(gx, gz);
         player.position = new Vector3(-gx, gy + 1.05f, gz);
         player.rotation = Quaternion.Euler(0, -s.h * Mathf.Rad2Deg, 0);
