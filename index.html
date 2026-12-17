@@ -1325,6 +1325,36 @@ const CITY_CUTS=(()=>{const c={v:{},h:{}},add=(o,k,a,b)=>(c[o][k]=c[o][k]||[]).p
  add('v',120,60,120);add('h',90,90,150);                         // the downtown park
  for(const [x,z] of CITY_SUPER){add('v',x,z-60,z+60);add('h',z,x-60,x+60)}
  for(const [o,k,a] of CITY_MERGE)add(o,k,a,a+60);return c})();
+// DOWNTOWN_V2: less of a grid downtown. Two diagonal avenues cross at a roundabout that fills one block, a curving
+// bayfront drive runs along the shore strip, and three 2x2 superblocks become parks (their inner streets close).
+// The avenues and the drive are paved ribbons you can drive on; buildings, palms and lamps in their way are cleared.
+const DT2={ring:{x:30,z:-180,rIn:10,rOut:21.5},diags:[[-270,120,180,-330],[-120,-330,330,120]],dhw:8,
+ parks:[[-240,210],[-240,-270],[240,-270]],bhw:7,blvd:null};
+function dt2Blvd(){if(DT2.blvd)return DT2.blvd;const pts=[];
+ for(let x=0;x<=900;x+=15){const e=Math.min(1,x/120,(900-x)/120),k=e*e*(3-2*e);let z=-330+k*(-42+16*Math.sin(x/95)-6*Math.sin(x/37));
+  for(let t=0;t<10&&typeof heightAt==='function'&&heightAt(x,z)<WL+.35;t++)z+=4;pts.push([x,z])}
+ return DT2.blvd=pts}
+function dt2SegDist(px,pz,ax,az,bx,bz){const dx=bx-ax,dz=bz-az,L2=dx*dx+dz*dz,t=Math.max(0,Math.min(1,((px-ax)*dx+(pz-az)*dz)/L2));return Math.hypot(px-ax-dx*t,pz-az-dz*t)}
+function dt2DiagEnds(d){const r=DT2.ring,[ax,az,bx,bz]=d,L=Math.hypot(bx-ax,bz-az),ux=(bx-ax)/L,uz=(bz-az)/L,ta=(r.x-ax)*ux+(r.z-az)*uz;
+ return [[ax,az,r.x-ux*r.rOut*.92,r.z-uz*r.rOut*.92],[r.x+ux*r.rOut*.92,r.z+uz*r.rOut*.92,bx,bz]].filter(s=>Math.hypot(s[2]-s[0],s[3]-s[1])>4)}
+// is (x,z) on new pavement? pad widens the test (props, parcels)
+function dt2Road(x,z,pad=0){const r=DT2.ring,dr=Math.hypot(x-r.x,z-r.z);if(dr<r.rOut+pad&&dr>r.rIn-pad)return true;
+ for(const d of DT2.diags)if(dt2SegDist(x,z,...d)<DT2.dhw+pad&&dr>r.rIn)return true;
+ const b=dt2Blvd();for(let i=1;i<b.length;i++)if(dt2SegDist(x,z,b[i-1][0],b[i-1][1],b[i][0],b[i][1])<DT2.bhw+pad)return true;return false}
+function dt2ParkBox(p){return [p[0]-60,p[1]-60,p[0]+60,p[1]+60]}
+function dt2CutRoads(){
+ // close the streets inside each park (the four boundary streets stay); the roundabout block keeps its streets
+ const out=[];for(const r of roads){let segs=[[r.a,r.b]];
+  for(const p of DT2.parks){const [x0,z0,x1,z1]=dt2ParkBox(p);const across=r.o==='v'?[x0,x1]:[z0,z1],along=r.o==='v'?[z0,z1]:[x0,x1];
+   if(!(r.c>across[0]+1&&r.c<across[1]-1))continue;const ns=[];
+   for(const [a,b] of segs){if(b<=along[0]||a>=along[1]){ns.push([a,b]);continue}if(a<along[0])ns.push([a,along[0]]);if(b>along[1])ns.push([along[1],b])}segs=ns}
+  if(segs.length===1&&segs[0][0]===r.a&&segs[0][1]===r.b){out.push(r);continue}
+  for(const [a,b] of segs)if(b-a>2)out.push(Object.assign({},r,{a,b,cross:[]}))}
+ roads.length=0;roads.push(...out)}
+function dt2ClearParcels(){for(let i=parcels.length-1;i>=0;i--){const p=parcels[i];let hit=false;
+  for(const pk of DT2.parks){const [x0,z0,x1,z1]=dt2ParkBox(pk);if(p.cx>x0&&p.cx<x1&&p.cz>z0&&p.cz<z1){hit=true;break}}
+  if(!hit)for(let u=0;u<=1&&!hit;u+=.25)for(let v=0;v<=1;v+=.25){const x=p.x0+(p.x1-p.x0)*u,z=p.z0+(p.z1-p.z0)*v;if(dt2Road(x,z,3)||Math.hypot(x-DT2.ring.x,z-DT2.ring.z)<DT2.ring.rOut+3){hit=true;break}}
+  if(hit)parcels.splice(i,1)}}
 function defineRoads(){
  const xr=[],zr=[];for(let i=-300;i<=300;i+=60)xr.push(i);for(let i=-330;i<=330;i+=60)zr.push(i);
  G.xr=xr;G.zr=zr;
@@ -1487,7 +1517,7 @@ const HH=(()=>{
  return{roads,blocks}
 })();
 for(let k=-8;k<=5;k++)CR_X.push(380+100*k);for(let j=0;j<=8;j++)CR_Z.push(1640+95*j);
-function buildNodes(){
+function buildNodes(){dt2CutRoads();
  const hs=roads.filter(r=>r.o==='h'),vs=roads.filter(r=>r.o==='v');
  for(const h of hs)for(const v of vs){if(v.c>=h.a&&v.c<=h.b&&h.c>=v.a&&h.c<=v.b){
   const n={id:nodes.length,x:v.c,z:h.c,h,v,sig:h.sig&&v.sig,off:(hash2(v.c,h.c)*28),edges:[]};nodes.push(n);h.cross.push({p:v.c,node:n,other:v});v.cross.push({p:h.c,node:n,other:h})}}
@@ -1879,7 +1909,7 @@ function bigMapProps(){
  for(let i=0;i<700;i++){const [cx,cz,rx,rz]=pick(FL_KEYS),a=rnd()*TAU,r=Math.sqrt(rnd())*.55,x=cx+Math.cos(a)*r*rx,z=cz+Math.sin(a)*r*rz;if(!land(x,z,4)||nearRoad(x,z,8))continue;grounded(palm,x,z,rr(.8,1.2))}
 }
 // AIRFIELD_CLEAR_V1: nothing grows or stands on the airfield (trees, lamps) so planes can land
-{const clearOf=fn=>function(x,z){if(airportMask(x,z)>.02)return;return fn.apply(this,arguments)};palm=clearOf(palm);oak=clearOf(oak);pine=clearOf(pine);rock=clearOf(rock);if(typeof lamp==='function')lamp=clearOf(lamp)}
+{const clearOf=fn=>function(x,z){if(airportMask(x,z)>.02||(typeof dt2Road==='function'&&dt2Road(x,z,1.5)))return;return fn.apply(this,arguments)};palm=clearOf(palm);oak=clearOf(oak);pine=clearOf(pine);rock=clearOf(rock);if(typeof lamp==='function')lamp=clearOf(lamp)}
 function buildLuxuryMarina(){
  // CALUSA COVE YACHT CLUB: a purpose-built marina on the western shore of Harbor Island.
  const cx=1835,cz=-1050,landY=Math.max(.25,heightAt(cx,cz));
@@ -2224,6 +2254,60 @@ function buildPlazasAndPromenade(){
    for(let t=-len/2+4;t<=len/2-4;t+=8.5){const ux=mx+(x1-x0)/len*t,uz=mz+(z1-z0)/len*t;palm(ux+px*5.2,uz+pz*5.2,.8);palm(ux-px*5.2,uz-pz*5.2,.8)}
    for(const t of[-len/4,len/4]){const ux=mx+(x1-x0)/len*t,uz=mz+(z1-z0)/len*t;lampPost(ux+px*3.9,uz+pz*3.9);bench(ux-px*3.6,uz-pz*3.6,ry+Math.PI/2)}}}
 }
+function dt2Build(){
+ const col=[1,1,1],white=[.93,.93,.9],yellow=[.95,.78,.3],y0=.06;
+ // a quad lying flat, wound so it faces up
+ const flat=(key,a,b,c,d,u0,v0,u1,v1,cl,y=y0)=>{const ux=b[0]-a[0],uz=b[1]-a[1],vx=c[0]-a[0],vz=c[1]-a[1];
+  const P=q=>[q[0],y,q[1]];if(uz*vx-ux*vz>0)B(key,(a[0]+c[0])/2,(a[1]+c[1])/2).quad(P(a),P(b),P(c),P(d),0,1,0,u0,v0,u1,v1,cl);
+  else B(key,(a[0]+c[0])/2,(a[1]+c[1])/2).quad(P(d),P(c),P(b),P(a),0,1,0,u0,v0,u1,v1,cl)};
+ // a paved ribbon along a polyline, with edge lines and a dashed centre line
+ const ribbon=(pts,hw,dashed)=>{let s=0;
+  for(let i=1;i<pts.length;i++){const [ax,az]=pts[i-1],[bx,bz]=pts[i],L=Math.hypot(bx-ax,bz-az);if(L<.01)continue;const nx=-(bz-az)/L,nz=(bx-ax)/L;
+   flat('asph',[ax+nx*hw,az+nz*hw],[bx+nx*hw,bz+nz*hw],[bx-nx*hw,bz-nz*hw],[ax-nx*hw,az-nz*hw],0,s/8,hw/3,(s+L)/8,col);
+   for(const e of[hw-.6,-(hw-.6)])flat('mark',[ax+nx*(e+.08),az+nz*(e+.08)],[bx+nx*(e+.08),bz+nz*(e+.08)],[bx+nx*(e-.08),bz+nz*(e-.08)],[ax+nx*(e-.08),az+nz*(e-.08)],0,0,1,1,white,y0+.008);
+   for(let t=0;t<L;t+=dashed?9:L){const t1=Math.min(L,t+(dashed?4.5:L)),ux=(bx-ax)/L,uz=(bz-az)/L,p=[ax+ux*t,az+uz*t],q=[ax+ux*t1,az+uz*t1];
+    flat('mark',[p[0]+nx*.1,p[1]+nz*.1],[q[0]+nx*.1,q[1]+nz*.1],[q[0]-nx*.1,q[1]-nz*.1],[p[0]-nx*.1,p[1]-nz*.1],0,0,1,1,yellow,y0+.008)}
+   s+=L}};
+ // ---- diagonal avenues (stop at the roundabout)
+ for(const d of DT2.diags)for(const [ax,az,bx,bz] of dt2DiagEnds(d))ribbon([[ax,az],[bx,bz]],DT2.dhw,true);
+ // ---- roundabout: paved ring, painted lane edges, a grass island with an original sculpture ("the Tide Sails")
+ const r=DT2.ring,N=56;
+ for(let i=0;i<N;i++){const a0=i/N*TAU,a1=(i+1)/N*TAU,c0=[Math.cos(a0),Math.sin(a0)],c1=[Math.cos(a1),Math.sin(a1)],P=(c,rr)=>[r.x+c[0]*rr,r.z+c[1]*rr];
+  flat('asph',P(c0,r.rOut),P(c1,r.rOut),P(c1,r.rIn),P(c0,r.rIn),0,0,1,1,col);
+  flat('mark',P(c0,r.rOut-.5),P(c1,r.rOut-.5),P(c1,r.rOut-.8),P(c0,r.rOut-.8),0,0,1,1,white,y0+.008);
+  if(i%2===0)flat('mark',P(c0,(r.rIn+r.rOut)/2+.1),P(c1,(r.rIn+r.rOut)/2+.1),P(c1,(r.rIn+r.rOut)/2-.1),P(c0,(r.rIn+r.rOut)/2-.1),0,0,1,1,white,y0+.008);
+  flat('plain',P(c0,r.rIn),P(c1,r.rIn),[r.x,r.z],[r.x,r.z],0,0,1,1,[.25,.46,.27],.2);
+  flat('plain',P(c0,r.rIn+.35),P(c1,r.rIn+.35),P(c1,r.rIn),P(c0,r.rIn),0,0,1,1,[.82,.8,.76],.22)}
+ addCol(r.x-3.2,r.z-3.2,r.x+3.2,r.z+3.2,9,'dt2-monument');
+ bakeG('plain',GEO.cyl6,r.x,.6,r.z,0,3.4,1.2,3.4,[.86,.85,.82]);
+ for(let k=0;k<3;k++){const a=k/3*TAU;bakeG('plain',GEO.box,r.x+Math.cos(a)*1.1,5.2,r.z+Math.sin(a)*1.1,a,.35,8.5,2.4,[.96,.96,.94],.18*Math.cos(a),.18*Math.sin(a))}
+ bakeG('neon',GEO.cyl6,r.x,1.25,r.z,0,3.6,.12,3.6,[.15,.95,.9]);
+ for(let k=0;k<6;k++){const a=k/6*TAU+.3;palm(r.x+Math.cos(a)*7,r.z+Math.sin(a)*7,.9)}
+ // ---- bayfront drive with palms along the water side
+ const b=dt2Blvd();ribbon(b,DT2.bhw,true);
+ for(let i=2;i<b.length-2;i+=2){const [ax,az]=b[i-1],[bx,bz]=b[i+1],L=Math.hypot(bx-ax,bz-az),nx=-(bz-az)/L,nz=(bx-ax)/L,[x,z]=b[i];
+  const px=x-nx*(DT2.bhw+3),pz=z-nz*(DT2.bhw+3);if(heightAt(px,pz)>WL+.2)palm(px,pz,.95)}
+ // ---- three new parks: lawn, paths, a pond, trees, benches and lamps
+ const pave=[.78,.75,.66],wood=[.46,.3,.18],metal=[.2,.21,.24];
+ DT2.parks.forEach(([cx,cz],i)=>{const g=51;   // the lawn stops at the boundary streets' curbs
+  bakeG('plain',GEO.box,cx,.03,cz,0,2*g,.16,2*g,[.24,.43,.25]);
+  bakeG('walk',GEO.box,cx,.12,cz,0,2*g,.1,4,pave);bakeG('walk',GEO.box,cx,.12,cz,0,4,.1,2*g,pave);
+  bakeG('walk',GEO.box,cx,.115,cz,Math.PI/4,3,.1,2*g*1.3,pave);bakeG('walk',GEO.box,cx,.115,cz,-Math.PI/4,3,.1,2*g*1.3,pave);
+  if(i===0){bakeG('water2',GEO.box,cx+24,.18,cz-24,0,22,.12,16,[.18,.62,.72]);addCol(cx+13,cz-32,cx+35,cz-16,.5,'dt2-pond')}
+  else if(i===1){bakeG('plain',GEO.cyl6,cx,.32,cz,0,4.2,.32,4.2,[.7,.72,.7]);bakeG('water2',GEO.cyl6,cx,.55,cz,0,3.8,.1,3.8,[.3,.72,.85]);addCol(cx-4,cz-4,cx+4,cz+4,.8,'dt2-fountain')}
+  else{for(const [dx,dz] of[[-5,-4],[5,-4],[-5,4],[5,4]])bakeG('plain',GEO.box,cx+22+dx,2,cz+22+dz,0,.35,4,.35,[.88,.84,.72]);bakeG('plain',GEO.box,cx+22,4.35,cz+22,0,13,.35,11,[.2,.5,.62])}
+  for(let k=0;k<14;k++){const a=k*2.399+i,rr=18+(k%4)*8,x=cx+Math.cos(a)*rr,z=cz+Math.sin(a)*rr;if(Math.abs(x-cx)<4||Math.abs(z-cz)<4)continue;(k%3?oak:palm)(x,z,.9)}
+  for(const [dx,dz,ry] of[[-20,6,0],[20,-6,Math.PI],[6,20,Math.PI/2],[-6,-20,-Math.PI/2]]){const x=cx+dx,z=cz+dz;
+   bakeG('plain',GEO.box,x,.48,z,ry,2.2,.1,.55,wood);bakeG('plain',GEO.box,x,.8,z-Math.cos(ry)*.26,ry,2.2,.5,.08,wood)}
+  for(const t of[-36,36]){bakeG('plain',GEO.cyl6,cx+t,2.1,cz+3,0,.09,4.2,.09,metal);bakeG('lamp',GEO.box,cx+t,4.3,cz+3,0,.42,.22,.42,[1,.92,.75])}});
+}
+// radar / map: the new pavement and parks, drawn after the streets (project = world -> canvas)
+function dt2Paint(ctx,project,scale,radar){ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+ for(const p of DT2.parks){const [x0,z0,x1,z1]=dt2ParkBox(p),a=project(x0+9,z0+9),c=project(x1-9,z1-9);ctx.fillStyle=radar?'#2c4a33':'#5d9a62';ctx.fillRect(Math.min(a[0],c[0]),Math.min(a[1],c[1]),Math.abs(c[0]-a[0]),Math.abs(c[1]-a[1]))}
+ const line=(pts,w)=>{ctx.beginPath();pts.forEach((q,i)=>{const s=project(q[0],q[1]);i?ctx.lineTo(...s):ctx.moveTo(...s)});ctx.strokeStyle=radar?'#15191d':'#4a4f55';ctx.lineWidth=w*scale+2.5;ctx.stroke();ctx.strokeStyle=radar?'#8d99a3':'#d7dbe0';ctx.lineWidth=Math.max(1.4,w*scale*.86);ctx.stroke()};
+ for(const d of DT2.diags)line([[d[0],d[1]],[d[2],d[3]]],DT2.dhw*2);line(dt2Blvd(),DT2.bhw*2);
+ const r=DT2.ring,c=project(r.x,r.z);ctx.beginPath();ctx.arc(c[0],c[1],(r.rIn+r.rOut)/2*scale,0,TAU);ctx.strokeStyle=radar?'#8d99a3':'#d7dbe0';ctx.lineWidth=Math.max(1.4,(r.rOut-r.rIn)*scale);ctx.stroke();
+ ctx.beginPath();ctx.arc(c[0],c[1],Math.max(1,r.rIn*scale*.9),0,TAU);ctx.fillStyle=radar?'#2c4a33':'#5d9a62';ctx.fill();ctx.restore()}
 function buildDowntownPark(){
  // Compact one-block spawn park, scaled uniformly from the previous oversized four-block footprint.
  const parkScale=.56,parkBakeG=(...a)=>parkBakeG(a[0],a[1],120+(a[2]-120)*parkScale,a[3],90+(a[4]-90)*parkScale,a[5],a[6]*parkScale,a[7],a[8]*parkScale,...a.slice(9));
@@ -2662,9 +2746,9 @@ function worldSteps(){const buildOne=p=>{if(p.style==='house')buildHouse(p);else
   ['Planning city blocks',2,()=>{makeParcels();houses();
    // Reserve one complete 2-by-2 downtown block for the park.
    for(let i=parcels.length-1;i>=0;i--){const p=parcels[i];if(p.cx>60&&p.cx<180&&p.cz>30&&p.cz<150)parcels.splice(i,1)}
-   filterRoadParcels();clearPromenadeParcels();assignShops()}],
+   filterRoadParcels();clearPromenadeParcels();dt2ClearParcels();assignShops()}],
   ['Raising buildings',30,{each:()=>parcels,fn:buildOne,chunk:250}],
-  ['Parks, plazas and shops',3,()=>{buildDowntownPark();buildPlazasAndPromenade();forceShopDoors();decorateCityLots()}],
+  ['Parks, plazas and shops',3,()=>{buildDowntownPark();buildPlazasAndPromenade();dt2Build();forceShopDoors();decorateCityLots()}],
   ['Streetlights and palm trees',6,()=>{portExtras();streetProps();addOuterStreetlights();beachProps()}],
   ['Swamps, hills and keys',6,()=>{swampProps();hillProps();keysProps()}],
   ['Planting the countryside',8,()=>bigMapProps()],
@@ -5367,7 +5451,7 @@ function drawMini(){
  ctx.lineCap='round';ctx.lineJoin='round';
  for(const r of roads){const ax=r.o==='h'?r.a:r.c,az=r.o==='h'?r.c:r.a,bx=r.o==='h'?r.b:r.c,bz=r.o==='h'?r.c:r.b;if(Math.max(ax,bx)+r.w<wx0||Math.min(ax,bx)-r.w>wx1||Math.max(az,bz)+r.w<wz0||Math.min(az,bz)-r.w>wz1)continue;const a=project(ax,az),b=project(bx,bz),path=()=>{ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()};ctx.strokeStyle='#14212b';ctx.lineWidth=r.w*scale+1.5;path();ctx.strokeStyle=r.type==='dirt'?'#8c8170':r.type==='hwy'?'#d4dde1':'#b5c2cc';ctx.lineWidth=Math.max(1,r.w*scale*.8);path();if(r.type==='hwy'){ctx.strokeStyle='#bda76d';ctx.lineWidth=Math.max(.7,scale*.65);path()}}
 
- G.cityExpressways?.paint(ctx,project,scale,true,[wx0,wz0,wx1,wz1]);
+ dt2Paint(ctx,project,scale,true);G.cityExpressways?.paint(ctx,project,scale,true,[wx0,wz0,wx1,wz1]);
  // RACE_PATH_MAP_V1: the race route in yellow (driven part dimmer)
  if(G.raceOn&&G.raceOn())drawRacePath(ctx,project,Math.max(3,scale*9),SJ.i||0);
  if(pl.wanted>0&&G.lastSeen){const q=project(G.lastSeen.x,G.lastSeen.z);ctx.fillStyle='#f16e7c27';ctx.strokeStyle='#fa879477';ctx.lineWidth=1;ctx.beginPath();ctx.arc(q[0],q[1],70*scale,0,TAU);ctx.fill();ctx.stroke()}
@@ -5407,7 +5491,7 @@ function drawMap(){
  const x0=MapView.cx-half,z0=MapView.cz-half;
  const sx=(x0+WS)/MAPPX,sy=(z0+WS)/MAPPX,sw=(half*2)/MAPPX,sh=(half*2)/MAPPX;
  mapx.save();mapx.translate(S/2,S/2);mapx.rotate(Math.PI/2);try{mapx.drawImage(baseMap,sx,sy,sw,sh,-S/2,-S/2,S,S)}catch(e){mapx.drawImage(baseMap,-S/2,-S/2,S,S)}mapx.restore();
- G.cityExpressways?.paint(mapx,worldToScreen,k,false,[x0,z0,x0+half*2,z0+half*2]);
+ dt2Paint(mapx,worldToScreen,k,false);G.cityExpressways?.paint(mapx,worldToScreen,k,false,[x0,z0,x0+half*2,z0+half*2]);
  mapx.textAlign='center';mapx.textBaseline='middle';
  mapx.font='bold 13px Arial';mapx.fillStyle='#ffffffcc';mapx.shadowColor='#000';mapx.shadowBlur=4;
  for(const r of REGIONS){
