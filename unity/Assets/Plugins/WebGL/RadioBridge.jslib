@@ -13,5 +13,7 @@ mergeInto(LibraryManager.library, {
     var p = a.play(); if (p && p.catch) p.catch(function () { if (window.unityInstance) window.unityInstance.SendMessage('Radio', 'OnStreamError', url); });
   },
   VC_RadioStop: function () { var a = window.__vcRadio; if (a) { a.pause(); a.dataset.url = ''; a.removeAttribute('src'); a.load(); } },
+  VC_RadioWheel: function (j) { if (window.vcRadioWheel) window.vcRadioWheel(UTF8ToString(j)); },
+  VC_RadioNow: function (j) { if (window.vcRadioNow) window.vcRadioNow(UTF8ToString(j)); },
   VC_RadioVolume: function (v) { var a = window.__vcRadio; if (a) a.volume = Math.max(0, Math.min(1, v)); }
 });
