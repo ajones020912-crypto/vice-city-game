@@ -1,8 +1,4 @@
-sports_real.glb: "Car Concept" from the Khronos glTF Sample Assets (https://github.com/KhronosGroup/glTF-Sample-Assets,
-Models/CarConcept), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Based on a public-domain (CC0)
-model by "Unity Fan". Changes for this game: Khronos / 3D Commerce logos removed (licence plate, emblem, tyre
-sidewall texture), wipers and some interior parts removed, meshes simplified, textures resized, wheels re-rigged,
-scaled and re-oriented (tools/unity-export/car/carconcept2game.py). Khronos marks are not licensed and are not included.
-sedan_gen.glb / taxi_gen.glb / suv_gen.glb: original designs generated for this game by tools/unity-export/car/carmaker.py.
+supercar_gen.glb / sedan_gen.glb / taxi_gen.glb / suv_gen.glb: original designs (no real makes) generated for this game by
+tools/unity-export/car/carbody.py.
 
 wheel.glb: original model made for this game (tools/unity-export/car/wheel.py); fitted onto every car at runtime.
