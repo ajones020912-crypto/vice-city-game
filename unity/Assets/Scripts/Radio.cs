@@ -5,6 +5,7 @@ using UnityEngine;
 // Car radio. In the browser build the dial starts with real internet radio from SomaFM (listener-supported stations
 // that license their own music; the browser's <audio> element plays the stream through RadioBridge.jslib), then three
 // original stations whose music is composed and synthesized here (chord progressions, bass, pads, arps or keys, drums).
+// Country stations from the Radio Browser directory follow SomaFM on the dial.
 // Q changes station while you drive or steer a boat; a live station that can't be reached is skipped. Silent on foot.
 public class Radio : MonoBehaviour
 {
@@ -20,13 +21,40 @@ public class Radio : MonoBehaviour
     const bool LiveOK = false;
 #endif
     class Live { public string name, url; public bool failed; }
-    static readonly Live[] LiveStations =
+    static readonly List<Live> LiveStations = new List<Live>
     {
         new Live { name = "Underground 80s · SomaFM", url = "https://ice1.somafm.com/u80s-128-mp3" },
         new Live { name = "Vaporwaves · SomaFM", url = "https://ice1.somafm.com/vaporwaves-128-mp3" },
         new Live { name = "Fluid (instrumental hip hop) · SomaFM", url = "https://ice1.somafm.com/fluid-128-mp3" },
         new Live { name = "Groove Salad · SomaFM", url = "https://ice1.somafm.com/groovesalad-128-mp3" },
     };
+
+    // Country: the most-voted country stations from the Radio Browser directory (radio-browser.info), fetched at
+    // start-up and added to the dial after SomaFM (HTTPS MP3 streams only, broken ones filtered out by the directory)
+    [System.Serializable] class RbStation { public string name, url_resolved; }
+    [System.Serializable] class RbList { public RbStation[] items; }
+    const int CountryStations = 5;
+    System.Collections.IEnumerator FetchCountry()
+    {
+        string api = "https://all.api.radio-browser.info/json/stations/search?tag=country&tagExact=true&codec=MP3&is_https=true&hidebroken=true&order=votes&reverse=true&limit=12";
+        using (var r = UnityEngine.Networking.UnityWebRequest.Get(api))
+        {
+            yield return r.SendWebRequest();
+            if (r.result != UnityEngine.Networking.UnityWebRequest.Result.Success) { Debug.LogWarning("[Radio] country directory unreachable: " + r.error); yield break; }
+            var list = JsonUtility.FromJson<RbList>("{\"items\":" + r.downloadHandler.text + "}");
+            if (list?.items == null) yield break;
+            int added = 0; var seen = new HashSet<string>(); int before = LiveStations.Count;
+            foreach (var st in list.items)
+            {
+                if (added >= CountryStations || string.IsNullOrEmpty(st.url_resolved) || !st.url_resolved.StartsWith("https://")) continue;
+                string n = (st.name ?? "Country").Trim(); if (n.Length > 34) n = n.Substring(0, 34).Trim() + "…";
+                if (!seen.Add(n.ToLowerInvariant())) continue;
+                LiveStations.Add(new Live { name = n + " · Country", url = st.url_resolved }); added++;
+            }
+            if (dial >= before) dial += added;          // stay on the same generated station / off
+            Debug.Log("[Radio] added " + added + " country stations");
+        }
+    }
     int dial;            // 0..live-1 live stations, then generated ones, then off
     bool liveOn; float liveVol = -1;
     class Station { public string name; public int bpm, root; public bool minor; public int[] progA, progB; public string style; public AudioClip clip; }
@@ -43,8 +71,9 @@ public class Radio : MonoBehaviour
     {
         src = gameObject.AddComponent<AudioSource>(); src.loop = true; src.spatialBlend = 0; src.volume = .55f;
         dial = LiveOK ? 0 : LiveCount;
+        if (LiveOK) StartCoroutine(FetchCountry());
     }
-    static int LiveCount => LiveOK ? LiveStations.Length : 0;
+    static int LiveCount => LiveOK ? LiveStations.Count : 0;
     int DialSize => LiveCount + Stations.Length + 1;              // + off
     string Name(int d) => d < LiveCount ? LiveStations[d].name : d < LiveCount + Stations.Length ? Stations[d - LiveCount].name : null;
 
@@ -94,7 +123,7 @@ public class Radio : MonoBehaviour
     // from RadioBridge.jslib: a live stream couldn't be reached -> skip it from now on and move along the dial
     public void OnStreamError(string url)
     {
-        for (int i = 0; i < LiveStations.Length; i++)
+        for (int i = 0; i < LiveStations.Count; i++)
             if (LiveStations[i].url == url && !LiveStations[i].failed)
             {
                 LiveStations[i].failed = true;
