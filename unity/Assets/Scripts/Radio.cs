@@ -1,11 +1,34 @@
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using UnityEngine;
 
-// Car radio with three original stations whose music is composed and synthesized here when first tuned in
-// (chord progressions, bass, pads, arps or keys, drums; no recordings). Q changes station while you drive or
-// steer a boat; it plays "live" (picks up where the loop would be now) and falls silent on foot.
+// Car radio. In the browser build the dial starts with real internet radio from SomaFM (listener-supported stations
+// that license their own music; the browser's <audio> element plays the stream through RadioBridge.jslib), then three
+// original stations whose music is composed and synthesized here (chord progressions, bass, pads, arps or keys, drums).
+// Q changes station while you drive or steer a boat; a live station that can't be reached is skipped. Silent on foot.
 public class Radio : MonoBehaviour
 {
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [DllImport("__Internal")] static extern void VC_RadioPlay(string url, float vol);
+    [DllImport("__Internal")] static extern void VC_RadioStop();
+    [DllImport("__Internal")] static extern void VC_RadioVolume(float vol);
+    const bool LiveOK = true;
+#else
+    static void VC_RadioPlay(string url, float vol) { }
+    static void VC_RadioStop() { }
+    static void VC_RadioVolume(float vol) { }
+    const bool LiveOK = false;
+#endif
+    class Live { public string name, url; public bool failed; }
+    static readonly Live[] LiveStations =
+    {
+        new Live { name = "Underground 80s · SomaFM", url = "https://ice1.somafm.com/u80s-128-mp3" },
+        new Live { name = "Vaporwaves · SomaFM", url = "https://ice1.somafm.com/vaporwaves-128-mp3" },
+        new Live { name = "Fluid (instrumental hip hop) · SomaFM", url = "https://ice1.somafm.com/fluid-128-mp3" },
+        new Live { name = "Groove Salad · SomaFM", url = "https://ice1.somafm.com/groovesalad-128-mp3" },
+    };
+    int dial;            // 0..live-1 live stations, then generated ones, then off
+    bool liveOn; float liveVol = -1;
     class Station { public string name; public int bpm, root; public bool minor; public int[] progA, progB; public string style; public AudioClip clip; }
     static readonly Station[] Stations =
     {
@@ -13,15 +36,17 @@ public class Radio : MonoBehaviour
         new Station { name = "Palmline House 101.9", style = "house", bpm = 122, root = 48, minor = true, progA = new[] { 0, 0, 5, 6 }, progB = new[] { 3, 4, 0, 6 } },
         new Station { name = "Harbor Lo-Fi 94.2", style = "lofi", bpm = 82, root = 50, minor = false, progA = new[] { 1, 4, 0, 5 }, progB = new[] { 3, 2, 1, 4 } },
     };
-    int station = -1;     // -1 off
     AudioSource src; bool wasIn;
     const int RATE = 22050;
 
     void Awake()
     {
         src = gameObject.AddComponent<AudioSource>(); src.loop = true; src.spatialBlend = 0; src.volume = .55f;
-        station = Random.Range(0, Stations.Length);
+        dial = LiveOK ? 0 : LiveCount;
     }
+    static int LiveCount => LiveOK ? LiveStations.Length : 0;
+    int DialSize => LiveCount + Stations.Length + 1;              // + off
+    string Name(int d) => d < LiveCount ? LiveStations[d].name : d < LiveCount + Stations.Length ? Stations[d - LiveCount].name : null;
 
     void Update()
     {
@@ -29,28 +54,54 @@ public class Radio : MonoBehaviour
         bool inVeh = car != null && GameState.alive;
         if (inVeh && Input.GetKeyDown(KeyCode.Q))
         {
-            station = station + 1 >= Stations.Length ? -1 : station + 1;
-            GameState.Toast(station < 0 ? "Radio off" : "Radio: " + Stations[station].name, 2200);
+            dial = Next(dial);
+            var n = Name(dial); GameState.Toast(n == null ? "Radio off" : "Radio: " + n, 2200);
             Tune();
         }
         if (inVeh != wasIn)
         {
             wasIn = inVeh;
-            if (inVeh) { Tune(); if (station >= 0) GameState.Toast("Radio: " + Stations[station].name + " · Q to change", 2600); }
-            else src.Stop();
+            if (inVeh) { Tune(); var n = Name(dial); if (n != null) GameState.Toast("Radio: " + n + " · Q to change", 2600); }
+            else Silence();
         }
-        if (inVeh) src.volume = Mathf.Lerp(src.volume, .55f * (1 - .25f * Weather.Rain), Time.deltaTime * 2);
+        float vol = .55f * (1 - .25f * Weather.Rain);
+        if (inVeh) src.volume = Mathf.Lerp(src.volume, vol, Time.deltaTime * 2);
+        if (liveOn && Mathf.Abs(vol - liveVol) > .02f) { liveVol = vol; VC_RadioVolume(vol); }
     }
+
+    int Next(int d) { for (int i = 0; i < DialSize; i++) { d = (d + 1) % DialSize; if (d >= LiveCount || !LiveStations[d].failed) return d; } return DialSize - 1; }
+
+    void Silence() { src.Stop(); if (liveOn) { VC_RadioStop(); liveOn = false; } }
 
     void Tune()
     {
-        if (station < 0) { src.Stop(); return; }
-        var s = Stations[station];
+        Silence();
+        if (dial < LiveCount)
+        {
+            liveVol = .55f * (1 - .25f * Weather.Rain);
+            VC_RadioPlay(LiveStations[dial].url, liveVol); liveOn = true;
+            return;
+        }
+        int g = dial - LiveCount;
+        if (g >= Stations.Length) return;                   // off
+        var s = Stations[g];
         if (s.clip == null) s.clip = Compose(s);
         src.clip = s.clip;
         src.timeSamples = (int)(Time.time * RATE) % s.clip.samples;   // the station has been playing all along
         src.Play();
     }
+
+    // from RadioBridge.jslib: a live stream couldn't be reached -> skip it from now on and move along the dial
+    public void OnStreamError(string url)
+    {
+        for (int i = 0; i < LiveStations.Length; i++)
+            if (LiveStations[i].url == url && !LiveStations[i].failed)
+            {
+                LiveStations[i].failed = true;
+                if (liveOn && dial == i && wasIn) { GameState.Toast("Can't reach " + LiveStations[i].name + " — next station", 2200); dial = Next(dial); Tune(); }
+            }
+    }
+    public void OnStreamPlaying(string url) { }
 
     // ---------------------------------------------------------------- the composer / synth
     static float Midi(float n) => 440f * Mathf.Pow(2, (n - 69) / 12f);
