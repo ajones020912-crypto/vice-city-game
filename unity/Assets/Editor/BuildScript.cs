@@ -62,6 +62,7 @@ public static class BuildScript
         AlwaysIncludeShader("ViceCity/Foliage");
         AlwaysIncludeShader("ViceCity/Decal");
         AlwaysIncludeShader("ViceCity/Rain");
+        AlwaysIncludeShader("GUI/Text Shader");   // 3D signs (TextMesh) in the airport terminal
         MakeGltfVariantMaterials();
 
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

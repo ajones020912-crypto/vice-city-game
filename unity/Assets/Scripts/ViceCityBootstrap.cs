@@ -47,6 +47,7 @@ public static class ViceCityBootstrap
         new GameObject("SideJobs").AddComponent<SideJobs>();
         new GameObject("Radio").AddComponent<Radio>();
         new GameObject("AirTraffic").AddComponent<AirTraffic>();
+        new GameObject("Terminal").AddComponent<Terminal>();
         new GameObject("Multiplayer").AddComponent<Multiplayer>();   // the page sends to this object by name
         var interiors = new GameObject("Interiors").AddComponent<Interiors>();
         interiors.player = player.transform; interiors.follow = follow;

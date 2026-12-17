@@ -58,7 +58,7 @@ public class Weather : MonoBehaviour
         float b = 1 - Mathf.Exp(-dt / 14f);
         Cloud += (target.cloud - Cloud) * b; Rain += (target.rain - Rain) * b; Fog += (target.fog - Fog) * b; storm += (target.storm - storm) * b;
         Wet = Rain > Wet ? Wet + (Rain - Wet) * (1 - Mathf.Exp(-dt / 10f)) : Wet - Mathf.Min(Wet, dt / 150f);
-        bool indoors = Interiors.Instance != null && Interiors.Instance.InsideDoor != null;
+        bool indoors = (Interiors.Instance != null && Interiors.Instance.InsideDoor != null) || Terminal.Inside;
         float rainShown = indoors ? 0 : Rain;
 
         // lightning in storms: a double flash, thunder a little later (farther strikes rumble later)
