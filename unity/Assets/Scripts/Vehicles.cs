@@ -279,6 +279,18 @@ public class Vehicles : MonoBehaviour
                 }
     }
 
+    // a police car parked across the road for a roadblock (PoliceChase), lights on, nobody inside
+    public CarController SpawnRoadblockCar(float x, float z, float h)
+    {
+        if (!types.ContainsKey("police")) return null;
+        float y = CarSim.Surface != null ? CarSim.Surface(x, z) : 0;
+        var car = Spawn("police", Convert.ToInt32(types["police"].colors[0], 16), x, y, z, h, "cop");
+        if (car == null) return null;
+        car.parkedCop = true; car.keep = true; car.occ = null; car.cops = 0;
+        car.ai = new TrafficAI.AI { cop = true };
+        return car;
+    }
+
     // ---- spawnCopCar: a police car on a road 110-260 m from the player, two officers inside
     CarController SpawnCopCar(float px, float pz)
     {
@@ -319,7 +331,7 @@ public class Vehicles : MonoBehaviour
 
     public void Repair(CarController c)
     {
-        c.hp = types.TryGetValue(c.tk, out var t) && t.hp > 0 ? t.hp : 100; c.fire = 0; c.smokeT = 0; c.Unbend();
+        c.hp = types.TryGetValue(c.tk, out var t) && t.hp > 0 ? t.hp : 100; c.fire = 0; c.smokeT = 0; c.Unbend(); c.sim.tyreMul = 1;
     }
     public void Respray(CarController c)
     {
