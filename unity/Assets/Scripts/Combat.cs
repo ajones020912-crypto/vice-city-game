@@ -276,4 +276,17 @@ public class Combat : MonoBehaviour
     }
     public void DevClock(float hour) { GameState.clock = Mathf.Repeat(hour, 24f); }   // test hook: jump to an hour
     public void DevWanted(int stars) { GameState.AddCrime(Mathf.Max(.1f, new[] { 0, 1, 4, 8, 14, 22, 30 }[Mathf.Clamp(stars, 0, 6)] - GameState.crime)); }
+    // test hook: SendMessage("Vehicles", "DevTp", "x,z,headingDeg") in game coordinates
+    public void DevTp(string s)
+    {
+        var a = s.Split(',');
+        if (a.Length < 2 || !player || WorldLoader.Instance == null) return;
+        float x = float.Parse(a[0], System.Globalization.CultureInfo.InvariantCulture), z = float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture);
+        float h = a.Length > 2 ? float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture) : 0;
+        var cc = player.GetComponent<CharacterController>();
+        if (cc) cc.enabled = false;
+        player.position = new Vector3(-x, WorldLoader.Instance.GroundHeight(-x, z) + 1.05f, z);
+        player.rotation = Quaternion.Euler(0, -h, 0);
+        if (cc) cc.enabled = true;
+    }
 }
