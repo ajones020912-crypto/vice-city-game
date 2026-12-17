@@ -10,8 +10,12 @@ public class CarType
     public string key, name;
     public float L, W, wb, wr, mass, power, top, grip, steer, hp;
     public string[] colors;
-    public bool boat;
+    public bool boat, aircraft;
+    public FlyCfg fly;
 }
+
+// the browser game's flyCfg: acceleration, stall / rotation speeds, roll and pitch rates, bank limit, gear, size
+[Serializable] public class FlyCfg { public float acc, vs, vr, roll, pitch, maxBank, half, len, flare; public bool retract; }
 
 public class CarSim
 {
@@ -75,10 +79,110 @@ public class CarSim
         }
     }
 
+    // ---- aircraft (port of the browser game's stepAircraft): throttle spools, the nose wheel steers on the ground and the
+    // plane rotates past Vr; in the air it banks toward the stick (and levels itself), turns as g*tan(bank)/v, the flight
+    // path follows the nose with authority growing with airspeed, it stalls below Vs, flares by itself close to the
+    // ground, retracts its gear above 25 m, and a wingtip, nose or belly that meets the ground or a building crashes it.
+    public float throttle, ap, bank, gam, gear = 1, airspeed, pitchIn, stallT; public bool airborne, flaps, crashed; public float crashImpact;
+    public bool aiPilot, aiBrake; public float aiThrottle, aiPitch, aiSteer;   // AirTraffic's autopilot
+    const float AirOff = .88f;   // the origin sits this far above the wheels
+    void AirStep(float dt)
+    {
+        var F = t.fly; float g = 9.8f;
+        float vs = F.vs * (flaps ? .82f : 1), vr = F.vr * (flaps ? .85f : 1);
+        if (playerDriven) { if (thr > 0) throttle = Mathf.Min(1, throttle + .55f * dt); else if (thr < 0) throttle = Mathf.Max(0, throttle - .85f * dt); }
+        else if (aiPilot) throttle = Mathf.Clamp01(aiThrottle);
+        else throttle = Mathf.Max(0, throttle - dt);
+        bool brake = playerDriven ? thr < 0 && throttle <= .01f : aiPilot && aiBrake;
+        float ctlP = playerDriven ? pitchIn : aiPilot ? aiPitch : 0, ctlR = playerDriven ? steerIn : aiPilot ? aiSteer : 0;
+        float k = F.acc / (t.top * t.top) * (flaps ? 1.35f : 1), v = airspeed;
+        float auth = Mathf.Clamp01((v - vs * .4f) / (vs * .8f));
+        if (!airborne)
+        {
+            v += (throttle * F.acc - k * v * Mathf.Abs(v) - (brake ? 8 : .45f) * Mathf.Sign(v)) * dt;
+            if (Mathf.Abs(v) < .05f && throttle == 0) v = 0; if (v < 0) v = Mathf.Min(0, v + 2 * dt);
+            h += ctlR * .6f * dt * Mathf.Clamp01(Mathf.Abs(v) / 3) * (Mathf.Abs(v) < vs ? 1 : .35f) * Mathf.Sign(v == 0 ? 1 : v);
+            bank += (0 - bank) * Mathf.Min(1, dt * 6); gam = 0;
+            ap += ((ctlP > 0 && v > vr * .8f ? .17f : 0) - ap) * Mathf.Min(1, dt * 2.2f);
+            if (ap > .11f && v >= vr) { airborne = true; gam = .07f; }
+        }
+        else
+        {
+            float target = -ctlR * F.maxBank; bank += Mathf.Clamp(target - bank, -F.roll * dt, F.roll * dt) * (ctlR != 0 ? 1 : .85f);
+            if (ctlP != 0) ap += ctlP * F.pitch * (.35f + .65f * auth) * dt; else ap += (0 - ap) * Mathf.Min(1, dt * .7f);
+            ap = Mathf.Clamp(ap, -.75f, .7f);
+            float turn = g * Mathf.Tan(Mathf.Clamp(-bank, -1.3f, 1.3f)) / Mathf.Max(v, 14); h += turn * dt * (.25f + .75f * auth);
+            gam += (ap - gam) * Mathf.Min(1, dt * (.6f + 2.2f * auth)); gam -= (1 / Mathf.Max(.3f, Mathf.Cos(bank)) - 1) * .05f * dt;
+            if (v < vs) { float s2 = 1 - v / vs; gam -= s2 * 1.4f * dt; ap -= s2 * 1f * dt; stallT = .4f; } else stallT = Mathf.Max(0, stallT - dt);
+            gam = Mathf.Clamp(gam, -1.25f, .85f);
+            v += (throttle * F.acc - k * v * v - g * Mathf.Sin(gam)) * dt; v = Mathf.Max(4, v);
+            if (y > 700 && gam > 0) gam *= .9f;
+            float altNow = y - (Surface(x, z) + AirOff); bool controlled = -vyAir < 9;
+            if (aiPilot) ctlP = aiPitch;
+            float flare = F.flare > 0 ? F.flare : 1;
+            if (controlled && altNow < 12 && ctlP == 0 && throttle < .6f)
+            { float maxSink = (1.5f + Mathf.Max(0, altNow) * .35f) * flare, g0 = -Mathf.Asin(Mathf.Clamp(maxSink / Mathf.Max(v, 1), 0, .5f)); gam += (g0 - gam) * Mathf.Min(1, dt * 3); ap += ((g0 + .06f) - ap) * Mathf.Min(1, dt * 3); }
+            if (altNow < 15 && ctlR == 0) bank += (0 - bank) * Mathf.Min(1, dt * 2.5f);
+            if (altNow < 10) { float lim = .3f + Mathf.Max(0, altNow) * .04f; bank = Mathf.Clamp(bank, -lim, lim); }
+        }
+        float hv = v * Mathf.Cos(gam); vyAir = airborne ? v * Mathf.Sin(gam) : 0;
+        vx = Mathf.Sin(h) * hv; vz = Mathf.Cos(h) * hv; vf = hv; vl = 0; airspeed = v; braking = brake;
+        x += vx * dt; z += vz * dt; y += vyAir * dt;
+        float gnd = Surface(x, z) + AirOff;
+        hit = 0;
+        if (airborne || Mathf.Abs(v) > 1.5f) AirHitWorld(F);
+        if (crashed) return;
+        if (!airborne) y = gnd;
+        else
+        {
+            float alt0 = y - gnd, wingY = t.key == "propPlane" ? 1.1f : .15f;
+            float tipClear = alt0 + AirOff + wingY - Mathf.Abs(Mathf.Sin(bank)) * F.half, noseClear = alt0 + AirOff + .35f - Mathf.Max(0, Mathf.Sin(-ap)) * F.len;
+            if (tipClear <= 0 || noseClear <= 0 || alt0 <= 0)
+            {
+                float sink = -vyAir; bool gearOK = !F.retract || gear > .9f, onLand = Surface(x, z) > WaterLevel - .1f;
+                if (sink < 7 && Mathf.Abs(bank) < .5f && ap > -.3f && gearOK && onLand && tipClear > 0)
+                {
+                    if (sink > 4) { hit = (sink - 4) * 2.5f; hitX = x; hitZ = z; hitNx = 0; hitNz = 0; }
+                    airborne = false; y = gnd; gam = 0; vyAir = 0; ap = Mathf.Max(0, ap * .5f); bank = 0;
+                }
+                else Crash(Mathf.Max(sink, 4) + hv * (gearOK ? .25f : .5f));
+            }
+        }
+        float alt = y - gnd; gear += ((F.retract && airborne && alt > 25 ? 0 : 1) - gear) * Mathf.Min(1, dt * (alt < 40 ? 2.2f : .8f));
+    }
+    float vyAir;
+    public float VerticalSpeed => vyAir;
+
+    void AirHitWorld(FlyCfg F)
+    {
+        float sn = Mathf.Sin(h), cs = Mathf.Cos(h), cb = Mathf.Cos(bank), sb = Mathf.Sin(bank);
+        float[,] pts = { { 0, F.len, 0 }, { F.half * cb, 0, -F.half * sb }, { -F.half * cb, 0, F.half * sb } };
+        for (int i = 0; i < 3; i++)
+        {
+            float lat = pts[i, 0], fw = pts[i, 1], dy = pts[i, 2];
+            float px = x + sn * fw + cs * lat, pz = z + cs * fw - sn * lat, py = y + dy + Mathf.Sin(ap) * fw;
+            foreach (var col in WorldColliders.Query(px, pz, .6f))
+            {
+                if (px < col.x0 - .3f || px > col.x1 + .3f || pz < col.z0 - .3f || pz > col.z1 + .3f) continue;
+                if (py > Surface(px, pz) + col.h) continue;
+                Crash(Mathf.Max(8, airspeed * .5f)); hitX = px; hitZ = pz; return;
+            }
+        }
+    }
+
+    void Crash(float impact)
+    {
+        hit = Mathf.Max(hit, impact); hitX = x; hitZ = z; hitNx = -Mathf.Sin(h); hitNz = -Mathf.Cos(h);
+        crashImpact = impact;
+        if (impact > 18) crashed = true;                   // a truly hard hit is not survivable
+        airspeed *= .3f; if (!crashed) { airborne = false; y = Surface(x, z) + AirOff; gam = 0; bank = 0; ap = 0; }
+    }
+
     public void Step(float dt)
     {
         if (Surface == null) return;
         if (t.boat) { BoatStep(dt); return; }
+        if (t.aircraft) { if (!crashed) AirStep(dt); else { airspeed = Mathf.Max(0, airspeed - 12 * dt); vx *= .95f; vz *= .95f; y = Mathf.Max(Surface(x, z) + .3f, y - 9 * dt); x += vx * dt; z += vz * dt; } return; }
         float oldX = x, oldZ = z;
         float sn = Mathf.Sin(h), cs = Mathf.Cos(h);
         vf = vx * sn + vz * cs; vl = vx * cs - vz * sn;

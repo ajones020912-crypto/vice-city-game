@@ -57,9 +57,10 @@ public class FollowCamera : MonoBehaviour
                 yaw += Mathf.DeltaAngle(yaw, targetYaw) * (1f - Mathf.Exp(-rate * dt));
                 pitch = Mathf.Lerp(pitch, 11.5f, dt * .8f);
             }
-            want = (9.6f + sp * .05f) * zoom;
-            height = 3.6f * Mathf.Min(1.5f, zoom);
-            focus = car.transform.position + Vector3.up * 1.2f;
+            float big = s.t.aircraft ? Mathf.Max(1, s.t.L / 9f) : 1;   // airliners need the camera far back
+            want = (9.6f + sp * .05f) * zoom * big;
+            height = 3.6f * Mathf.Min(1.5f, zoom) * Mathf.Sqrt(big);
+            focus = car.transform.position + Vector3.up * (1.2f * Mathf.Sqrt(big));
             if (cam) cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, 70f + Mathf.Min(22f, sp * .7f), .1f);
         }
         else

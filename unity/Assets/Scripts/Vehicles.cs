@@ -17,6 +17,8 @@ public class Vehicles : MonoBehaviour
 {
     [Serializable] class Parked { public string tk, color; public float x, y, z, h; }
     [Serializable] class CarsFile { public CarType[] types; public Parked[] parked; }
+    [Serializable] class PlanesFile { public CarType[] types; public Parked[] parked; }
+    readonly Dictionary<string, string> planeModel = new Dictionary<string, string>();   // aircraft type -> ai/planes/<file>
 
     public static Vehicles Instance { get; private set; }
     public static bool InsideInterior;
@@ -25,6 +27,7 @@ public class Vehicles : MonoBehaviour
     public FollowCamera follow;
 
     public readonly List<CarController> cars = new List<CarController>();
+    float stallToast = -9;
     public CarController PlayerCar { get; private set; }
     public CarController NearCar { get; private set; }
 
@@ -34,6 +37,7 @@ public class Vehicles : MonoBehaviour
     string root;
     float popT, carHitT;
     bool ready;
+    public bool Ready => ready;
 
     static readonly int[] PASTEL = { 0xff8fc7, 0x5ce1e6, 0x9be7c4, 0xc5a3ff, 0xffc49b, 0xff6f61, 0xf7f7f2, 0x7fd1ff, 0xffe08a };
 
@@ -66,6 +70,20 @@ public class Vehicles : MonoBehaviour
         types["speedboat"] = new CarType { key = "speedboat", name = "Speedboat", L = 6.2f, W = 2.3f, wb = 3f, wr = .3f, mass = 1300, power = 10, top = 27, grip = 1, steer = .7f, hp = 140,
             colors = new[] { "1f5fbf", "d93a3a", "f2f2f2", "1a8f7a", "f0b429" }, boat = true };
         SpawnBoats();
+        // aircraft (the browser game's own models and handling; ai/planes, exported by tools/unity-export/run-aircraft.js)
+        var pj = await GetText(root + "ai/planes/planes.json");
+        if (pj != null)
+        {
+            var pf = JsonUtility.FromJson<PlanesFile>(pj);
+            foreach (var t in pf.types) { t.aircraft = true; types[t.key] = t; planeModel[t.key] = t.key + "_" + t.colors[0]; }
+            foreach (var p in pf.parked)
+            {
+                if (!types.ContainsKey(p.tk)) continue;
+                planeModel[p.tk + "_" + p.color] = p.tk + "_" + p.color;
+                var pl = Spawn(p.tk, Convert.ToInt32(p.color, 16), p.x, p.y, p.z, p.h, "parked");
+                if (pl != null) { pl.keep = true; pl.planeLivery = p.tk + "_" + p.color; }
+            }
+        }
         ready = true;
     }
 
@@ -115,7 +133,8 @@ public class Vehicles : MonoBehaviour
 
     Task<GltfImport> Model(string tk)
     {
-        string file = (Realism.On || tk == "speedboat") && RealCars.TryGetValue(tk, out var rf) ? "real/cars/" + rf : "ai/cars/" + tk;
+        string file = planeModel.TryGetValue(tk, out var pm) ? "ai/planes/" + pm
+            : (Realism.On || tk == "speedboat") && RealCars.TryGetValue(tk, out var rf) ? "real/cars/" + rf : "ai/cars/" + tk;
         if (!models.TryGetValue(file, out var task)) models[file] = task = LoadModel(file, tk);
         return task;
     }
@@ -146,7 +165,7 @@ public class Vehicles : MonoBehaviour
 
     async void AttachModel(CarController cc)
     {
-        var model = await Model(cc.tk);
+        var model = await Model(cc.planeLivery ?? cc.tk);
         if (model == null || cc == null) return;
         var holder = new GameObject("Model").transform;
         holder.SetParent(cc.transform, false);
@@ -211,6 +230,7 @@ public class Vehicles : MonoBehaviour
             {
                 if (c.dead) continue;
                 float d = Mathf.Sqrt((c.sim.x - px) * (c.sim.x - px) + (c.sim.z - pz) * (c.sim.z - pz));
+                if (c.sim.t.aircraft) d -= c.sim.t.L * .3f;
                 if (d < best) { best = d; NearCar = c; }
             }
         }
@@ -232,6 +252,13 @@ public class Vehicles : MonoBehaviour
                 s.thr = (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1 : 0) - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1 : 0);
                 s.steerIn = (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0) - (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0);
                 s.hb = Input.GetKey(KeyCode.Space) ? 1 : 0;
+                if (s.t.aircraft)
+                {
+                    s.hb = 0;
+                    s.pitchIn = (Input.GetKey(KeyCode.Space) ? 1 : 0) - (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? 1 : 0);
+                    if (Input.GetKeyDown(KeyCode.F)) { s.flaps = !s.flaps; GameState.Toast(s.flaps ? "Flaps down — slower take-off and landing" : "Flaps up", 1800); }
+                    if (s.stallT > 0 && Time.time - stallToast > 4) { stallToast = Time.time; GameState.Toast("STALL — push the nose down (Shift) and add power", 2200); }
+                }
             }
             else if (c.driver != null) c.driver(c, dt);
             else if (c.ai != null && !c.dead) TrafficAI.Control(c, dt, px, pz, onFoot);
@@ -240,6 +267,7 @@ public class Vehicles : MonoBehaviour
             {
                 s.Step(dt);
                 if (s.hit > 1f) c.Crumple(s.hit, s.hitX, s.hitZ, s.hitNx, s.hitNz, true);
+                if (s.t.aircraft && s.crashed && !c.dead) ExplodeCar(c, "crash");
                 if (s.hit > 2.5f) CarImpact(c, s.hit);
             }
             CarEffects(c, dt);
