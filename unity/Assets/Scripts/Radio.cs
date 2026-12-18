@@ -50,10 +50,17 @@ public class Radio : MonoBehaviour
     [System.Serializable] class RbList { public RbStation[] items; }
     System.Collections.IEnumerator FetchCountry()
     {
-        yield return FetchGenre("country", "Country", 4, new[] { "#e8a25a", "#d9774b", "#f2c46b", "#c98b52", "#e6b37a" });
+        // a spread of genres from the directory, so the dial isn't only SomaFM (or only country) if a source is blocked
         yield return FetchGenre("hip hop", "Hip hop", 2, new[] { "#ff5470", "#ffb000" });
-        yield return FetchGenre("latin", "Latin", 2, new[] { "#ff7849", "#2ec4b6" });
         yield return FetchGenre("pop", "Pop hits", 2, new[] { "#ff8fc7", "#7fd1ff" });
+        yield return FetchGenre("rnb", "R&B", 2, new[] { "#c77dff", "#ff6f91" });
+        yield return FetchGenre("latin", "Latin", 2, new[] { "#ff7849", "#2ec4b6" });
+        yield return FetchGenre("reggaeton", "Reggaeton", 1, new[] { "#ffd23f" });
+        yield return FetchGenre("dance", "Dance", 2, new[] { "#3fd0ff", "#a64dff" });
+        yield return FetchGenre("rock", "Rock", 2, new[] { "#e94f37", "#9aa7ff" });
+        yield return FetchGenre("80s", "80s hits", 1, new[] { "#ff4fa3" });
+        yield return FetchGenre("jazz", "Jazz", 1, new[] { "#4fc3c8" });
+        yield return FetchGenre("country", "Country", 2, new[] { "#e8a25a", "#d9774b" });
     }
     System.Collections.IEnumerator FetchGenre(string tag, string genre, int CountryStations, string[] colors)
     {
