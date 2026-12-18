@@ -2,14 +2,14 @@
 <html lang="en-us">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes, viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Vice City 3D"><meta name="theme-color" content="#050814"><link rel="apple-touch-icon" href="icon-192.png">
 <title>{{{ PRODUCT_NAME }}}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <script>/* lite mode for phones (GameState.Lite): ?lite forces it, ?full turns it off */(function(){var q=location.search;window.VC_LITE=/[?&]lite\b/.test(q)||(!/[?&]full\b/.test(q)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))))})();</script>
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:Outfit,system-ui,sans-serif;user-select:none}
-#unity-canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none}
+#unity-canvas{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block;outline:none}
 .hud{position:fixed;z-index:20;pointer-events:none}
 .neon-pink{border:1.5px solid #ff5fb8;box-shadow:0 0 14px #ff3fa477,inset 0 0 14px #ff3fa433}
 .neon-teal{border:1.5px solid #5ff2ff;box-shadow:0 0 10px #22e4ff99,inset 0 0 10px #22e4ff44}
@@ -142,7 +142,7 @@ body.vc-loading .hud,body.vc-map .hud,body.vc-cine .hud{display:none!important}
   <label for="vcMpName">Your name</label><input id="vcMpName" maxlength="16" autocomplete="off" placeholder="Player">
   <label for="vcMpChar">Play as</label><select id="vcMpChar"><option value="jason">Jason</option><option value="lucia">Lucia</option></select>
   <button id="vcMpGo" class="go">Join the shared city</button><div id="vcMpStatus">Everyone on the browser and Unity versions shares one city. <kbd>T</kbd> to chat once you're in.</div></div>
- <div class="row"><button id="vcHelpBtn" aria-expanded="false">Controls</button><button id="vcVehBtn" aria-expanded="false">Vehicles</button><button id="vcMpBtn" aria-expanded="false">Online</button></div></div>
+ <div class="row"><button id="vcHelpBtn" aria-expanded="false">Controls</button><button id="vcVehBtn" aria-expanded="false">Vehicles</button><button id="vcMpBtn" aria-expanded="false">Online</button><button id="vcFsBtn" title="Fullscreen">⛶ Fullscreen</button></div></div>
 <div class="hud" id="vcChat"></div>
 <div id="vcRadio"><div class="ring"></div></div>
 <div id="vcNow"><b></b><span></span></div>
@@ -168,6 +168,21 @@ function toast(msg,ms){const text=String(msg||'');if(!text)return;const [tn,labe
 const ARC=424;let carTop=0,last='';
 // touch screens: move the minimap to the top left (Hud.cs draws the map there too, via TouchControls.Active)
 if(matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))document.body.classList.add('vc-touch');addEventListener('touchstart',()=>document.body.classList.add('vc-touch'),{once:true,passive:true});
+// FULLSCREEN: a button everywhere, and on touch devices the first tap goes fullscreen. iPhones have no fullscreen
+// for web pages: there the game installs to the Home Screen (manifest + apple meta tags) and opens with no browser bars.
+(function(){const de=document.documentElement,can=!!(de.requestFullscreen||de.webkitRequestFullscreen),
+ isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement),
+ standalone=matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches||navigator.standalone,
+ go=()=>{try{const r=(de.requestFullscreen||de.webkitRequestFullscreen).call(de,{navigationUI:'hide'});if(r&&r.catch)r.catch(()=>{})}catch(e){}},
+ leave=()=>{try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}};
+ const btn=document.getElementById('vcFsBtn'),label=()=>{if(btn)btn.textContent=isFs()?'⛶ Exit fullscreen':'⛶ Fullscreen'};
+ if(btn){if(!can||standalone)btn.style.display='none';btn.onclick=e=>{e.stopPropagation();isFs()?leave():go()}}
+ document.addEventListener('fullscreenchange',label);document.addEventListener('webkitfullscreenchange',label);
+ const touch=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+ if(touch&&can&&!standalone)addEventListener('pointerdown',()=>{if(!isFs())go()},{once:true});
+ if(!can&&!standalone&&/iPhone|iPod/i.test(navigator.userAgent)){let seen=false;try{seen=localStorage.getItem('vcFsTip')==='1';localStorage.setItem('vcFsTip','1')}catch(e){}
+  if(!seen)setTimeout(()=>{try{toast('For fullscreen: tap Share, then “Add to Home Screen”, and play from the new icon',7000)}catch(e){}},9000)}
+})();
 window.vcHud=function(json){if(json===last)return;last=json;const s=JSON.parse(json);document.body.classList.toggle('vc-map',!!s.map);document.body.classList.toggle('vc-cine',!!s.cine);
  $('#vcCash span').textContent=Number(s.cash).toLocaleString('en-US');
  $('#vcClock').textContent=s.time+' · '+s.char.charAt(0)+s.char.slice(1).toLowerCase();
