@@ -13,6 +13,14 @@ public static class ViceCityBootstrap
         if (Object.FindFirstObjectByType<PlayerController>() != null) return; // already built (e.g. scene reload)
         foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) Object.Destroy(l.gameObject); // default scene light
         LoadingScreen.Show();
+        GameState.Lite = GameState.DetectLite();
+        if (GameState.Lite)
+        {
+            Realism.On = false;                                     // no PBR swap, HDR sky, ground/wall textures, palm meshes
+            GameState.quality = 0;                                  // fewest cars and people
+            QualitySettings.shadows = ShadowQuality.Disable; QualitySettings.pixelLightCount = 1; QualitySettings.lodBias = .6f;
+            Application.targetFrameRate = 30;
+        }
 
         // Player: controller + placeholder capsule until the exported character model loads
         var player = GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -61,6 +69,7 @@ public static class ViceCityBootstrap
         if (Object.FindFirstObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
         var world = new GameObject("World").AddComponent<WorldLoader>();
+        if (GameState.Lite) { world.loadRadius = 1000f; world.unloadRadius = 1400f; }   // keep fewer world tiles in memory
         world.player = player.transform;
         world.cam = cam;
     }

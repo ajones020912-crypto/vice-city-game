@@ -26,8 +26,9 @@ mergeInto(LibraryManager.library, {
     P.window = function (url) {
       var i = P.list.indexOf(url), keep = {};
       if (url) keep[url] = 1;
-      if (i >= 0) for (var d = -2; d <= 2; d++) { var j = (i + d + P.list.length) % P.list.length; keep[P.list[j]] = 1; }
-      else for (var k = 0; k < Math.min(3, P.list.length); k++) keep[P.list[k]] = 1;
+      var R = window.VC_LITE ? 0 : 2;   // lite (phones): only the tuned station streams
+      if (i >= 0) for (var d = -R; d <= R; d++) { var j = (i + d + P.list.length) % P.list.length; keep[P.list[j]] = 1; }
+      else for (var k = 0; k < Math.min(window.VC_LITE ? 1 : 3, P.list.length); k++) keep[P.list[k]] = 1;
       for (var u in P.els) if (!keep[u]) P.drop(u);
       for (var w in keep) P.get(w);
     };

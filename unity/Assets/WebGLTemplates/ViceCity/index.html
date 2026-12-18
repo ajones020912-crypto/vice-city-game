@@ -6,6 +6,7 @@
 <title>{{{ PRODUCT_NAME }}}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
+<script>/* lite mode for phones (GameState.Lite): ?lite forces it, ?full turns it off */(function(){var q=location.search;window.VC_LITE=/[?&]lite\b/.test(q)||(!/[?&]full\b/.test(q)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))))})();</script>
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:Outfit,system-ui,sans-serif;user-select:none}
 #unity-canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none}
@@ -269,6 +270,7 @@ var config={dataUrl:"Build/{{{ DATA_FILENAME }}}",frameworkUrl:"Build/{{{ FRAMEW
  streamingAssetsUrl:"StreamingAssets",companyName:{{{ JSON.stringify(COMPANY_NAME) }}},productName:{{{ JSON.stringify(PRODUCT_NAME) }}},productVersion:{{{ JSON.stringify(PRODUCT_VERSION) }}},
  showBanner:(m,t)=>{if(t==='error')console.error(m);else console.warn(m)}};
 var script=document.createElement("script");script.src="Build/{{{ LOADER_FILENAME }}}";
+if(window.VC_LITE){config.devicePixelRatio=1;document.title+=' (mobile)'}   // phones: render at 1x, far less GPU memory
 script.onload=()=>{createUnityInstance(canvas,config,p=>{$('#vcLoadBar i').style.width=100*p+'%'}).then(u=>{window.unityInstance=u;$('#vcLoad').remove();document.body.classList.remove('vc-loading');canvas.focus()}).catch(m=>alert(m))};
 document.body.appendChild(script);
 </script>
