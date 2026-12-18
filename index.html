@@ -4525,7 +4525,8 @@ const audio=(()=>{let ctx=null,eng=null,engG=null,sir=null,sirG=null,master=null
   set(P.roarBp.frequency,380+throttle*700,.8);set(P.roarG.gain,jet?.018+throttle*.1:0,.7);set(P.rumG.gain,jet?.025+throttle*.08:0,.8);
   // wind over the airframe grows with airspeed, mostly once airborne
   set(P.wBp.frequency,350+speed*12,.3);set(P.wG.gain,on?Math.min(.09,speed*speed*.00004)*(car.airborne?1:.45):0,.3)}
- A.setPaused=function(on){on=!!on;if(paused===on)return;paused=on;if(!ctx||!engineBus)return;const t=ctx.currentTime;engineBus.gain.cancelScheduledValues(t);engineBus.gain.setTargetAtTime(on?0:1,t,on?.025:.08);radioBus.gain.setTargetAtTime(on?0:.72,t,.08)};
+ A.setPaused=function(on){on=!!on;if(paused===on)return;paused=on;if(!ctx||!engineBus)return;const t=ctx.currentTime;engineBus.gain.cancelScheduledValues(t);engineBus.gain.setTargetAtTime(on?0:1,t,on?.025:.08);radioBus.gain.setTargetAtTime(on?0:.72*(A._duck||1),t,.08)};
+ A.duckRadio=function(f){A._duck=f;if(!ctx||!radioBus||paused)return;radioBus.gain.setTargetAtTime(.72*f,ctx.currentTime,.12)};
  A.tick=function(spd,thr,inCar,sirenLvl){legacyTick(spd,thr,false,sirenLvl);if(!ctx||!engineBus||paused)return;const t=ctx.currentTime,car=pl.car,kind=car?car.tk:'sedan',boat=!!(car&&car.t.boat),speed=Math.max(0,Math.abs(Number(spd)||0)),throttle=Math.min(1,Math.abs(Number(thr)||0)),limits=[0,9,18,30,45,65,95];let gear=0;while(gear<5&&speed>limits[gear+1])gear++;const phase=(speed-limits[gear])/(limits[gear+1]-limits[gear]),rpm=boat?Math.min(5200,950+speed*130+throttle*700):Math.min(6500,900+phase*4200+throttle*600),tone=kind==='sports'?2:kind==='van'||kind==='suv'?1.2:1.6,f=Math.max(26,rpm/60*tone),inPlane=!!(inCar&&car&&car.t&&car.t.aircraft&&!car.dead),active=inCar&&!(car&&car.dead)&&!inPlane;planeTick(t,car,inPlane,speed,throttle);
   bodyOsc.frequency.setTargetAtTime(f,t,.1);subOsc.frequency.setTargetAtTime(f*.5,t,.12);bodyFilter.frequency.setTargetAtTime(350+rpm*.10+throttle*850,t,.12);bodyGain.gain.setTargetAtTime(active?.045+throttle*.045+Math.min(.025,speed*.0007):0,t,.08);subGain.gain.setTargetAtTime(active?.022+throttle*.018:0,t,.1);airFilter.frequency.setTargetAtTime(650+speed*16+throttle*400,t,.12);airGain.gain.setTargetAtTime(active?.003+throttle*.012+Math.min(.008,speed*.0002):0,t,.1);
  };
@@ -5909,8 +5910,11 @@ let radioTO=null;
 // RADIO_COVERS_V1: album-style covers (js/radio-covers.js), three at a time with the station you're on in the middle
 const RADIO_COLS=['#ff4fa3','#3fe0ff','#ffb347','#7dffc8','#c77dff','#ff7849','#ffd23f','#5ce1e6','#ff6f91','#9aa7ff'];
 function radioEntry(i){if(i<0)return{n:'Radio off',g:''};const s=audio.ST[i];return{n:s.name,g:s.genre||'',c:RADIO_COLS[i%RADIO_COLS.length]}}
+// RADIO_DJ_V1: the DJ (js/radio-dj.js) only talks while a station is really playing in a vehicle; synth stations duck via the radio bus
+window.VC_DJ_AUDIBLE=()=>!!pl.car&&G.state==='play'&&pl.alive&&G.station>=0;
+window.VC_DJ_DUCK=f=>{try{audio.duckRadio(f)}catch(e){}};
 function showRadioName(extra){if(window.VCRadioCovers){const n=audio.ST.length,cur=G.station,prev=cur<0?n-1:cur-1,next=cur+1>=n?-1:cur+1,e=radioEntry(cur);
-  if(extra)e.g=(e.g?e.g+' · ':'')+extra.trim().replace(/^\(|\)$/g,'');VCRadioCovers.show(radioEntry(prev),e,radioEntry(next),showRadioName.dir||0);showRadioName.dir=0;return}
+  if(extra)e.g=(e.g?e.g+' · ':'')+extra.trim().replace(/^\(|\)$/g,'');VCRadioCovers.show(radioEntry(prev),e,radioEntry(next),showRadioName.dir||0);showRadioName.dir=0;if(window.VCRadioDJ)VCRadioDJ.tuned(e.n,(audio.ST[cur]&&audio.ST[cur].genre)||'');return}
  const el=$('#radioName');el.textContent=G.station<0?'📻 RADIO OFF':'📻 '+audio.ST[G.station].name+(extra||'');el.style.opacity=1;clearTimeout(radioTO);radioTO=setTimeout(()=>el.style.opacity=0,2600)}
 function cycleStation(){showRadioName.dir=1;G.station=G.station+1>=audio.ST.length?-1:G.station+1;audio.setStation(G.station);showRadioName(pl.car||G.station<0?'':'  (plays in vehicles)')}
 
@@ -7519,5 +7523,6 @@ document.getElementById('cont')&&(document.getElementById('cont').onclick=()=>wi
 <script src="js/soundtrack.js"></script>
 <script src="js/voice-chat.js"></script>
 <script src="js/radio-covers.js"></script>
+<script src="js/radio-dj.js"></script>
 </body>
 </html>
