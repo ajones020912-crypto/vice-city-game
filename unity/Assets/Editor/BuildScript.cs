@@ -40,6 +40,13 @@ public static class BuildScript
         PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
         SetWebGL("wasm2023", true);
         SetWebGL("debugSymbolMode", "Embedded");
+        // Memory: start with a small heap and grow on demand instead of reserving ~600 MB at page load
+        // (phones refuse or kill pages that grab that much up front); allow growth up to 2 GB on desktop.
+        SetWebGL("initialMemorySize", 64);
+        SetWebGL("memoryGrowthMode", "Geometric");
+        SetWebGL("maximumMemorySize", 2048);
+        SetWebGL("geometricMemoryGrowthStep", 0.2f);
+        SetWebGL("geometricMemoryGrowthCap", 96);
 
         // The starter scene is built entirely in code, so the build can't see which engine parts it uses:
         // keep the engine code (colliders that CreatePrimitive adds) and always include the default shader.
