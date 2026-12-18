@@ -6,7 +6,7 @@ root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 CSS = r'''
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:Outfit,system-ui,sans-serif;user-select:none}
-#unity-canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none}
+#unity-canvas{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block;outline:none}
 .hud{position:fixed;z-index:20;pointer-events:none}
 .neon-pink{border:1.5px solid #ff5fb8;box-shadow:0 0 14px #ff3fa477,inset 0 0 14px #ff3fa433}
 .neon-teal{border:1.5px solid #5ff2ff;box-shadow:0 0 10px #22e4ff99,inset 0 0 10px #22e4ff44}
@@ -136,7 +136,7 @@ HTML = r'''
   <label for="vcMpName">Your name</label><input id="vcMpName" maxlength="16" autocomplete="off" placeholder="Player">
   <label for="vcMpChar">Play as</label><select id="vcMpChar"><option value="jason">Jason</option><option value="lucia">Lucia</option></select>
   <button id="vcMpGo" class="go">Join the shared city</button><div id="vcMpStatus">Everyone on the browser and Unity versions shares one city. <kbd>T</kbd> to chat once you're in.</div></div>
- <div class="row"><button id="vcHelpBtn" aria-expanded="false">Controls</button><button id="vcVehBtn" aria-expanded="false">Vehicles</button><button id="vcMpBtn" aria-expanded="false">Online</button></div></div>
+ <div class="row"><button id="vcHelpBtn" aria-expanded="false">Controls</button><button id="vcVehBtn" aria-expanded="false">Vehicles</button><button id="vcMpBtn" aria-expanded="false">Online</button><button id="vcFsBtn" title="Fullscreen">⛶ Fullscreen</button></div></div>
 <div class="hud" id="vcChat"></div>
 <div id="vcRadio"><div class="ring"></div></div>
 <div id="vcNow"><b></b><span></span></div>
@@ -163,6 +163,21 @@ function toast(msg,ms){const text=String(msg||'');if(!text)return;const [tn,labe
 const ARC=424;let carTop=0,last='';
 // touch screens: move the minimap to the top left (Hud.cs draws the map there too, via TouchControls.Active)
 if(matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))document.body.classList.add('vc-touch');addEventListener('touchstart',()=>document.body.classList.add('vc-touch'),{once:true,passive:true});
+// FULLSCREEN: a button everywhere, and on touch devices the first tap goes fullscreen. iPhones have no fullscreen
+// for web pages: there the game installs to the Home Screen (manifest + apple meta tags) and opens with no browser bars.
+(function(){const de=document.documentElement,can=!!(de.requestFullscreen||de.webkitRequestFullscreen),
+ isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement),
+ standalone=matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches||navigator.standalone,
+ go=()=>{try{const r=(de.requestFullscreen||de.webkitRequestFullscreen).call(de,{navigationUI:'hide'});if(r&&r.catch)r.catch(()=>{})}catch(e){}},
+ leave=()=>{try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}};
+ const btn=document.getElementById('vcFsBtn'),label=()=>{if(btn)btn.textContent=isFs()?'⛶ Exit fullscreen':'⛶ Fullscreen'};
+ if(btn){if(!can||standalone)btn.style.display='none';btn.onclick=e=>{e.stopPropagation();isFs()?leave():go()}}
+ document.addEventListener('fullscreenchange',label);document.addEventListener('webkitfullscreenchange',label);
+ const touch=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+ if(touch&&can&&!standalone)addEventListener('pointerdown',()=>{if(!isFs())go()},{once:true});
+ if(!can&&!standalone&&/iPhone|iPod/i.test(navigator.userAgent)){let seen=false;try{seen=localStorage.getItem('vcFsTip')==='1';localStorage.setItem('vcFsTip','1')}catch(e){}
+  if(!seen)setTimeout(()=>{try{toast('For fullscreen: tap Share, then “Add to Home Screen”, and play from the new icon',7000)}catch(e){}},9000)}
+})();
 window.vcHud=function(json){if(json===last)return;last=json;const s=JSON.parse(json);document.body.classList.toggle('vc-map',!!s.map);document.body.classList.toggle('vc-cine',!!s.cine);
  $('#vcCash span').textContent=Number(s.cash).toLocaleString('en-US');
  $('#vcClock').textContent=s.time+' · '+s.char.charAt(0)+s.char.slice(1).toLowerCase();
@@ -273,7 +288,7 @@ document.body.appendChild(script);
 '''
 
 page = ('<!DOCTYPE html>\n<html lang="en-us">\n<head>\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">\n'
+        '<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes, viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Vice City 3D"><meta name="theme-color" content="#050814"><link rel="apple-touch-icon" href="icon-192.png">\n'
         '<title>{{{ PRODUCT_NAME }}}</title>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         '<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">\n'
@@ -285,6 +300,25 @@ open(out, 'w', encoding='utf-8').write(page)
 import shutil; shutil.copy(os.path.join(root, 'js/voice-chat.js'), os.path.join(os.path.dirname(out), 'voice-chat.js'))   # proximity voice chat
 shutil.copy(os.path.join(root, 'tools/unity-export/phone.js'), os.path.join(os.path.dirname(out), 'phone.js'))   # the browser game's phone
 shutil.copy(os.path.join(root, 'js/radio-covers.js'), os.path.join(os.path.dirname(out), 'radio-covers.js'))   # radio cover art
+# installable web app (fullscreen from the Home Screen, the only fullscreen iPhones allow)
+import json as _json
+open(os.path.join(os.path.dirname(out), 'manifest.webmanifest'), 'w').write(_json.dumps({'name': 'Vice City 3D', 'short_name': 'Vice City', 'start_url': 'index.html', 'scope': './',
+    'display': 'fullscreen', 'display_override': ['fullscreen', 'standalone'], 'orientation': 'any', 'background_color': '#050814', 'theme_color': '#050814',
+    'icons': [{'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'}]}, indent=1))
+try:
+    from PIL import Image, ImageDraw, ImageFont
+    for n in (192, 512):
+        im = Image.new('RGB', (n, n), (5, 8, 20)); d = ImageDraw.Draw(im)
+        for i in range(n // 2, 0, -1):   # sunset glow
+            t = i / (n / 2); d.ellipse((n / 2 - i, n * .62 - i, n / 2 + i, n * .62 + i), fill=(int(255 * (1 - t) + 5 * t), int(79 * (1 - t) + 8 * t), int(163 * (1 - t) + 20 * t)))
+        d.rectangle((0, int(n * .62), n, n), fill=(5, 8, 20))
+        for k in range(6): y = int(n * (.66 + k * .055)); d.line((0, y, n, y), fill=(34, 228, 255), width=max(1, n // 96))
+        try: f = ImageFont.truetype('DejaVuSans-Bold.ttf', int(n * .3))
+        except Exception: f = ImageFont.load_default()
+        d.text((n / 2, n * .4), 'VC', fill=(255, 255, 255), font=f, anchor='mm')
+        im.save(os.path.join(os.path.dirname(out), f'icon-{n}.png'))
+except Exception as e:
+    print('icons skipped:', e)
 # the mobile site: a short page that opens the game in lite mode
 open(os.path.join(os.path.dirname(out), 'mobile.html'), 'w', encoding='utf-8').write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vice City 3D Mobile</title><meta http-equiv="refresh" content="0;url=index.html?lite"><style>html,body{margin:0;height:100%;background:#050814;color:#fff;font-family:system-ui,sans-serif;display:grid;place-items:center}a{color:#ff83bd}</style></head><body><p>Opening the mobile version… <a href="index.html?lite">tap here</a> if it does not start.</p></body></html>')
 print('wrote', out, len(page))
