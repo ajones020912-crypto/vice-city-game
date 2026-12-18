@@ -194,6 +194,8 @@ public class Radio : MonoBehaviour
     void Tune()
     {
         Silence();
+        // a station that failed while you were away (on foot) is skipped instead of playing silence
+        if (dial < LiveCount && LiveStations[dial].failed) dial = Next(dial);
         if (dial < LiveCount)
         {
             liveVol = .55f * (1 - .25f * Weather.Rain);
