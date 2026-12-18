@@ -179,7 +179,7 @@ public class Missions : MonoBehaviour
         {
             started = true;
             if (SaveGame.Load() && Vehicles.Instance && Vehicles.Instance.follow) { Vehicles.Instance.follow.Walk(player.eulerAngles.y); GameState.Toast("Save loaded", 2500); }
-            Build(); var m0 = System.Array.Find(Interiors.Instance.missions, q => q.auto); if (m0 != null && !GameState.missionsDone.Contains(m0.id)) Start1(m0); }
+            Build(); }   // the old auto-started welcome run is gone: the player starts free-roaming
         float dt = Time.deltaTime, px = PX, pz = PZ;
         foreach (var q in givers) if (q.g.activeSelf) { q.d.Rotate(0, dt * 115, 0, Space.Self); q.d.localPosition = new Vector3(0, 2.4f + Mathf.Sin(Time.time * 3) * .2f, 0); }
         if (ring.activeSelf) torus.Rotate(0, dt * 40, 0, Space.World);
