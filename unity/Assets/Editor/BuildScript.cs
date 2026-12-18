@@ -32,6 +32,15 @@ public static class BuildScript
         // full-window page carrying the browser game's HTML HUD (Assets/WebGLTemplates/ViceCity)
         PlayerSettings.WebGL.template = "PROJECT:ViceCity";
 
+        // Phones (Safari above all) give pages a small call stack. Unity's default exception handling routes every
+        // call that can throw through a JavaScript trampoline (invoke_*), which multiplies stack use and crashed
+        // on iPhone with "Maximum call stack size exceeded". Use the browser's native WebAssembly exceptions where
+        // this Unity version offers them, only explicitly thrown exceptions otherwise, and keep function names in
+        // the wasm so a crash report says where it happened. Set by reflection: the names vary across versions.
+        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
+        SetWebGL("wasm2023", true);
+        SetWebGL("debugSymbolMode", "Embedded");
+
         // The starter scene is built entirely in code, so the build can't see which engine parts it uses:
         // keep the engine code (colliders that CreatePrimitive adds) and always include the default shader.
         PlayerSettings.stripEngineCode = false;
@@ -120,6 +129,18 @@ public static class BuildScript
         else Debug.LogError("ViceCity/Foliage shader not found");
         AssetDatabase.SaveAssets();
         Debug.Log($"Created {n} glTF variant materials");
+    }
+
+    static void SetWebGL(string prop, object value)
+    {
+        var p = typeof(PlayerSettings.WebGL).GetProperty(prop, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        if (p == null || !p.CanWrite) { UnityEngine.Debug.Log("[Build] PlayerSettings.WebGL." + prop + " not available"); return; }
+        try
+        {
+            object v = value is string sv && p.PropertyType.IsEnum ? System.Enum.Parse(p.PropertyType, sv) : System.Convert.ChangeType(value, p.PropertyType);
+            p.SetValue(null, v); UnityEngine.Debug.Log("[Build] PlayerSettings.WebGL." + prop + " = " + v);
+        }
+        catch (System.Exception e) { UnityEngine.Debug.Log("[Build] could not set " + prop + ": " + e.Message); }
     }
 
     static void AlwaysIncludeShader(string name)

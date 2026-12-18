@@ -45,6 +45,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:
 
 /* map + vitals: bottom left */
 #vcMapWrap{left:26px;bottom:26px;width:262px}
+body.vc-touch #vcMapWrap{left:12px;top:12px;bottom:auto;width:172px}body.vc-touch #vcMap{height:108px}body.vc-touch #vcLeft{top:150px;left:12px}body.vc-touch #vcZone{font-size:12px}
 #vcMap{height:162px;border-radius:10px;box-shadow:0 0 16px #22e4ffaa,0 0 0 5px #06102099;border:2px solid #5ff2ff}
 #vcTubes{display:flex;gap:8px;margin-top:10px}
 .tube{height:9px;border-radius:9px;background:#ffffff18;position:relative;overflow:hidden}
@@ -164,6 +165,8 @@ function toast(msg,ms){const text=String(msg||'');if(!text)return;const [tn,labe
  const b=document.createElement('b');b.textContent=label;c.append(b,document.createTextNode(text));const box=$('#vcToasts');box.prepend(c);while(box.children.length>3)box.lastChild.remove();
  setTimeout(()=>{c.classList.add('out');setTimeout(()=>c.remove(),200)},Math.max(1200,ms||3200));}
 const ARC=424;let carTop=0,last='';
+// touch screens: move the minimap to the top left (Hud.cs draws the map there too, via TouchControls.Active)
+if(matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))document.body.classList.add('vc-touch');addEventListener('touchstart',()=>document.body.classList.add('vc-touch'),{once:true,passive:true});
 window.vcHud=function(json){if(json===last)return;last=json;const s=JSON.parse(json);document.body.classList.toggle('vc-map',!!s.map);document.body.classList.toggle('vc-cine',!!s.cine);
  $('#vcCash span').textContent=Number(s.cash).toLocaleString('en-US');
  $('#vcClock').textContent=s.time+' · '+s.char.charAt(0)+s.char.slice(1).toLowerCase();

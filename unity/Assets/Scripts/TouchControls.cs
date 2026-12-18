@@ -14,7 +14,7 @@ public class TouchControls : MonoBehaviour
 
     int stickId = -1, lookId = -1; Vector2 stickOrigin, stickPos, lookLast;
     readonly int[] btnId = { -1, -1, -1, -1, -1, -1 };
-    static readonly string[] Labels = { "FIRE", "JUMP", "RUN", "E", "☎", "⇄" };
+    static readonly string[] Labels = { "FIRE", "JUMP", "RUN", "E", "TEL", "WPN" };   // plain text: the built-in font has no ☎ / ⇄
     Texture2D circle, ring;
 
     void Awake()
