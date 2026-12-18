@@ -12,6 +12,7 @@ public class Radio : MonoBehaviour
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void VC_RadioPlay(string url, float vol);
     [DllImport("__Internal")] static extern void VC_RadioStop();
+    [DllImport("__Internal")] static extern void VC_RadioPreload(string urls);
     [DllImport("__Internal")] static extern void VC_RadioVolume(float vol);
     [DllImport("__Internal")] static extern void VC_RadioWheel(string json);
     [DllImport("__Internal")] static extern void VC_RadioNow(string json);
@@ -21,6 +22,7 @@ public class Radio : MonoBehaviour
     static void VC_RadioNow(string json) { }
     static void VC_RadioPlay(string url, float vol) { }
     static void VC_RadioStop() { }
+    static void VC_RadioPreload(string urls) { }
     static void VC_RadioVolume(float vol) { }
     const bool LiveOK = false;
 #endif
@@ -61,6 +63,7 @@ public class Radio : MonoBehaviour
         yield return FetchGenre("80s", "80s hits", 1, new[] { "#ff4fa3" });
         yield return FetchGenre("jazz", "Jazz", 1, new[] { "#4fc3c8" });
         yield return FetchGenre("country", "Country", 2, new[] { "#e8a25a", "#d9774b" });
+        PreloadAll();
     }
     System.Collections.IEnumerator FetchGenre(string tag, string genre, int CountryStations, string[] colors)
     {
@@ -99,8 +102,10 @@ public class Radio : MonoBehaviour
     {
         src = gameObject.AddComponent<AudioSource>(); src.loop = true; src.spatialBlend = 0; src.volume = .55f;
         dial = LiveOK ? 0 : LiveCount;
-        if (LiveOK) StartCoroutine(FetchCountry());
+        if (LiveOK) { PreloadAll(); StartCoroutine(FetchCountry()); }
     }
+    // every live station streams silently from the start, so tuning in never starts with a station's pre-roll ad
+    static void PreloadAll() { var sb = new System.Text.StringBuilder(); foreach (var l in LiveStations) if (!l.failed) sb.Append(l.url).Append('\n'); VC_RadioPreload(sb.ToString()); }
     static int LiveCount => LiveOK ? LiveStations.Count : 0;
     int DialSize => LiveCount + Stations.Length + 1;              // + off
     string Name(int d) => d < LiveCount ? LiveStations[d].name : d < LiveCount + Stations.Length ? Stations[d - LiveCount].name : null;

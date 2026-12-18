@@ -68,7 +68,7 @@ public class Weather : MonoBehaviour
             flashT = Random.Range(6f, 18f); flash = 1;
             thunder.Enqueue(Time.time + Random.Range(.4f, 3.2f));
         }
-        if (thunder.Count > 0 && Time.time >= thunder.Peek()) { thunder.Dequeue(); thunderSrc.pitch = Random.Range(.8f, 1.15f); thunderSrc.PlayOneShot(thunderClip, indoors ? .35f : .9f); }
+        if (thunder.Count > 0 && Time.time >= thunder.Peek()) { thunder.Dequeue(); thunderSrc.pitch = Random.Range(.8f, 1.15f); thunderSrc.PlayOneShot(thunderClip, indoors ? .2f : .5f); }
         float fl = flash * (Time.time % .5f < .25f ? 1 : .55f);
         flash = Mathf.Max(0, flash - dt * 4.5f);
 
@@ -86,7 +86,7 @@ public class Weather : MonoBehaviour
             RenderSettings.fogEndDistance = Mathf.Max(90, fogEnd0 * k);
             RenderSettings.fogStartDistance = Mathf.Min(fogStart0, RenderSettings.fogEndDistance * .05f);
         }
-        rainSrc.volume = Mathf.Lerp(rainSrc.volume, rainShown * (Vehicles.Instance && Vehicles.Instance.PlayerCar ? .45f : .7f), dt * 2);
+        rainSrc.volume = Mathf.Lerp(rainSrc.volume, rainShown * (Vehicles.Instance && Vehicles.Instance.PlayerCar ? .12f : .2f), dt * 2);
         if (fl > 0 && RenderSettings.sun) RenderSettings.sun.intensity += fl * storm * 2.5f;   // Realism resets it every frame
 
         var cam = Camera.main;
