@@ -288,7 +288,7 @@ document.body.appendChild(script);
 '''
 
 page = ('<!DOCTYPE html>\n<html lang="en-us">\n<head>\n<meta charset="utf-8">\n'
-        '<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes, viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Vice City 3D"><meta name="theme-color" content="#050814"><link rel="apple-touch-icon" href="icon-192.png">\n'
+        '<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes, viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Vice City 3D"><meta name="theme-color" content="#050814"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="icon-192.png">\n'
         '<title>{{{ PRODUCT_NAME }}}</title>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         '<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">\n'
@@ -304,19 +304,14 @@ shutil.copy(os.path.join(root, 'js/radio-covers.js'), os.path.join(os.path.dirna
 import json as _json
 open(os.path.join(os.path.dirname(out), 'manifest.webmanifest'), 'w').write(_json.dumps({'name': 'Vice City 3D', 'short_name': 'Vice City', 'start_url': 'index.html', 'scope': './',
     'display': 'fullscreen', 'display_override': ['fullscreen', 'standalone'], 'orientation': 'any', 'background_color': '#050814', 'theme_color': '#050814',
-    'icons': [{'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'}]}, indent=1))
-try:
-    from PIL import Image, ImageDraw, ImageFont
-    for n in (192, 512):
-        im = Image.new('RGB', (n, n), (5, 8, 20)); d = ImageDraw.Draw(im)
-        for i in range(n // 2, 0, -1):   # sunset glow
-            t = i / (n / 2); d.ellipse((n / 2 - i, n * .62 - i, n / 2 + i, n * .62 + i), fill=(int(255 * (1 - t) + 5 * t), int(79 * (1 - t) + 8 * t), int(163 * (1 - t) + 20 * t)))
-        d.rectangle((0, int(n * .62), n, n), fill=(5, 8, 20))
-        for k in range(6): y = int(n * (.66 + k * .055)); d.line((0, y, n, y), fill=(34, 228, 255), width=max(1, n // 96))
-        try: f = ImageFont.truetype('DejaVuSans-Bold.ttf', int(n * .3))
-        except Exception: f = ImageFont.load_default()
-        d.text((n / 2, n * .4), 'VC', fill=(255, 255, 255), font=f, anchor='mm')
-        im.save(os.path.join(os.path.dirname(out), f'icon-{n}.png'))
+    'icons': [{'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'}, {'src': 'icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]}, indent=1))
+try:   # the icon is the browser site's start screen (tools/unity-export/icons/icon-1024.png, made by make_icon.js)
+    from PIL import Image, ImageFilter
+    src = Image.open(os.path.join(root, 'tools/unity-export/icons/icon-1024.png')).convert('RGB'); od = os.path.dirname(out)
+    for n, name in ((192, 'icon-192.png'), (512, 'icon-512.png'), (180, 'apple-touch-icon.png')):
+        src.resize((n, n), Image.LANCZOS).save(os.path.join(od, name), optimize=True)
+    m = src.filter(ImageFilter.GaussianBlur(30)); m.paste(src.resize((820, 820), Image.LANCZOS), (102, 102))   # Android safe zone
+    m.resize((512, 512), Image.LANCZOS).save(os.path.join(od, 'icon-maskable-512.png'), optimize=True)
 except Exception as e:
     print('icons skipped:', e)
 # the mobile site: a short page that opens the game in lite mode
