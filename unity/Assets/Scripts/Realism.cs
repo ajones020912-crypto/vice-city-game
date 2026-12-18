@@ -252,8 +252,8 @@ public class Realism : MonoBehaviour
         if (tonemap)
         {
             tonemap.exposure = Mathf.Lerp(1.7f, .82f, dayF);
-            tonemap.bloom = Mathf.Lerp(.16f, .05f, dayF);
-            tonemap.threshold = Mathf.Lerp(.75f, 1.2f, dayF);
+            tonemap.bloom = Mathf.Lerp(.09f, .04f, dayF);
+            tonemap.threshold = Mathf.Lerp(1.05f, 1.3f, dayF);
         }
     }
 

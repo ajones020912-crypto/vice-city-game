@@ -184,19 +184,43 @@
   }}
   const exitSigns=routes.filter(r=>r.exit).map(r=>[r.exit.parent,r.exit.before,`EXIT ${r.exit.number}  ${r.name.toUpperCase()}`,'KEEP RIGHT',r.exit.dir]);
   if(typeof document!=='undefined')for(const [id,near,label,sub,dir=1] of [['i1',350,'VICE CITY EXPRESSWAY','GULF JUNCTION  •  KEEP RIGHT'],['gulf',260,'GULF EXPRESSWAY','VICE CITY  •  THROUGH TRAFFIC'],...exitSigns]){
-   const road=routes.find(r=>r.id===id);if(!road)continue;const p=road.points.find(p=>p.s>=near);
-   const canvas=document.createElement('canvas');canvas.width=768;canvas.height=208;const ctx=canvas.getContext('2d');
-   ctx.fillStyle='#15533a';ctx.fillRect(0,0,768,208);ctx.strokeStyle='#e8f3e8';ctx.lineWidth=5;ctx.strokeRect(10,10,748,188);
-   ctx.textAlign='center';ctx.fillStyle='#f0faf0';ctx.font='bold 50px Arial';ctx.fillText(label,384,86,715);
-   ctx.font='bold 31px Arial';ctx.fillText(sub,384,156,715);
-   const texture=new T.CanvasTexture(canvas);texture.encoding=T.sRGBEncoding;
-   const panel=new T.Mesh(new T.PlaneGeometry(11.8,3.2),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide,toneMapped:false}));
-   panel.position.set(p.x,p.y+6,p.z);panel.rotation.y=Math.atan2(-p.nz,p.nx)+(dir<0?Math.PI:0);group.add(panel);
+   const road=routes.find(r=>r.id===id);if(!road)continue;const p=road.points.find(p=>p.s>=near);if(!p)continue;
+   // SIGNS_V2: a green sign box with a reflective white border and condensed lettering, a yellow EXIT tab for
+   // exits and lane arrows on the through signs, hung from a galvanised two-post gantry
+   const W=1024,H=300,canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;const ctx=canvas.getContext('2d');
+   const rr=(x,y,w,h,r)=>{ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()};
+   ctx.fillStyle='#0d6b3e';ctx.fillRect(0,0,W,H);
+   ctx.strokeStyle='#f4f7f2';ctx.lineWidth=7;rr(14,14,W-28,H-28,22);ctx.stroke();
+   const isExit=/^EXIT /.test(label),title=isExit?label.replace(/^EXIT \S+\s+/,''):label,num=isExit?label.split(/\s+/)[1]:'';
+   ctx.fillStyle='#f4f7f2';ctx.textAlign='center';ctx.textBaseline='middle';
+   const font=(px)=>`700 ${px}px "Roboto Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif`;
+   let fs=92;ctx.font=font(fs);while(ctx.measureText(title).width>W-(isExit?120:250)&&fs>48){fs-=4;ctx.font=font(fs)}
+   ctx.fillText(title,W/2,H*.4);
+   ctx.font=font(44);ctx.fillStyle='#dfeee3';ctx.fillText(sub.replace(/\s*•\s*/g,'   ·   '),W/2,H*.74,W-(isExit?120:250));
+   if(!isExit){// down arrows over the lanes
+    ctx.fillStyle='#f4f7f2';for(const ax of[W*.07,W*.93]){ctx.beginPath();ctx.moveTo(ax,H*.86);ctx.lineTo(ax-24,H*.62);ctx.lineTo(ax-9,H*.62);ctx.lineTo(ax-9,H*.42);ctx.lineTo(ax+9,H*.42);ctx.lineTo(ax+9,H*.62);ctx.lineTo(ax+24,H*.62);ctx.closePath();ctx.fill()}}
+   const texture=new T.CanvasTexture(canvas);texture.encoding=T.sRGBEncoding;texture.anisotropy=4;
+   const face=new T.MeshStandardMaterial({map:texture,roughness:.55,metalness:0,emissive:0xffffff,emissiveMap:texture,emissiveIntensity:.18});
+   const green=new T.MeshStandardMaterial({color:0x0d6b3e,roughness:.6}),back=new T.MeshStandardMaterial({color:0x7d8689,roughness:.5,metalness:.4});
+   const metal=new T.MeshStandardMaterial({color:0x9aa3a6,roughness:.45,metalness:.6});
+   const ang=Math.atan2(-p.nz,p.nx)+(dir<0?Math.PI:0),sw=Math.min(12.5,road.width*.62),sh=3.4,top=p.y+7.2;
+   const panel=new T.Mesh(new T.BoxGeometry(sw,sh,.22),[green,green,green,green,face,back]);
+   panel.position.set(p.x,top-sh/2,p.z);panel.rotation.y=ang;panel.castShadow=true;group.add(panel);
+   if(isExit){// yellow EXIT tab on the top right corner
+    const tc=document.createElement('canvas');tc.width=320;tc.height=96;const t2=tc.getContext('2d');t2.fillStyle='#f2c230';t2.fillRect(0,0,320,96);
+    t2.strokeStyle='#111';t2.lineWidth=5;t2.strokeRect(6,6,308,84);t2.fillStyle='#111';t2.font=font(58);t2.textAlign='center';t2.textBaseline='middle';t2.fillText('EXIT '+num,160,50);
+    const tt=new T.CanvasTexture(tc);tt.encoding=T.sRGBEncoding;
+    const tm=new T.MeshStandardMaterial({map:tt,roughness:.55,emissive:0xffffff,emissiveMap:tt,emissiveIntensity:.15}),tab=new T.Mesh(new T.BoxGeometry(3.4,1,.18),[back,back,back,back,tm,back]);
+    const cx=Math.cos(ang),cz=-Math.sin(ang),off=sw/2-1.9;tab.position.set(p.x+cx*off,top+.45,p.z+cz*off);tab.rotation.y=ang;group.add(tab)}
+   // gantry: two posts at the road edges and a box-truss across
+   const span=road.width+1.2;
    for(const side of [-1,1]){
-    const [x,y,z]=offset(p,side*(road.width/2-.18)),post=new T.Mesh(pierGeo,pierMat);
-    post.position.set(x,y+3.05,z);post.scale.set(.33,6.1,.33);group.add(post);
+    const [x,y,z]=offset(p,side*(span/2)),post=new T.Mesh(pierGeo,metal);
+    post.position.set(x,(y+top+.6)/2,z);post.scale.set(.45,top+.6-y,.45);post.castShadow=true;group.add(post);
+    const base=new T.Mesh(pierGeo,pierMat);base.position.set(x,y+.35,z);base.scale.set(1.1,.7,1.1);group.add(base);
    }
-   const beam=new T.Mesh(pierGeo,pierMat);beam.position.set(p.x,p.y+6,p.z);beam.rotation.y=Math.atan2(-p.nz,p.nx);beam.scale.set(road.width,.3,.3);group.add(beam);
+   for(const dy of[.35,-.05-sh*.15]){const beam=new T.Mesh(pierGeo,metal);beam.position.set(p.x-Math.sin(ang)*.35*0,top+dy,p.z);beam.rotation.y=Math.atan2(-p.nz,p.nx);beam.scale.set(span,.22,.22);
+    const bx=-Math.sin(ang)*.3,bz=-Math.cos(ang)*.3;beam.position.x+=bx;beam.position.z+=bz;group.add(beam)}
   }
   world.add(group);
   function paint(ctx,project,scale,radar,[x0,z0,x1,z1]){

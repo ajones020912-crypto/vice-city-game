@@ -548,6 +548,27 @@ io.on('connection', (socket) => {
     io.emit('chat', { id: crypto.randomBytes(4).toString('hex'), from: 'City', color: 0xff4f6d, text: by ? `${by.name} wasted ${p.name}` : `${p.name} was wasted`, ts: Date.now() });
   });
 
+  // ---- proximity voice chat (js/voice-chat.js) ------------------------------
+  // Audio goes peer to peer over WebRTC; the server only introduces players who turned voice on and relays the
+  // connection set-up between two players in the same world.
+  socket.on('voice-ready', () => {
+    const p = players.get(socket.id);
+    if (!p) return;
+    p.voice = true;
+    const others = [];
+    for (const [id, q] of players) if (id !== socket.id && q.voice) others.push(id);
+    socket.emit('voice-peers', others);
+  });
+  socket.on('voice-signal', (payload = {}) => {
+    const p = players.get(socket.id);
+    const to = players.get(String(payload.to || ''));
+    if (!p || !to || !to.voice || to.id === p.id) return;
+    const data = payload.data;
+    if (!data || typeof data !== 'object' || JSON.stringify(data).length > 20000) return;
+    const sock = io.sockets.sockets.get(to.id);
+    if (sock) sock.emit('voice-signal', { from: p.id, data });
+  });
+
   // ---- heartbeat / keep-alive ---------------------------------------------
   socket.on('ping-alive', () => {
     const p = players.get(socket.id);

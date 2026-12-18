@@ -29,7 +29,10 @@ const render=async(size,half,cx,cz,withDetail)=>p.evaluate(([size,half,cx,cz,wit
  try{const f=X.dt2Paint||window.dt2Paint;f&&f(ctx,project,scale,true)}catch(e){console.log('dt2Paint',e.message)}
  try{G.cityExpressways&&G.cityExpressways.paint(ctx,project,scale,true,[wx0,wz0,wx1,wz1])}catch(e){}
  return {png:c.toDataURL('image/png'),x0:X0,z1:Z1,res,size}},[size,half,cx,cz,withDetail]);
-const near=await render(8192,6000,0,0,true);fs.writeFileSync(path.join(OUT,'map.png'),Buffer.from(near.png.split(',')[1],'base64'));
+// the detailed map at 0.73 m per pixel (sharp on high-DPI screens): four 6 km quadrants of 8192 px, stitched by tile-map.py
+for(const [qr,cx] of [[0,-3000],[1,3000]])for(const [qc,cz] of [[0,3000],[1,-3000]]){const q=await render(8192,3000,cx,cz,true);
+ fs.writeFileSync(path.join(OUT,`map_q${qr}${qc}.png`),Buffer.from(q.png.split(',')[1],'base64'));console.log('quadrant',qr,qc)}
+const near={x0:-6000,z1:6000,res:6000/8192,size:16384};
 const far=await render(2048,8000,0,0,false);fs.writeFileSync(path.join(OUT,'mapfar.png'),Buffer.from(far.png.split(',')[1],'base64'));
 fs.writeFileSync(path.join(OUT,'map.json'),JSON.stringify({near:{x0:near.x0,z1:near.z1,res:near.res,size:near.size},far:{x0:far.x0,z1:far.z1,res:far.res,size:far.size}}));
 console.log('map done',near.res,far.res);await b.close()})();
