@@ -31,32 +31,49 @@ public class Radio : MonoBehaviour
         new Live { name = "Vaporwaves", genre = "Vaporwave · SomaFM", color = "#b47bff", url = "https://ice1.somafm.com/vaporwaves-128-mp3" },
         new Live { name = "Fluid", genre = "Instrumental hip hop · SomaFM", color = "#ffb347", url = "https://ice1.somafm.com/fluid-128-mp3" },
         new Live { name = "Groove Salad", genre = "Chill electronic · SomaFM", color = "#5ff2a8", url = "https://ice1.somafm.com/groovesalad-128-mp3" },
+        new Live { name = "PopTron", genre = "Electropop · SomaFM", color = "#ff6ec7", url = "https://ice6.somafm.com/poptron-128-mp3" },
+        new Live { name = "Beat Blender", genre = "Deep house · SomaFM", color = "#3fd0ff", url = "https://ice6.somafm.com/beatblender-128-mp3" },
+        new Live { name = "Heavyweight Reggae", genre = "Reggae & ska · SomaFM", color = "#7dd84a", url = "https://ice4.somafm.com/reggae-128-mp3" },
+        new Live { name = "Seven Inch Soul", genre = "Classic soul · SomaFM", color = "#ff9f43", url = "https://ice4.somafm.com/7soul-128-mp3" },
+        new Live { name = "Left Coast 70s", genre = "70s rock · SomaFM", color = "#f7c548", url = "https://ice4.somafm.com/seventies-128-mp3" },
+        new Live { name = "Digitalis", genre = "Alternative rock · SomaFM", color = "#9aa7ff", url = "https://ice2.somafm.com/digitalis-128-mp3" },
+        new Live { name = "Secret Agent", genre = "Spy lounge · SomaFM", color = "#c9a66b", url = "https://ice6.somafm.com/secretagent-128-mp3" },
+        new Live { name = "Bossa Beyond", genre = "Bossa nova · SomaFM", color = "#ffd27a", url = "https://ice5.somafm.com/bossa-256-mp3" },
+        new Live { name = "Dub Step Beyond", genre = "Dubstep · SomaFM", color = "#a64dff", url = "https://ice6.somafm.com/dubstep-128-mp3" },
+        new Live { name = "Sonic Universe", genre = "Jazz · SomaFM", color = "#4fc3c8", url = "https://ice4.somafm.com/sonicuniverse-128-mp3" },
+        new Live { name = "Metal Detector", genre = "Metal · SomaFM", color = "#d6d6d6", url = "https://ice2.somafm.com/metal-128-mp3" },
     };
 
     // Country: the most-voted country stations from the Radio Browser directory (radio-browser.info), fetched at
     // start-up and added to the dial after SomaFM (HTTPS MP3 streams only, broken ones filtered out by the directory)
     [System.Serializable] class RbStation { public string name, url_resolved; }
     [System.Serializable] class RbList { public RbStation[] items; }
-    const int CountryStations = 5;
     System.Collections.IEnumerator FetchCountry()
     {
-        string api = "https://all.api.radio-browser.info/json/stations/search?tag=country&tagExact=true&codec=MP3&is_https=true&hidebroken=true&order=votes&reverse=true&limit=12";
+        yield return FetchGenre("country", "Country", 4, new[] { "#e8a25a", "#d9774b", "#f2c46b", "#c98b52", "#e6b37a" });
+        yield return FetchGenre("hip hop", "Hip hop", 2, new[] { "#ff5470", "#ffb000" });
+        yield return FetchGenre("latin", "Latin", 2, new[] { "#ff7849", "#2ec4b6" });
+        yield return FetchGenre("pop", "Pop hits", 2, new[] { "#ff8fc7", "#7fd1ff" });
+    }
+    System.Collections.IEnumerator FetchGenre(string tag, string genre, int CountryStations, string[] colors)
+    {
+        string api = "https://all.api.radio-browser.info/json/stations/search?tag=" + UnityEngine.Networking.UnityWebRequest.EscapeURL(tag).Replace("+", "%20") + "&tagExact=true&codec=MP3&is_https=true&hidebroken=true&order=votes&reverse=true&limit=12";
         using (var r = UnityEngine.Networking.UnityWebRequest.Get(api))
         {
             yield return r.SendWebRequest();
-            if (r.result != UnityEngine.Networking.UnityWebRequest.Result.Success) { Debug.LogWarning("[Radio] country directory unreachable: " + r.error); yield break; }
+            if (r.result != UnityEngine.Networking.UnityWebRequest.Result.Success) { Debug.LogWarning("[Radio] " + tag + " directory unreachable: " + r.error); yield break; }
             var list = JsonUtility.FromJson<RbList>("{\"items\":" + r.downloadHandler.text + "}");
             if (list?.items == null) yield break;
             int added = 0; var seen = new HashSet<string>(); int before = LiveStations.Count;
             foreach (var st in list.items)
             {
                 if (added >= CountryStations || string.IsNullOrEmpty(st.url_resolved) || !st.url_resolved.StartsWith("https://")) continue;
-                string n = (st.name ?? "Country").Trim(); if (n.Length > 34) n = n.Substring(0, 34).Trim() + "…";
-                if (!seen.Add(n.ToLowerInvariant())) continue;
-                LiveStations.Add(new Live { name = n, genre = "Country", color = new[] { "#e8a25a", "#d9774b", "#f2c46b", "#c98b52", "#e6b37a" }[added % 5], url = st.url_resolved }); added++;
+                string n = (st.name ?? genre).Trim(); if (n.Length > 34) n = n.Substring(0, 34).Trim() + "…";
+                if (!seen.Add(n.ToLowerInvariant()) || LiveStations.Exists(l => l.url == st.url_resolved || l.name.ToLowerInvariant() == n.ToLowerInvariant())) continue;
+                LiveStations.Add(new Live { name = n, genre = genre, color = colors[added % colors.Length], url = st.url_resolved }); added++;
             }
             if (dial >= before) dial += added;          // stay on the same generated station / off
-            Debug.Log("[Radio] added " + added + " country stations");
+            Debug.Log("[Radio] added " + added + " " + tag + " stations");
         }
     }
     int dial;            // 0..live-1 live stations, then generated ones, then off

@@ -129,7 +129,7 @@ HTML = r'''
 <div class="hud" id="vcLeft"><div id="vcGoal" class="neon-pink"><h3 class="rf" id="vcGoalT">Objective</h3><p id="vcGoalP"></p></div><div id="vcToasts" style="display:flex;flex-direction:column;gap:8px"></div></div>
 <div class="hud" id="vcMapWrap"><div id="vcMap"></div><div id="vcTubes"><div class="tube" id="vcHp"><i id="vcHpTrail"></i><i id="vcHpFill"></i></div><div class="tube" id="vcAr"><i id="vcArFill"></i></div></div><div><span id="vcZone" class="rf"></span><span id="vcRegen"></span></div></div>
 <div class="hud" id="vcDock">
- <div id="vcHelp" class="vcPanel neon-teal" hidden><h4 class="rf">Controls</h4><kbd>WASD</kbd> move / drive · <kbd>Mouse</kbd> look<br><kbd>Left click</kbd> shoot / punch · <kbd>Right click</kbd> aim<br><kbd>1–5</kbd> / wheel weapons · <kbd>E</kbd> enter, doors, shops<br><kbd>R</kbd> rob the register (inside, armed)<br><kbd>Shift</kbd> run · <kbd>Space</kbd> jump / handbrake · <kbd>M</kbd> map<br><kbd>Q</kbd> next station · hold <kbd>Q</kbd> radio wheel · <kbd>J</kbd> side jobs</div>
+ <div id="vcHelp" class="vcPanel neon-teal" hidden><h4 class="rf">Controls</h4><kbd>WASD</kbd> move / drive · <kbd>Mouse</kbd> look<br><kbd>Left click</kbd> shoot / punch · <kbd>Right click</kbd> aim<br><kbd>1–5</kbd> / wheel weapons · <kbd>E</kbd> enter, doors, shops<br><kbd>R</kbd> rob the register (inside, armed)<br><kbd>Shift</kbd> run · <kbd>Space</kbd> jump / handbrake · <kbd>M</kbd> map<br><kbd>Q</kbd> next station · hold <kbd>Q</kbd> radio wheel · <kbd>J</kbd> side jobs<br><kbd>P</kbd> phone · <kbd>Shift</kbd> on a bike: wheelie<br><kbd>T</kbd> chat · hold <kbd>V</kbd> voice chat (online)</div>
  <div id="vcVeh" class="vcPanel neon-teal" hidden><h4 class="rf">My vehicles</h4><div id="vcVehList"></div></div>
  <div id="vcMp" class="vcPanel neon-teal" hidden><h4 class="rf">Online</h4>
   <label for="vcMpName">Your name</label><input id="vcMpName" maxlength="16" autocomplete="off" placeholder="Player">
@@ -185,8 +185,8 @@ window.vcToast=toast;
 const initials=n=>{const w=String(n).replace(/[^A-Za-z0-9 ]/g,' ').split(/\s+/).filter(x=>x&&!/^\d/.test(x));return(w.length>1?w[0][0]+w[1][0]:(w[0]||'—').slice(0,2)).toUpperCase()};
 let rwLast='';window.vcRadioWheel=json=>{if(json===rwLast)return;rwLast=json;const d=JSON.parse(json),box=$('#vcRadio'),ring=box.querySelector('.ring');
  box.classList.toggle('on',!!d.open);if(!d.open)return;const N=d.items.length;
- if(ring.children.length!==N+1){ring.innerHTML='';d.items.forEach((it,i)=>{const e=document.createElement('div');e.className='st';const a=i/N*Math.PI*2;
-  e.style.left=(50+Math.sin(a)*42)+'%';e.style.top=(50-Math.cos(a)*42)+'%';ring.append(e)});const m=document.createElement('div');m.className='mid';m.innerHTML='<b></b><span></span><small>Release Q to tune in · mouse or A / D to choose</small>';ring.append(m)}
+ if(ring.children.length!==N+1){ring.innerHTML='';const two=N>16,sz=Math.round(Math.min(74,(two?1900:1000)/N));d.items.forEach((it,i)=>{const e=document.createElement('div');e.className='st';const a=i/N*Math.PI*2,rad=two&&i%2?31:43;
+  e.style.left=(50+Math.sin(a)*rad)+'%';e.style.top=(50-Math.cos(a)*rad)+'%';e.style.width=e.style.height=sz+'px';e.style.margin=(-sz/2)+'px 0 0 '+(-sz/2)+'px';e.style.fontSize=Math.round(sz*.3)+'px';ring.append(e)});const m=document.createElement('div');m.className='mid';m.innerHTML='<b></b><span></span><small>Release Q to tune in · mouse or A / D to choose</small>';ring.append(m)}
  d.items.forEach((it,i)=>{const e=ring.children[i];e.style.setProperty('--c',it.c);e.textContent=it.n==='Radio off'?'⏻':initials(it.n);e.classList.toggle('sel',i===d.sel);e.classList.toggle('cur',i===d.cur);e.classList.toggle('x',!!it.x)});
  const s2=d.items[d.sel]||{},m=ring.querySelector('.mid');m.style.setProperty('--c',s2.c);m.querySelector('b').textContent=s2.n||'';m.querySelector('span').textContent=s2.x?'Station unreachable':(s2.g||'')};
 let nowT=0;window.vcRadioNow=json=>{const it=JSON.parse(json),e=$('#vcNow');e.style.setProperty('--c',it.c);e.querySelector('b').textContent=it.n;e.querySelector('span').textContent=it.g||'';
@@ -208,9 +208,10 @@ function chatLine(m){const d=document.createElement('div');d.className='m';const
  while(box.children.length>6)box.firstChild.remove();setTimeout(()=>d.classList.add('old'),14000);setTimeout(()=>d.remove(),14500)}
 function mpConnect(){
  const name=($('#vcMpName').value||'Player').trim().slice(0,16)||'Player',ch=$('#vcMpChar').value;try{localStorage.setItem('vcMpName',name)}catch(e){}
- if(mpSock){mpSock.disconnect();mpSock=null;mpIn=false;U('OnLeftWorld');$('#vcMpGo').textContent='Join the shared city';$('#vcMpBtn').classList.remove('on');mpStatus('You left the shared city.');return}
+ if(mpSock){if(window.VCVoice)VCVoice.detach();mpSock.disconnect();mpSock=null;mpIn=false;U('OnLeftWorld');$('#vcMpGo').textContent='Join the shared city';$('#vcMpBtn').classList.remove('on');mpStatus('You left the shared city.');return}
  mpStatus('Connecting… the server sleeps when nobody plays, so the first join can take up to a minute.');
  const start=()=>{const s=window.io(MP_URL,{transports:['websocket','polling'],reconnection:true,reconnectionDelay:1000,reconnectionDelayMax:8000});mpSock=s;
+  if(window.VCVoice)VCVoice.attach(s,{self:()=>mpSelf,toast:m=>toast(m,3000)});
   $('#vcMpGo').textContent='Leave the shared city';
   s.on('connect',()=>{mpStatus('Connected. Joining…');s.emit('join-world',{name,char:ch})});
   s.on('connect_error',()=>mpStatus('Still waking the server up… retrying.'));
@@ -232,7 +233,7 @@ function mpConnect(){
  sc.onerror=()=>{mpStatus('Could not reach the multiplayer server. It may still be waking up — try again in a minute.');sc.remove()};document.head.appendChild(sc);}
 $('#vcMpGo').onclick=mpConnect;
 setInterval(()=>{if(mpSock&&mpSock.connected)mpSock.emit('ping-alive')},5000);
-window.vcMpSend=json=>{if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('player-state',JSON.parse(json))};
+let mpSelf=null;window.vcMpSend=json=>{const st=JSON.parse(json);if(st&&st.x!=null)mpSelf={x:+st.x,z:+st.z};if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('player-state',st)};
 window.vcMpOnline=()=>mpIn?1:0;
 window.vcMpHit=(t,dmg,k)=>{if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('pvp-hit',{target:t,dmg,kind:k})};
 window.vcMpDown=by=>{if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('pvp-down',{by})};
@@ -270,9 +271,10 @@ page = ('<!DOCTYPE html>\n<html lang="en-us">\n<head>\n<meta charset="utf-8">\n'
         '<title>{{{ PRODUCT_NAME }}}</title>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         '<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">\n'
-        '<style>' + CSS + '</style>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
+        '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
         + HTML + '<div id="vcLoad"><b>Vice City</b><div id="vcLoadBar"><i></i></div></div>\n<script>' + JS + LOADER + '</script>\n</body>\n</html>\n')
 out = os.path.join(root, 'unity/Assets/WebGLTemplates/ViceCity/index.html')
 os.makedirs(os.path.dirname(out), exist_ok=True)
 open(out, 'w', encoding='utf-8').write(page)
+import shutil; shutil.copy(os.path.join(root, 'js/voice-chat.js'), os.path.join(os.path.dirname(out), 'voice-chat.js'))   # proximity voice chat
 print('wrote', out, len(page))
