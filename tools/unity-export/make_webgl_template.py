@@ -267,6 +267,7 @@ var config={dataUrl:"Build/{{{ DATA_FILENAME }}}",frameworkUrl:"Build/{{{ FRAMEW
  streamingAssetsUrl:"StreamingAssets",companyName:{{{ JSON.stringify(COMPANY_NAME) }}},productName:{{{ JSON.stringify(PRODUCT_NAME) }}},productVersion:{{{ JSON.stringify(PRODUCT_VERSION) }}},
  showBanner:(m,t)=>{if(t==='error')console.error(m);else console.warn(m)}};
 var script=document.createElement("script");script.src="Build/{{{ LOADER_FILENAME }}}";
+if(window.VC_LITE){config.devicePixelRatio=1;document.title+=' (mobile)'}   // phones: render at 1x, far less GPU memory
 script.onload=()=>{createUnityInstance(canvas,config,p=>{$('#vcLoadBar i').style.width=100*p+'%'}).then(u=>{window.unityInstance=u;$('#vcLoad').remove();document.body.classList.remove('vc-loading');canvas.focus()}).catch(m=>alert(m))};
 document.body.appendChild(script);
 '''
@@ -276,7 +277,7 @@ page = ('<!DOCTYPE html>\n<html lang="en-us">\n<head>\n<meta charset="utf-8">\n'
         '<title>{{{ PRODUCT_NAME }}}</title>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         '<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">\n'
-        '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
+        '<script>/* lite mode for phones (GameState.Lite): ?lite forces it, ?full turns it off */(function(){var q=location.search;window.VC_LITE=/[?&]lite\\b/.test(q)||(!/[?&]full\\b/.test(q)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))))})();</script>\n' + '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
         + HTML + '<div id="vcLoad"><b>Vice City</b><div id="vcLoadBar"><i></i></div></div>\n<script>' + JS + LOADER + '</script>\n</body>\n</html>\n')
 out = os.path.join(root, 'unity/Assets/WebGLTemplates/ViceCity/index.html')
 os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -284,4 +285,6 @@ open(out, 'w', encoding='utf-8').write(page)
 import shutil; shutil.copy(os.path.join(root, 'js/voice-chat.js'), os.path.join(os.path.dirname(out), 'voice-chat.js'))   # proximity voice chat
 shutil.copy(os.path.join(root, 'tools/unity-export/phone.js'), os.path.join(os.path.dirname(out), 'phone.js'))   # the browser game's phone
 shutil.copy(os.path.join(root, 'js/radio-covers.js'), os.path.join(os.path.dirname(out), 'radio-covers.js'))   # radio cover art
+# the mobile site: a short page that opens the game in lite mode
+open(os.path.join(os.path.dirname(out), 'mobile.html'), 'w', encoding='utf-8').write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vice City 3D Mobile</title><meta http-equiv="refresh" content="0;url=index.html?lite"><style>html,body{margin:0;height:100%;background:#050814;color:#fff;font-family:system-ui,sans-serif;display:grid;place-items:center}a{color:#ff83bd}</style></head><body><p>Opening the mobile version… <a href="index.html?lite">tap here</a> if it does not start.</p></body></html>')
 print('wrote', out, len(page))

@@ -8,6 +8,15 @@ public static class GameState
     public static float time;          // G.time: seconds of play
     public static float clock = 8f;    // G.clock: hours, 0-24 (one game hour = 16.7 s)
     public static int quality = 2;     // G.quality default (High)
+    // lite mode (mobile.html, for phones): plain materials, a smaller streamed area, fewer cars and people,
+    // no shadows, 30 fps, one radio stream at a time
+    public static bool Lite;
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern int VC_IsLite();
+    public static bool DetectLite() { try { return VC_IsLite() == 1; } catch { return false; } }
+#else
+    public static bool DetectLite() => false;
+#endif
 
     public static int cash = 500, rep = 0, wanted = 0;
     public static float hp = 100, armor = 0, crime = 0, profScore = 0, lastHit = 99, sightT = 0;
