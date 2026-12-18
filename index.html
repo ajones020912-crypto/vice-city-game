@@ -4519,6 +4519,27 @@ STATIONS.splice(0,STATIONS.length,...[
  ]);
 
  A.radioTick=function(on){const want=(on&&ctx&&stIdx>=0&&stIdx<STATIONS.length)?stIdx:-1;if(want===playing)return;if(radT){clearInterval(radT);radT=null}if(playing>=0)songSteps[playing]=step;playing=want;if(want>=0){const station=STATIONS[want];step=songSteps[want]||0;nextBeatTime=ctx.currentTime+.035;const schedule=()=>{if(!ctx||playing!==want)return;if(nextBeatTime<ctx.currentTime-.3)nextBeatTime=ctx.currentTime+.035;let count=0;while(nextBeatTime<ctx.currentTime+.12&&count++<8){try{station.play(step++,nextBeatTime,R)}catch(e){}nextBeatTime+=station.ms/1000;songSteps[want]=step}};schedule();radT=setInterval(schedule,25)}};
+ // LIVE_RADIO_V1: real music. SomaFM's listener-supported internet stations plus the most-voted country, hip hop,
+ // Latin and pop streams from the Radio Browser directory (radio-browser.info), after the in-game stations.
+ // Streams play through an <audio> element; a station that can't be reached is skipped.
+ const SOMA=[['UNDERGROUND 80s','80s new wave','u80s'],['VAPORWAVES','Vaporwave','vaporwaves'],['FLUID','Instrumental hip hop','fluid'],['GROOVE SALAD','Chill electronic','groovesalad'],
+  ['POPTRON','Electropop','poptron'],['BEAT BLENDER','Deep house','beatblender'],['HEAVYWEIGHT REGGAE','Reggae & ska','reggae'],['SEVEN INCH SOUL','Classic soul','7soul'],
+  ['LEFT COAST 70s','70s rock','seventies'],['DIGITALIS','Alternative rock','digitalis'],['SECRET AGENT','Spy lounge','secretagent'],['BOSSA BEYOND','Bossa nova','bossa'],
+  ['DUB STEP BEYOND','Dubstep','dubstep'],['SONIC UNIVERSE','Jazz','sonicuniverse'],['METAL DETECTOR','Metal','metal']];
+ const liveSt=(name,genre,url)=>({name,genre,url,live:true,ms:1000,play(){}});
+ for(const [n,g,ch] of SOMA)STATIONS.push(liveSt(n,g+' · SomaFM','https://ice'+(['bossa'].includes(ch)?5:4)+'.somafm.com/'+ch+'-'+(ch==='bossa'?256:128)+'-mp3'));
+ (async()=>{for(const [tag,genre,n] of [['country','Country',4],['hip hop','Hip hop',2],['latin','Latin',2],['pop','Pop hits',2]]){
+  try{const r=await fetch('https://all.api.radio-browser.info/json/stations/search?tag='+encodeURIComponent(tag)+'&tagExact=true&codec=MP3&is_https=true&hidebroken=true&order=votes&reverse=true&limit=12');
+   const list=await r.json();let k=0;for(const st of list){if(k>=n)break;const u=st.url_resolved||'';if(!u.startsWith('https://')||STATIONS.some(x=>x.url===u))continue;
+    STATIONS.push(liveSt((st.name||genre).trim().slice(0,30).toUpperCase(),genre,u));k++}}catch(e){}}})();
+ const liveEl=new Audio();liveEl.preload='none';let livePlaying=-1;
+ liveEl.onerror=()=>{if(livePlaying<0)return;const bad=STATIONS[livePlaying];if(bad)bad.dead=true;try{toast('📻 Can\'t reach '+bad.name+' — next station',2200)}catch(e){}
+  let k=livePlaying;for(let n=0;n<STATIONS.length;n++){k=(k+1)%STATIONS.length;if(!STATIONS[k].dead)break}livePlaying=-1;stIdx=k;try{G.station=k;showRadioName()}catch(e){}};
+ const synthTick=A.radioTick;
+ A.radioTick=function(on){const want=(on&&ctx&&stIdx>=0&&stIdx<STATIONS.length)?stIdx:-1,st=want>=0?STATIONS[want]:null;
+  if(st&&st.live){synthTick.call(this,false);if(livePlaying!==want){livePlaying=want;liveEl.src=st.url;liveEl.volume=.55;liveEl.play().catch(()=>{})}return}
+  if(livePlaying>=0){livePlaying=-1;liveEl.pause();liveEl.removeAttribute('src');liveEl.load()}
+  return synthTick.call(this,on)};
 
  
 // COMBAT_AUDIO_V3
