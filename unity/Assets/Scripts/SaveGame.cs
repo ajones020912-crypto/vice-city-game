@@ -13,7 +13,7 @@ public static class SaveGame
     [Serializable] class Car { public string tk; public int color; public float x, z, h, hp; }
     [Serializable] class Data
     {
-        public int v = 1, cash, rep, medkits, shirt, pants;
+        public int v = 1, cash, rep, medkits, shirt, pants, hat, glasses, hair = -1;
         public float clock, x, z, h, hp, armor, crime;
         public string weapon;
         public List<string> owned = new List<string>(), missions = new List<string>(), jewelry = new List<string>();
@@ -31,7 +31,7 @@ public static class SaveGame
             var V = Vehicles.Instance; var I = Interiors.Instance;
             var d = new Data
             {
-                cash = GameState.cash, rep = GameState.rep, medkits = GameState.medkits, shirt = GameState.shirt, pants = GameState.pants,
+                cash = GameState.cash, rep = GameState.rep, medkits = GameState.medkits, shirt = GameState.shirt, pants = GameState.pants, hat = GameState.hat, glasses = GameState.glasses, hair = GameState.hair,
                 clock = GameState.clock, hp = GameState.hp, armor = GameState.armor, crime = GameState.crime, weapon = GameState.weapon,
                 owned = new List<string>(GameState.owned), missions = new List<string>(GameState.missionsDone), jewelry = new List<string>(GameState.jewelry),
             };
@@ -55,6 +55,7 @@ public static class SaveGame
         try { d = JsonUtility.FromJson<Data>(PlayerPrefs.GetString(KEY)); } catch { return false; }
         if (d == null || d.v != 1) return false;
         GameState.cash = d.cash; GameState.rep = d.rep; GameState.medkits = d.medkits; GameState.shirt = d.shirt; GameState.pants = d.pants;
+        GameState.hat = d.hat; GameState.glasses = d.glasses; GameState.hair = d.hair;
         GameState.clock = d.clock; GameState.hp = Mathf.Max(1, d.hp); GameState.armor = d.armor; GameState.crime = 0; GameState.wanted = 0;
         GameState.owned.Clear(); GameState.owned.Add("fists"); foreach (var w in d.owned) if (GameState.WEAP.ContainsKey(w)) GameState.owned.Add(w);
         GameState.weapon = GameState.owned.Contains(d.weapon) ? d.weapon : "fists";

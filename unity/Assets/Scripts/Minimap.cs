@@ -197,6 +197,8 @@ public class Minimap : MonoBehaviour
             foreach (var r in J.RaceStarts) Blip(r.x, r.y, C("#4ff2ff"), 9, false);
             if (J.Target.HasValue) Blip(J.Target.Value.x, J.Target.Value.y, J.TargetColor, 11, true);
         }
+        if (Phone.Waypoint.HasValue) Blip(Phone.Waypoint.Value.x, Phone.Waypoint.Value.y, C("#c77dff"), 11, true);
+        if (Properties.Instance != null) foreach (var b in Properties.Instance.Blips()) Blip(b.pos.x, b.pos.y, b.owned ? C("#ff73bf") : C("#5cff8f"), 8, false);
         // north marker on the rim
         if (rotate)
         {

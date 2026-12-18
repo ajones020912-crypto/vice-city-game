@@ -1354,7 +1354,7 @@ function dt2CutRoads(){
 function dt2ClearParcels(){for(let i=parcels.length-1;i>=0;i--){const p=parcels[i];let hit=false;
   for(const pk of DT2.parks){const [x0,z0,x1,z1]=dt2ParkBox(pk);if(p.cx>x0&&p.cx<x1&&p.cz>z0&&p.cz<z1){hit=true;break}}
   if(!hit)for(let u=0;u<=1&&!hit;u+=.25)for(let v=0;v<=1;v+=.25){const x=p.x0+(p.x1-p.x0)*u,z=p.z0+(p.z1-p.z0)*v;if(dt2Road(x,z,3)||Math.hypot(x-DT2.ring.x,z-DT2.ring.z)<DT2.ring.rOut+3){hit=true;break}}
-  if(hit)parcels.splice(i,1)}}
+  if(hit){parcels.splice(i,1);if(!DT2.parks.some(pk=>{const [x0,z0,x1,z1]=dt2ParkBox(pk);return p.cx>x0&&p.cx<x1&&p.cz>z0&&p.cz<z1}))(DT2.cleared||(DT2.cleared=[])).push(p)}}}
 function defineRoads(){
  const xr=[],zr=[];for(let i=-300;i<=300;i+=60)xr.push(i);for(let i=-330;i<=330;i+=60)zr.push(i);
  G.xr=xr;G.zr=zr;
@@ -2167,7 +2167,7 @@ function* buildBaseMapGen(){
  }
  baseMap=c;
 }
-const REGIONS=[["KEY LENTO",3500,470,4350,1010,0,0],["MERIDIAN BEACH",-2650,-2100,950,-1530,0,0],["FAIRWAY ISLAND",-1930,-1240,-1370,-860,0,0],["PELICAN ISLE",-1290,-1340,-1010,-1160,0,0],["SANDDOLLAR ISLAND",-520,-1360,-180,-1140,0,0],["BRISA ISLAND",980,-1960,1360,-1640,0,0],["LEONIDA WEST REGIONAL AIRPORT",4400,2250,5400,3350,0,0],["VICE CITY INTERNATIONAL AIRPORT",200,470,1440,1320,0,0],["SALTON MEMORIAL ISLAND",40,-1400,1270,-965,0,0],["VICE CITY",430,-920,2440,1570,1510,315],["PORT CALUSA",-1110,395,-515,1045,0,0],["PALMETTO GROVE",-345,445,425,1115,0,0],["GRASSRUN BAYOU",440,-300,1600,520,0,0],["MOUNT ORRIN",-1600,-400,-640,400,0,0],["KESTREL KEYS",-450,-1200,1700,-700,0,0],["WEST OUTSKIRTS",-400,1100,1000,1600,0,0],["PORT VICE CITY",1800,-2200,2500,-100,0,0],["LAKE CALUSA",-2050,1050,-500,2680,0,0],["CORAL RIDGE",-440,1600,960,2480,0,0],["ORRIN WILDS",-3700,-400,-1600,1850,0,0],["OKEE GLADES",-2400,3150,1800,4650,0,0],["GULF COAST",-5400,4650,3400,5700,0,0],["UPCOUNTRY",-5400,-400,-3700,4650,0,0],["FLORIDA KEYS",3500,-400,5000,3200,0,0],["SOUTH HIGHWAY",900,-200,1700,600,0,0]];
+const REGIONS=[["DOWNTOWN VICE CITY",-420,-440,430,440,0,0],["KEY LENTO",3500,470,4350,1010,0,0],["MERIDIAN BEACH",-2650,-2100,950,-1530,0,0],["FAIRWAY ISLAND",-1930,-1240,-1370,-860,0,0],["PELICAN ISLE",-1290,-1340,-1010,-1160,0,0],["SANDDOLLAR ISLAND",-520,-1360,-180,-1140,0,0],["BRISA ISLAND",980,-1960,1360,-1640,0,0],["LEONIDA WEST REGIONAL AIRPORT",4400,2250,5400,3350,0,0],["VICE CITY INTERNATIONAL AIRPORT",200,470,1440,1320,0,0],["SALTON MEMORIAL ISLAND",40,-1400,1270,-965,0,0],["VICE CITY",430,-920,2440,1570,1510,315],["PORT CALUSA",-1110,395,-515,1045,0,0],["PALMETTO GROVE",-345,445,425,1115,0,0],["GRASSRUN BAYOU",440,-300,1600,520,0,0],["MOUNT ORRIN",-1600,-400,-640,400,0,0],["KESTREL KEYS",-450,-1200,1700,-700,0,0],["WEST OUTSKIRTS",-400,1100,1000,1600,0,0],["PORT VICE CITY",1800,-2200,2500,-100,0,0],["LAKE CALUSA",-2050,1050,-500,2680,0,0],["CORAL RIDGE",-440,1600,960,2480,0,0],["ORRIN WILDS",-3700,-400,-1600,1850,0,0],["OKEE GLADES",-2400,3150,1800,4650,0,0],["GULF COAST",-5400,4650,3400,5700,0,0],["UPCOUNTRY",-5400,-400,-3700,4650,0,0],["FLORIDA KEYS",3500,-400,5000,3200,0,0],["SOUTH HIGHWAY",900,-200,1700,600,0,0]];
 function zoneName(x,z){for(const r of REGIONS)if(x>r[1]&&x<r[3]&&z>r[2]&&z<r[4])return r[0];if(z<shoreZ(x))return'PALMERA GULF';return'PALMERA COUNTRYSIDE'}
 
 function clearStructureFootprint(x0,z0,x1,z1,margin=1.2){
@@ -2301,6 +2301,52 @@ function dt2Build(){
    bakeG('plain',GEO.box,x,.48,z,ry,2.2,.1,.55,wood);bakeG('plain',GEO.box,x,.8,z-Math.cos(ry)*.26,ry,2.2,.5,.08,wood)}
   for(const t of[-36,36]){bakeG('plain',GEO.cyl6,cx+t,2.1,cz+3,0,.09,4.2,.09,metal);bakeG('lamp',GEO.box,cx+t,4.3,cz+3,0,.42,.22,.42,[1,.92,.75])}});
 }
+
+// DT2_FILL_V1: the lots cleared for the diagonals become small plazas: patterned paving, planters with trees,
+// benches, a café kiosk with an awning and parasol tables, and a food cart, kept clear of the avenues.
+function dt2Fill(){const L=DT2.cleared||[];let n=0;
+ const stone=[[.80,.74,.64],[.72,.66,.57]],wood=[.46,.3,.18],metal=[.2,.21,.24];
+ const AW=[[.95,.35,.55],[.2,.75,.8],[.98,.7,.25],[.55,.4,.85]],WALL=[[.96,.9,.8],[.9,.95,.93],[.98,.86,.82],[.88,.9,.97]];
+ const free=(x,z,pad)=>!dt2Road(x,z,pad)&&Math.hypot(x-DT2.ring.x,z-DT2.ring.z)>DT2.ring.rOut+pad;
+ for(const p of L){const x0=p.x0+1,x1=p.x1-1,z0=p.z0+1,z1=p.z1-1;if(x1-x0<6||z1-z0<6)continue;n++;
+  const S=3;for(let x=x0;x<x1-.1;x+=S)for(let z=z0;z<z1-.1;z+=S){const cx=Math.min(x+S/2,x1-S/2),cz=Math.min(z+S/2,z1-S/2);
+   if(!free(cx,cz,.4))continue;const k=((Math.round(x/S)+Math.round(z/S))&1);bakeG('walk',GEO.box,cx,.12,cz,0,S-.06,.08,S-.06,stone[k])}
+  // the best spot for a café: the free point deepest inside the lot
+  let best=null,bd=0;for(let x=x0+6;x<=x1-6;x+=2)for(let z=z0+6;z<=z1-6;z+=2){if(!free(x,z,0))continue;let d=99;
+   for(const pad of[4,6,8,10,12])if(!free(x,z,pad)){d=pad;break}if(d>bd){bd=d;best=[x,z]}}
+  const hue=n%4;
+  const cafe=best&&bd>=9&&n%3!==1,ex=cafe?9:(best&&bd>=5?4.5:0);
+  if(!cafe&&best&&bd>=5){const [fx0,fz0]=best;bakeG('plain',GEO.cyl6,fx0,.3,fz0,0,2.6,.6,2.6,[.84,.82,.78]);bakeG('water2',GEO.cyl6,fx0,.62,fz0,0,2.3,.06,2.3,[.3,.72,.85]);bakeG('plain',GEO.cyl6,fx0,1.2,fz0,0,.35,1.6,.35,[.86,.85,.82]);bakeG('plain',GEO.cyl6,fx0,2.05,fz0,0,1,.18,1,[.86,.85,.82]);addCol(fx0-2.6,fz0-2.6,fx0+2.6,fz0+2.6,.7,'dt2-fountain')}
+  if(cafe){const [kx,kz]=best,w=Math.min(9,bd*.9),dpt=Math.min(6,bd*.7);
+   // face the nearest avenue: the side with the closest road
+   let face=0,fd=1e9;for(let a=0;a<4;a++){const ax=Math.cos(a*Math.PI/2),az=Math.sin(a*Math.PI/2);for(let t=2;t<40;t+=2)if(!free(kx+ax*t,kz+az*t,0)){if(t<fd){fd=t;face=a}break}}
+   const ry=-face*Math.PI/2,fx=Math.cos(face*Math.PI/2),fz=Math.sin(face*Math.PI/2);
+   bakeG('plain',GEO.box,kx,1.8,kz,ry,dpt,3.6,w,WALL[hue]);
+   bakeG('plain',GEO.box,kx,3.75,kz,ry,dpt+.4,.3,w+.4,[.28,.26,.3]);
+   bakeG('glow',GEO.box,kx+fx*(dpt/2+.02),1.6,kz+fz*(dpt/2+.02),ry,.05,1.6,w*.8,[1,.85,.6]);
+   bakeG('neon',GEO.box,kx+fx*(dpt/2+.05),3.35,kz+fz*(dpt/2+.05),ry,.06,.14,w*.9,AW[(hue+1)%4]);
+   for(let i=0;i<5;i++){const off=(i-2)*w/5;bakeG('plain',GEO.box,kx+fx*(dpt/2+1.1)-fz*off,2.75,kz+fz*(dpt/2+1.1)+fx*off,ry,2.2,.08,w/5-.05,i%2?[.97,.96,.93]:AW[hue],0,0)}
+   addCol(kx-(Math.abs(fx)*dpt+Math.abs(fz)*w)/2,kz-(Math.abs(fz)*dpt+Math.abs(fx)*w)/2,kx+(Math.abs(fx)*dpt+Math.abs(fz)*w)/2,kz+(Math.abs(fz)*dpt+Math.abs(fx)*w)/2,4,'dt2-cafe');
+   // parasol tables in front
+   for(let i=-1;i<=1;i++){const tx=kx+fx*(dpt/2+4.5)-fz*i*3.2,tz=kz+fz*(dpt/2+4.5)+fx*i*3.2;if(!free(tx,tz,1.5))continue;
+    bakeG('plain',GEO.cyl6,tx,.45,tz,0,.5,.06,.5,[.95,.95,.95]);bakeG('plain',GEO.cyl6,tx,1.1,tz,0,.04,2.2,.04,metal);
+    bakeG('plain',GEO.cone,tx,2.35,tz,0,1.5,.5,1.5,AW[(hue+i+4)%4]);bakeG('plain',GEO.cyl6,tx,.22,tz,0,.04,.45,.04,metal);
+    for(const [dx,dz] of[[.85,0],[-.85,0]])bakeG('plain',GEO.box,tx+dx,.25,tz+dz,0,.4,.5,.4,wood)}}
+  // planters with trees, and benches between them, kept off the avenues
+  let t=0;for(let x=x0+3.5;x<=x1-3.5;x+=7.5)for(let z=z0+3.5+((Math.round(x/7.5)&1)?3.7:0);z<=z1-3.5;z+=7.5){t++;if(!free(x,z,2.5))continue;
+   if(ex&&Math.hypot(x-best[0],z-best[1])<ex)continue;
+   bakeG('plain',GEO.box,x,.35,z,0,2.2,.7,2.2,[.62,.58,.52]);bakeG('plain',GEO.box,x,.72,z,0,1.9,.06,1.9,[.22,.17,.12]);
+   if(t%4===1){bakeG('plain',GEO.box,x,.72,z,0,1.9,.06,1.9,[.22,.17,.12]);for(let f=0;f<6;f++){const a=f/6*TAU;bakeG('plain',GEO.sph,x+Math.cos(a)*.6,.85,z+Math.sin(a)*.6,0,.35,.25,.35,[[.95,.4,.6],[.98,.85,.3],[.95,.95,.95]][f%3])}}
+   else (t%3===0?palm:oak)(x,z,.8);
+   if(t%5===2&&free(x,z+3.7,1)){bakeG('plain',GEO.cyl6,x,2.1,z+3.7,0,.08,4.2,.08,metal);bakeG('lamp',GEO.box,x,4.3,z+3.7,0,.4,.2,.4,[1,.92,.75])}
+   if(t%2===0&&free(x+3.2,z,1.5)){bakeG('plain',GEO.box,x+3.2,.45,z,Math.PI/2,1.8,.1,.5,wood);bakeG('plain',GEO.box,x+3.45,.75,z,Math.PI/2,1.8,.5,.08,wood);bakeG('plain',GEO.box,x+3.2,.22,z,0,.4,.44,1.5,metal)}}
+  // a food cart on the larger lots
+  if(n%2===0){const cx=(p.x0+p.x1)/2,cz=(p.z0+p.z1)/2;for(const [ox,oz] of[[0,0],[6,0],[-6,0],[0,6],[0,-6]]){const x=cx+ox,z=cz+oz;
+   if(!free(x,z,2.5)||(ex&&Math.hypot(x-best[0],z-best[1])<ex+2))continue;
+   bakeG('plain',GEO.box,x,1,z,0,2.4,1.1,1.2,[.92,.92,.9]);bakeG('plain',GEO.box,x,1.62,z,0,2.5,.12,1.3,AW[(hue+2)%4]);
+   for(const dx of[-1,1])bakeG('plain',GEO.cyl6,x+dx*.9,.3,z+.65,Math.PI/2,.3,.06,.3,[.1,.1,.1],Math.PI/2);
+   bakeG('plain',GEO.cyl6,x,2.6,z,0,.03,1.8,.03,metal);bakeG('plain',GEO.cone,x,3.5,z,0,1.4,.45,1.4,AW[(hue+3)%4]);addCol(x-1.25,z-.65,x+1.25,z+.65,1.8,'dt2-cart');break}}}
+ return n}
 // radar / map: the new pavement and parks, drawn after the streets (project = world -> canvas)
 function dt2Paint(ctx,project,scale,radar){ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
  for(const p of DT2.parks){const [x0,z0,x1,z1]=dt2ParkBox(p),a=project(x0+9,z0+9),c=project(x1-9,z1-9);ctx.fillStyle=radar?'#2c4a33':'#5d9a62';ctx.fillRect(Math.min(a[0],c[0]),Math.min(a[1],c[1]),Math.abs(c[0]-a[0]),Math.abs(c[1]-a[1]))}
@@ -2748,7 +2794,7 @@ function worldSteps(){const buildOne=p=>{if(p.style==='house')buildHouse(p);else
    for(let i=parcels.length-1;i>=0;i--){const p=parcels[i];if(p.cx>60&&p.cx<180&&p.cz>30&&p.cz<150)parcels.splice(i,1)}
    filterRoadParcels();clearPromenadeParcels();dt2ClearParcels();assignShops()}],
   ['Raising buildings',30,{each:()=>parcels,fn:buildOne,chunk:250}],
-  ['Parks, plazas and shops',3,()=>{buildDowntownPark();buildPlazasAndPromenade();dt2Build();forceShopDoors();decorateCityLots()}],
+  ['Parks, plazas and shops',3,()=>{buildDowntownPark();buildPlazasAndPromenade();dt2Build();dt2Fill();forceShopDoors();decorateCityLots()}],
   ['Streetlights and palm trees',6,()=>{portExtras();streetProps();addOuterStreetlights();beachProps()}],
   ['Swamps, hills and keys',6,()=>{swampProps();hillProps();keysProps()}],
   ['Planting the countryside',8,()=>bigMapProps()],

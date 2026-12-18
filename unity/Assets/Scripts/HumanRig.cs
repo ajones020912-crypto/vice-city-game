@@ -12,6 +12,7 @@ public class HumanRig : MonoBehaviour
     readonly Transform[] sh = new Transform[2], el = new Transform[2], hp = new Transform[2], kn = new Transform[2];
     readonly Dictionary<string, Transform> guns = new Dictionary<string, Transform>();
     readonly Dictionary<string, List<Material>> mats = new Dictionary<string, List<Material>>();
+    public Transform Head => headP;
     public bool lead;          // jasonC / luciaC lean punch
     public string design = "";
     public bool realistic;     // Rocketbox model: rest pose differs, so hips / spine heights are applied as offsets
@@ -238,6 +239,26 @@ public class HumanRig : MonoBehaviour
         eSh[arm] = new Vector3(Blend(eSh[arm].x, q[1]), Blend(eSh[arm].y, 0), Blend(eSh[arm].z, -sign * .10f)); eEl[arm].x = Blend(eEl[arm].x, q[2]);
         eSh[guard].x = Blend(eSh[guard].x, -.85f); eSh[guard].z = Blend(eSh[guard].z, sign * .13f); eEl[guard].x = Blend(eEl[guard].x, -1.40f);
         eSpine.y += sign * q[3] * w; eHips.y += sign * q[4] * w; eSpine.x += q[5] * w; eHead.x -= q[5] * w * .35f;
+    }
+
+    // seated on a motorbike (Vehicles: sport 0, scooter 1, dirt 2): thighs forward, feet on the pegs or the floor,
+    // hands on the bars; the procedural pose replaces the motion capture while riding
+    public void Ride(float dt, int style, float lean)
+    {
+        if (!hips) return;
+        dead = 0; punchActive = false;
+        float thigh = style == 1 ? -1.42f : style == 0 ? -1.15f : -1.25f, knee = style == 1 ? 1.45f : style == 0 ? 1.85f : 1.6f;
+        float back = style == 0 ? .55f : style == 2 ? .28f : .06f, arm = style == 0 ? -1.05f : style == 2 ? -1.15f : -1.0f;
+        eRoot = Vector3.zero; rootY = 0; hipsY = .93f; spineY = .08f;
+        eHips = new Vector3(0, 0, 0);
+        eHp[0] = new Vector3(thigh, 0, .14f); eHp[1] = new Vector3(thigh, 0, -.14f);
+        eKn[0].x = knee; eKn[1].x = knee;
+        eSpine = new Vector3(back, 0, lean * .35f);
+        eHead = new Vector3(-back * .7f, 0, -lean * .3f);
+        eSh[0] = new Vector3(arm, 0, .3f); eSh[1] = new Vector3(arm, 0, -.3f);
+        eEl[0].x = -.45f; eEl[1].x = -.45f;
+        Apply();
+        if (mocap != null) ApplyMocap(dt, 0, true, false);
     }
 
     static Quaternion Q(Vector3 e) =>

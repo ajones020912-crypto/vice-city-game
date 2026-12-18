@@ -34,6 +34,7 @@ public static class GameState
 
     // ---- inventory and progress (pl.* in index.html)
     public static int medkits = 0, shirt = -1, pants = -1;      // -1: the character's own clothes
+    public static int hat = 0, glasses = 0, hair = -1;            // accessories (0 none) and hair colour (-1 own)
     public static readonly List<string> jewelry = new List<string>();
     public static readonly HashSet<string> missionsDone = new HashSet<string>();
     public static float lastRobT = -1;
