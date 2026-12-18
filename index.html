@@ -1329,7 +1329,7 @@ const CITY_CUTS=(()=>{const c={v:{},h:{}},add=(o,k,a,b)=>(c[o][k]=c[o][k]||[]).p
 // bayfront drive runs along the shore strip, and three 2x2 superblocks become parks (their inner streets close).
 // The avenues and the drive are paved ribbons you can drive on; buildings, palms and lamps in their way are cleared.
 const DT2={ring:{x:30,z:-180,rIn:10,rOut:21.5},diags:[[-270,120,180,-330],[-120,-330,330,120]],dhw:8,
- parks:[[-240,210],[-240,-270],[240,-270]],bhw:7,blvd:null};
+ parks:[[-240,210],[-240,-270],[120,210]],bhw:7,blvd:null};
 function dt2Blvd(){if(DT2.blvd)return DT2.blvd;const pts=[];
  for(let x=0;x<=900;x+=15){const e=Math.min(1,x/120,(900-x)/120),k=e*e*(3-2*e);let z=-330+k*(-42+16*Math.sin(x/95)-6*Math.sin(x/37));
   for(let t=0;t<10&&typeof heightAt==='function'&&heightAt(x,z)<WL+.35;t++)z+=4;pts.push([x,z])}
@@ -1348,6 +1348,10 @@ function dt2CutRoads(){
   for(const p of DT2.parks){const [x0,z0,x1,z1]=dt2ParkBox(p);const across=r.o==='v'?[x0,x1]:[z0,z1],along=r.o==='v'?[z0,z1]:[x0,x1];
    if(!(r.c>across[0]+1&&r.c<across[1]-1))continue;const ns=[];
    for(const [a,b] of segs){if(b<=along[0]||a>=along[1]){ns.push([a,b]);continue}if(a<along[0])ns.push([a,along[0]]);if(b>along[1])ns.push([along[1],b])}segs=ns}
+  {// streets that run into the roundabout stop at its outer edge instead of crossing the island
+   const R=DT2.ring,d=Math.abs(r.c-(r.o==='v'?R.x:R.z)),m=r.o==='v'?R.z:R.x;
+   if(r.type==='city'&&d<R.rOut+r.w/2+1){const e=Math.sqrt(Math.max(0,(R.rOut+1.5)**2-Math.min(d,R.rOut)**2)),lo=m-e,hi=m+e,ns=[];
+    for(const [a,b] of segs){if(b<=lo||a>=hi){ns.push([a,b]);continue}if(a<lo)ns.push([a,lo]);if(b>hi)ns.push([hi,b])}segs=ns}}
   if(segs.length===1&&segs[0][0]===r.a&&segs[0][1]===r.b){out.push(r);continue}
   for(const [a,b] of segs)if(b-a>2)out.push(Object.assign({},r,{a,b,cross:[]}))}
  roads.length=0;roads.push(...out)}
@@ -1557,8 +1561,14 @@ function buildRoadMeshes(){
  }
  // sidewalks with gaps at crossings
  for(const r of roads){if(r.type!=='city')continue;let s=r.a;const gaps=r.cross.map(c=>[c.p-c.other.hw-.3,c.p+c.other.hw+.3]);gaps.push([r.b,r.b+1]);
-  const seg=(s0,s1)=>{if(s1-s0<3)return;for(const side of[-1,1]){const off=side*(r.hw+1.4);
-    if(r.o==='h')bakeG('walk',GEO.box,(s0+s1)/2,0,r.c+off,0,s1-s0,.17,2.8,[.78,.76,.72]);else bakeG('walk',GEO.box,r.c+off,0,(s0+s1)/2,0,2.8,.17,s1-s0,[.78,.76,.72])}};
+  const piece=(s0,s1,off)=>{if(s1-s0<1.2)return;
+    if(r.o==='h')bakeG('walk',GEO.box,(s0+s1)/2,0,r.c+off,0,s1-s0,.17,2.8,[.78,.76,.72]);else bakeG('walk',GEO.box,r.c+off,0,(s0+s1)/2,0,2.8,.17,s1-s0,[.78,.76,.72])};
+  // DT2: leave the sidewalk open where a diagonal avenue or the roundabout crosses it
+  const onNew=(x,z)=>typeof dt2Road==='function'&&(dt2Road(x,z,.6)||Math.hypot(x-DT2.ring.x,z-DT2.ring.z)<DT2.ring.rOut+1.2);
+  const seg=(s0,s1)=>{if(s1-s0<3)return;for(const side of[-1,1]){const off=side*(r.hw+1.4);let run=s0;
+    for(let t=s0;t<=s1;t+=.5){const x=r.o==='h'?t:r.c+off,z=r.o==='h'?r.c+off:t,hit=[-1.4,0,1.4].some(k=>onNew(r.o==='h'?x:x+k,r.o==='h'?z+k:z));
+     if(hit){piece(run,t-.25,off);run=t+.25}}
+    piece(run,s1,off)}};
   for(const g of gaps){seg(s,g[0]);s=Math.max(s,g[1])}}
 }
 // --- props
@@ -2261,11 +2271,18 @@ function dt2Build(){
   const P=q=>[q[0],y,q[1]];if(uz*vx-ux*vz>0)B(key,(a[0]+c[0])/2,(a[1]+c[1])/2).quad(P(a),P(b),P(c),P(d),0,1,0,u0,v0,u1,v1,cl);
   else B(key,(a[0]+c[0])/2,(a[1]+c[1])/2).quad(P(d),P(c),P(b),P(a),0,1,0,u0,v0,u1,v1,cl)};
  // a paved ribbon along a polyline, with edge lines and a dashed centre line
+ // grid street surface test: the diagonals' painted lines stop where they cross a street
+ const onStreet=(x,z)=>roads.some(r=>r.type!=='hwy'&&(r.o==='h'?Math.abs(z-r.c)<r.hw+.3&&x>r.a&&x<r.b:Math.abs(x-r.c)<r.hw+.3&&z>r.a&&z<r.b));
  const ribbon=(pts,hw,dashed)=>{let s=0;
   for(let i=1;i<pts.length;i++){const [ax,az]=pts[i-1],[bx,bz]=pts[i],L=Math.hypot(bx-ax,bz-az);if(L<.01)continue;const nx=-(bz-az)/L,nz=(bx-ax)/L;
    flat('asph',[ax+nx*hw,az+nz*hw],[bx+nx*hw,bz+nz*hw],[bx-nx*hw,bz-nz*hw],[ax-nx*hw,az-nz*hw],0,s/8,hw/3,(s+L)/8,col);
-   for(const e of[hw-.6,-(hw-.6)])flat('mark',[ax+nx*(e+.08),az+nz*(e+.08)],[bx+nx*(e+.08),bz+nz*(e+.08)],[bx+nx*(e-.08),bz+nz*(e-.08)],[ax+nx*(e-.08),az+nz*(e-.08)],0,0,1,1,white,y0+.008);
-   for(let t=0;t<L;t+=dashed?9:L){const t1=Math.min(L,t+(dashed?4.5:L)),ux=(bx-ax)/L,uz=(bz-az)/L,p=[ax+ux*t,az+uz*t],q=[ax+ux*t1,az+uz*t1];
+   const ux=(bx-ax)/L,uz=(bz-az)/L;
+   // edge lines, painted in short pieces and skipped over the cross streets
+   for(const e of[hw-.6,-(hw-.6)])for(let t=0;t<L;t+=1.5){const t1=Math.min(L,t+1.5),mx=ax+ux*(t+t1)/2+nx*e,mz=az+uz*(t+t1)/2+nz*e;if(onStreet(mx,mz))continue;
+    const p=[ax+ux*t,az+uz*t],q=[ax+ux*t1,az+uz*t1];
+    flat('mark',[p[0]+nx*(e+.08),p[1]+nz*(e+.08)],[q[0]+nx*(e+.08),q[1]+nz*(e+.08)],[q[0]+nx*(e-.08),q[1]+nz*(e-.08)],[p[0]+nx*(e-.08),p[1]+nz*(e-.08)],0,0,1,1,white,y0+.008)}
+   for(let t=0;t<L;t+=dashed?9:L){const t1=Math.min(L,t+(dashed?4.5:L)),p=[ax+ux*t,az+uz*t],q=[ax+ux*t1,az+uz*t1];
+    if(onStreet((p[0]+q[0])/2,(p[1]+q[1])/2)||onStreet(p[0],p[1])||onStreet(q[0],q[1]))continue;
     flat('mark',[p[0]+nx*.1,p[1]+nz*.1],[q[0]+nx*.1,q[1]+nz*.1],[q[0]-nx*.1,q[1]-nz*.1],[p[0]-nx*.1,p[1]-nz*.1],0,0,1,1,yellow,y0+.008)}
    s+=L}};
  // ---- diagonal avenues (stop at the roundabout)
@@ -3847,13 +3864,15 @@ function animHuman(h,dt,s){
  }
  u.dead=0;h.rotation.x=0;
 
- const hipAmp=(.34+.28*runW)*moveW;
- const legL=s1*hipAmp;
- const legR=-s1*hipAmp;
- // Bend each knee as that foot swings forward, rather than keeping both legs stiff.
- const kneeAmp=(.48+.42*runW)*moveW;
- const kneeL=Math.max(0,c1)*kneeAmp;
- const kneeR=Math.max(0,-c1)*kneeAmp;
+ // RUN_CYCLE_V2: a running stride reaches further forward than it trails, folds the knee hard as the leg
+ // swings through (heel up under the hips) and keeps a slight bend on the planted leg.
+ const hipAmp=(.34+.42*runW)*moveW;
+ const fwdK=1+.3*runW,backK=1-.25*runW;
+ const legL=s1*hipAmp*(s1<0?fwdK:backK);
+ const legR=-s1*hipAmp*(-s1<0?fwdK:backK);
+ const kneeAmp=(.48+1.05*runW)*moveW;
+ const kneeL=Math.max(0,c1)*kneeAmp+.12*runW;
+ const kneeR=Math.max(0,-c1)*kneeAmp+.12*runW;
  const plantL=Math.max(0,-c1)*moveW*.025;
  const plantR=Math.max(0,c1)*moveW*.025;
 
@@ -3869,12 +3888,12 @@ function animHuman(h,dt,s){
 
  const idleBreath=Math.sin(ph*.85)*.006*(1-moveW);
  // Subtle vertical bounce gives the feet a readable lift without pulling them from the hips.
- const gaitBounce=Math.abs(Math.sin(ph*2))*(.012+.014*runW)*moveW;
+ const gaitBounce=Math.abs(Math.sin(ph*2))*(.012+.03*runW)*moveW-.03*runW;
  const hipY=.93+idleBreath+gaitBounce;
  hips.position.y=lerpA('hy',hipY,24);
  hips.rotation.set(0,0,0);
 
- const lean=.02+runW*.16+moveW*.03;
+ const lean=.02+runW*.24+moveW*.03;
  spine.rotation.x=lerpA('sx',lean+Math.sin(ph*.9)*.01*(1-moveW*.5),12);
  spine.rotation.z=lerpA('sz',s1*.03*moveW,12);
  spine.rotation.y=lerpA('sy',-s1*.07*moveW,10);
@@ -3885,16 +3904,16 @@ function animHuman(h,dt,s){
   u.headP.rotation.z=lerpA('hzhd',-c1*.02*moveW,10);
  }
 
- const armAmp=(.48+.62*runW)*moveW;
+ const armAmp=(.48+.3*runW)*moveW;
  const aL=-sArm*armAmp;
  const aR=sArm*armAmp;
  const idleSway=Math.sin(ph*.8)*.035*(1-moveW);
  const shx0=lerpA('ax0',aL+idleSway,18);
  const shx1=lerpA('ax1',aR-idleSway,18);
- const elbowL=-(.08+.18*moveW+.30*runW+Math.max(0,sArm)*.10);
- const elbowR=-(.08+.18*moveW+.30*runW+Math.max(0,-sArm)*.10);
- A[0].sh.rotation.set(shx0,0,.035+.025*moveW);
- A[1].sh.rotation.set(shx1,0,-.035-.025*moveW);
+ const elbowL=-(.08+.18*moveW+1.05*runW+Math.max(0,sArm)*(.10+.25*runW));
+ const elbowR=-(.08+.18*moveW+1.05*runW+Math.max(0,-sArm)*(.10+.25*runW));
+ A[0].sh.rotation.set(shx0-.12*runW,0,.035+.025*moveW+.06*runW);
+ A[1].sh.rotation.set(shx1-.12*runW,0,-.035-.025*moveW-.06*runW);
  A[0].el.rotation.x=lerpA('el0',elbowL,16);
  A[1].el.rotation.x=lerpA('el1',elbowR,16);
 
@@ -5490,8 +5509,8 @@ function blips(){const b=[];if(G.waypoint)b.push({x:G.waypoint.x,z:G.waypoint.z,
 let radarMap=null,radarMapSource=null;
 function prepareRadarMap(){
  if(radarMap&&radarMapSource===baseMap)return radarMap;
- const size=1024,c=document.createElement('canvas');c.width=c.height=size;
- const x=c.getContext('2d');x.drawImage(baseMap,0,0,size,size);
+ const size=Math.min(4096,baseMap.width||1024),c=document.createElement('canvas');c.width=c.height=size; // full detail (was 1024: blurry coasts)
+ const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(baseMap,0,0,size,size);
  const im=x.getImageData(0,0,size,size),d=im.data;
  for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2];const col=b>r*1.12&&b>g*1.04?[24,58,79]:g>r*1.1?[39,58,49]:[42,51,61];d[i]=col[0];d[i+1]=col[1];d[i+2]=col[2];d[i+3]=255}x.putImageData(im,0,0);
  const k=size/(WS*2),px=v=>(v+WS)*k;
@@ -5509,7 +5528,7 @@ function drawRacePath(ctx,project,w,done){const r=SJ.race,pts=[r.start].concat(r
  ctx.restore()}
 function drawMini(){
  // CLEAN_RECTANGULAR_RADAR_V1: north-up, vector roads, clustered store emojis.
- const ctx=mini,canvas=ctx.canvas,W=264,H=222,dpr=Math.min(2,window.devicePixelRatio||1);
+ const ctx=mini,canvas=ctx.canvas,W=264,H=222,dpr=Math.min(3,Math.max(1.5,window.devicePixelRatio||1)); // render at >=1.5x for crisp lines
  if(canvas.width!==Math.round(W*dpr)||canvas.height!==Math.round(H*dpr)){canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr)}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
  const top=29,bottom=190,cx=W/2,cy=(top+bottom)/2,anchor=pl.inside&&pl.inside.door?pl.inside.door.ret:pl;
  const speed=pl.car?pl.car.speed:0,isAircraft=!!(pl.car&&pl.car.t&&pl.car.t.aircraft),targetRange=pl.car?(isAircraft?300+Math.min(180,speed*2.5):185+Math.min(100,speed*2)):125;

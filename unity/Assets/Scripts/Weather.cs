@@ -10,6 +10,7 @@ public class Weather : MonoBehaviour
     public static Weather Instance;
     public static float Cloud, Rain, Fog, Wet;           // 0..1, current blended values
     public string Current { get; private set; } = "clear";
+    public float NextChange => timer;   // seconds until the weather changes (phone Weather app)
 
     struct Kind { public string name; public float cloud, rain, fog, storm; public string msg; }
     static readonly Kind[] Kinds =

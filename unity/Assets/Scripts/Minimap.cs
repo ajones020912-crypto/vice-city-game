@@ -6,7 +6,7 @@ using UnityEngine.Networking;
 // The local map: turns with the camera (the full map stays north-up, north = game -x), zooms out with speed, the
 // player arrow near the middle. Drawn into a render texture so the rotated map clips cleanly to its frame. The map
 // picture (land / water from the terrain, buildings, roads, gold highways; tools/unity-export/run-map.js) is
-// exported as 1024 px tiles (World/ai/map/<row>_<col>.png, 1.46 m per pixel) over a coarse whole-world
+// exported as 1024 px tiles (World/ai/map/<row>_<col>.png, 0.73 m per pixel) over a coarse whole-world
 // image (mapfar.png); tiles near the player are loaded on demand.
 public class Minimap : MonoBehaviour
 {
@@ -51,7 +51,7 @@ public class Minimap : MonoBehaviour
         using (var r = UnityWebRequestTexture.GetTexture(Application.streamingAssetsPath + "/World/ai/map/" + key + ".png", true))
         {
             yield return r.SendWebRequest();
-            if (r.result == UnityWebRequest.Result.Success) { var t = DownloadHandlerTexture.GetContent(r); t.wrapMode = TextureWrapMode.Clamp; t.filterMode = FilterMode.Bilinear; tiles[key] = t; }
+            if (r.result == UnityWebRequest.Result.Success) { var t = DownloadHandlerTexture.GetContent(r); t.wrapMode = TextureWrapMode.Clamp; t.filterMode = FilterMode.Trilinear; t.anisoLevel = 4; tiles[key] = t; }
         }
         loading.Remove(key);
     }
@@ -138,11 +138,12 @@ public class Minimap : MonoBehaviour
 
         // the map is drawn into a render texture (rotation + clean clipping), then shown in the frame
         float dpr = Mathf.Max(1, GUI.matrix.m00);
-        int tw = Mathf.CeilToInt(Wd * dpr), th = Mathf.CeilToInt(Hd * dpr);
+        // rendered at 1.5x and filtered down: sharper roads and text-free edges when the map turns
+        int tw = Mathf.CeilToInt(Wd * dpr * 1.5f), th = Mathf.CeilToInt(Hd * dpr * 1.5f);
         if (rt == null || rt.width != tw || rt.height != th)
         {
             if (rt) rt.Release();
-            rt = new RenderTexture(tw, th, 0, RenderTextureFormat.ARGB32) { name = "Minimap", filterMode = FilterMode.Bilinear };
+            rt = new RenderTexture(tw, th, 0, RenderTextureFormat.ARGB32) { name = "Minimap", filterMode = FilterMode.Bilinear, useMipMap = true, autoGenerateMips = true };
         }
         var prevRT = RenderTexture.active; var prevGui = GUI.matrix;
         GUI.matrix = Matrix4x4.identity;   // the HUD's screen scaling would otherwise apply inside the texture too
@@ -231,11 +232,11 @@ public class Minimap : MonoBehaviour
             GUI.Label(new Rect(R.x + 12, R.y + 201, 170, 14), RoadNet.ZoneName(ax, az), foot);
         }
         // unload tiles that are far away
-        if (tiles.Count > 12 && info != null)
+        if (tiles.Count > 28 && info != null)
         {
             var nf = info.near; int T = (int)nf.tile; float colC = (nf.z1 - az) / nf.res / T, rowC = (ax - nf.x0) / nf.res / T;
             string drop = null;
-            foreach (var k in tiles.Keys) { var p = k.Split('_'); if (Mathf.Abs(int.Parse(p[0]) + .5f - rowC) > 2.5f || Mathf.Abs(int.Parse(p[1]) + .5f - colC) > 2.5f) { drop = k; break; } }
+            foreach (var k in tiles.Keys) { var p = k.Split('_'); if (Mathf.Abs(int.Parse(p[0]) + .5f - rowC) > 3.5f || Mathf.Abs(int.Parse(p[1]) + .5f - colC) > 3.5f) { drop = k; break; } }
             if (drop != null) { Destroy(tiles[drop]); tiles.Remove(drop); }
         }
     }

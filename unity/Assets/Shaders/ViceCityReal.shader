@@ -144,7 +144,8 @@ Shader "ViceCity/Real"
             o.Normal = nrm;
             o.Smoothness = saturate(smooth);
             o.Metallic = metal;
-            o.Emission = tex2D(_EmisTex, IN.baseUV).rgb * _Emis.rgb + nightGlow;
+            // baked lamps and signs: dim by day, and never so bright that the bloom turns them into white blobs
+            o.Emission = min(tex2D(_EmisTex, IN.baseUV).rgb * _Emis.rgb, 0.9) * lerp(0.35, 1.0, _VCNight) + nightGlow;
             o.Alpha = 1;
         }
         ENDCG

@@ -271,10 +271,11 @@ page = ('<!DOCTYPE html>\n<html lang="en-us">\n<head>\n<meta charset="utf-8">\n'
         '<title>{{{ PRODUCT_NAME }}}</title>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         '<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">\n'
-        '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
+        '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script><script src="phone.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
         + HTML + '<div id="vcLoad"><b>Vice City</b><div id="vcLoadBar"><i></i></div></div>\n<script>' + JS + LOADER + '</script>\n</body>\n</html>\n')
 out = os.path.join(root, 'unity/Assets/WebGLTemplates/ViceCity/index.html')
 os.makedirs(os.path.dirname(out), exist_ok=True)
 open(out, 'w', encoding='utf-8').write(page)
 import shutil; shutil.copy(os.path.join(root, 'js/voice-chat.js'), os.path.join(os.path.dirname(out), 'voice-chat.js'))   # proximity voice chat
+shutil.copy(os.path.join(root, 'tools/unity-export/phone.js'), os.path.join(os.path.dirname(out), 'phone.js'))   # the browser game's phone
 print('wrote', out, len(page))

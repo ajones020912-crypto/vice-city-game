@@ -98,8 +98,19 @@ public class Radio : MonoBehaviour
     AudioSource src; bool wasIn;
     const int RATE = 22050;
 
+    public static Radio Instance { get; private set; }
+    // the phone's Radio app: every station (and off) as JSON, which one is tuned, and picking one
+    public string AllJson() { var sb = new System.Text.StringBuilder("["); for (int d = 0; d < DialSize; d++) { if (d > 0) sb.Append(','); sb.Append(Entry(d)); } return sb.Append(']').ToString(); }
+    public int Dial => dial;
+    public void Select(int d)
+    {
+        dial = Mathf.Clamp(d, 0, DialSize - 1);
+        if (wasIn) { Tune(); Announce(); } else GameState.Toast("📻 " + (Name(dial) ?? "Radio off") + " · plays in vehicles", 2200);
+    }
+
     void Awake()
     {
+        Instance = this;
         src = gameObject.AddComponent<AudioSource>(); src.loop = true; src.spatialBlend = 0; src.volume = .55f;
         dial = LiveOK ? 0 : LiveCount;
         if (LiveOK) { PreloadAll(); StartCoroutine(FetchCountry()); }
