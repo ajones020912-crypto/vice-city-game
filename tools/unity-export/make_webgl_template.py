@@ -208,7 +208,7 @@ let rwLast='';window.vcRadioWheel=json=>{if(json===rwLast)return;rwLast=json;con
  d.items.forEach((it,i)=>{const e=ring.children[i];e.style.setProperty('--c',it.c);if(window.VCRadioCovers&&it.n!=='Radio off'){e.textContent='';e.style.backgroundImage='url('+VCRadioCovers.cover(it.n,it.g,it.c)+')';e.style.backgroundSize='cover'}else e.textContent=it.n==='Radio off'?'⏻':initials(it.n);e.classList.toggle('sel',i===d.sel);e.classList.toggle('cur',i===d.cur);e.classList.toggle('x',!!it.x)});
  const s2=d.items[d.sel]||{},m=ring.querySelector('.mid');m.style.setProperty('--c',s2.c);m.querySelector('b').textContent=s2.n||'';m.querySelector('span').textContent=s2.x?'Station unreachable':(s2.g||'')};
 let nowT=0;window.vcRadioNow=json=>{const d=JSON.parse(json);
- if(d.cur&&window.VCRadioCovers){VCRadioCovers.show(d.prev,d.cur,d.next,d.dir);return}   // album-cover carousel (js/radio-covers.js)
+ if(d.cur&&window.VCRadioCovers){VCRadioCovers.show(d.prev,d.cur,d.next,d.dir);if(window.VCRadioDJ)VCRadioDJ.tuned(d.cur.n,d.cur.g||'');return}   // album-cover carousel (js/radio-covers.js)
  const it=d.cur||d,e=$('#vcNow');e.style.setProperty('--c',it.c);e.querySelector('b').textContent=it.n;e.querySelector('span').textContent=it.g||'';
  e.classList.add('on');clearTimeout(nowT);nowT=setTimeout(()=>e.classList.remove('on'),3200)};
 function panel(btn,id){const p=$(id),open=p.hidden;['#vcHelp','#vcVeh','#vcMp'].forEach(x=>$(x).hidden=true);['#vcHelpBtn','#vcVehBtn','#vcMpBtn'].forEach(x=>$(x).setAttribute('aria-expanded','false'));
@@ -292,7 +292,7 @@ page = ('<!DOCTYPE html>\n<html lang="en-us">\n<head>\n<meta charset="utf-8">\n'
         '<title>{{{ PRODUCT_NAME }}}</title>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         '<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">\n'
-        '<script>/* lite mode for phones (GameState.Lite): ?lite forces it, ?full turns it off */(function(){var q=location.search;window.VC_LITE=/[?&]lite\\b/.test(q)||(!/[?&]full\\b/.test(q)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))))})();</script>\n' + '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
+        '<script>/* lite mode for phones (GameState.Lite): ?lite forces it, ?full turns it off */(function(){var q=location.search;window.VC_LITE=/[?&]lite\\b/.test(q)||(!/[?&]full\\b/.test(q)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))))})();</script>\n' + '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script><script src="radio-dj.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
         + HTML + '<div id="vcLoad"><b>Vice City</b><div id="vcLoadBar"><i></i></div></div>\n<script>' + JS + LOADER + '</script>\n</body>\n</html>\n')
 out = os.path.join(root, 'unity/Assets/WebGLTemplates/ViceCity/index.html')
 os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -300,6 +300,7 @@ open(out, 'w', encoding='utf-8').write(page)
 import shutil; shutil.copy(os.path.join(root, 'js/voice-chat.js'), os.path.join(os.path.dirname(out), 'voice-chat.js'))   # proximity voice chat
 shutil.copy(os.path.join(root, 'tools/unity-export/phone.js'), os.path.join(os.path.dirname(out), 'phone.js'))   # the browser game's phone
 shutil.copy(os.path.join(root, 'js/radio-covers.js'), os.path.join(os.path.dirname(out), 'radio-covers.js'))   # radio cover art
+shutil.copy(os.path.join(root, 'js/radio-dj.js'), os.path.join(os.path.dirname(out), 'radio-dj.js'))   # radio DJ
 # installable web app (fullscreen from the Home Screen, the only fullscreen iPhones allow)
 import json as _json
 open(os.path.join(os.path.dirname(out), 'manifest.webmanifest'), 'w').write(_json.dumps({'name': 'Vice City 3D', 'short_name': 'Vice City', 'start_url': 'index.html', 'scope': './',

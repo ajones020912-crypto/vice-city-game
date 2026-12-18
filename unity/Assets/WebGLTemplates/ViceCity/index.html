@@ -126,7 +126,7 @@ body.vc-loading .hud,body.vc-map .hud,body.vc-cine .hud{display:none!important}
 #vcNow span{display:block;font:600 14px Outfit,sans-serif;color:#e6f3f8;text-shadow:0 1px 3px #000;letter-spacing:.06em;text-transform:uppercase}
 @media (prefers-reduced-motion:reduce){#vcStars.flash i.on,#vcHp.low #vcHpFill{animation:none}.vcToast{transition:none}}
 </style>
-<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script>
+<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script><script src="radio-dj.js"></script>
 </head>
 <body class="vc-loading">
 <canvas id="unity-canvas" tabindex="-1"></canvas>
@@ -213,7 +213,7 @@ let rwLast='';window.vcRadioWheel=json=>{if(json===rwLast)return;rwLast=json;con
  d.items.forEach((it,i)=>{const e=ring.children[i];e.style.setProperty('--c',it.c);if(window.VCRadioCovers&&it.n!=='Radio off'){e.textContent='';e.style.backgroundImage='url('+VCRadioCovers.cover(it.n,it.g,it.c)+')';e.style.backgroundSize='cover'}else e.textContent=it.n==='Radio off'?'⏻':initials(it.n);e.classList.toggle('sel',i===d.sel);e.classList.toggle('cur',i===d.cur);e.classList.toggle('x',!!it.x)});
  const s2=d.items[d.sel]||{},m=ring.querySelector('.mid');m.style.setProperty('--c',s2.c);m.querySelector('b').textContent=s2.n||'';m.querySelector('span').textContent=s2.x?'Station unreachable':(s2.g||'')};
 let nowT=0;window.vcRadioNow=json=>{const d=JSON.parse(json);
- if(d.cur&&window.VCRadioCovers){VCRadioCovers.show(d.prev,d.cur,d.next,d.dir);return}   // album-cover carousel (js/radio-covers.js)
+ if(d.cur&&window.VCRadioCovers){VCRadioCovers.show(d.prev,d.cur,d.next,d.dir);if(window.VCRadioDJ)VCRadioDJ.tuned(d.cur.n,d.cur.g||'');return}   // album-cover carousel (js/radio-covers.js)
  const it=d.cur||d,e=$('#vcNow');e.style.setProperty('--c',it.c);e.querySelector('b').textContent=it.n;e.querySelector('span').textContent=it.g||'';
  e.classList.add('on');clearTimeout(nowT);nowT=setTimeout(()=>e.classList.remove('on'),3200)};
 function panel(btn,id){const p=$(id),open=p.hidden;['#vcHelp','#vcVeh','#vcMp'].forEach(x=>$(x).hidden=true);['#vcHelpBtn','#vcVehBtn','#vcMpBtn'].forEach(x=>$(x).setAttribute('aria-expanded','false'));
