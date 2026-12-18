@@ -334,6 +334,11 @@ public class WorldLoader : MonoBehaviour
                 if (expressway) r.enabled = false;
             }
             if (Realism.Instance) Realism.Instance.Apply(go, gltf, json);
+            // GLTFAST_KEEP_MESH_DATA (needed so cars can dent) keeps a CPU copy of every mesh; world tiles never
+            // change, so hand theirs to the GPU and free the copy: this roughly halves the game's memory on phones
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
+                if (mf.sharedMesh && mf.sharedMesh.isReadable) mf.sharedMesh.UploadMeshData(true);
+            if (GameState.Lite) foreach (var r in go.GetComponentsInChildren<MeshRenderer>()) { r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; }
             t.go = go; t.import = gltf;
         }
         catch (Exception e) { Debug.LogError($"Tile {t.info.k}: {e}"); }
