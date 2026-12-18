@@ -232,7 +232,7 @@ public class Minimap : MonoBehaviour
             GUI.Label(new Rect(R.x + 12, R.y + 201, 170, 14), RoadNet.ZoneName(ax, az), foot);
         }
         // unload tiles that are far away
-        if (tiles.Count > 28 && info != null)
+        if (tiles.Count > (GameState.Lite ? 9 : 28) && info != null)
         {
             var nf = info.near; int T = (int)nf.tile; float colC = (nf.z1 - az) / nf.res / T, rowC = (ax - nf.x0) / nf.res / T;
             string drop = null;
