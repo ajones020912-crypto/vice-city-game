@@ -324,6 +324,7 @@ public class WorldLoader : MonoBehaviour
             var go = new GameObject("Tile " + t.info.k);
             go.transform.SetParent(tileRoot, false);
             if (!await gltf.InstantiateMainSceneAsync(go.transform)) { Destroy(go); gltf.Dispose(); return; }
+            await ShareTextures(go, gltf, json);
             foreach (var r in go.GetComponentsInChildren<MeshRenderer>())
             {
                 r.shadowCastingMode = ShadowCastingMode.On;
@@ -343,6 +344,68 @@ public class WorldLoader : MonoBehaviour
         }
         catch (Exception e) { Debug.LogError($"Tile {t.info.k}: {e}"); }
         finally { t.loading = false; loadingCount--; }
+    }
+
+    // ---- one shared copy of each world texture. Every tile's glTF lists the same ~120 images (World/tex), and
+    // glTFast decodes them again for each tile: with 10-25 tiles loaded that was most of the game's memory. After a
+    // tile loads, its materials are pointed at a shared GPU-only copy (loaded once) and the tile's own copies are
+    // destroyed. (Destroying them early is safe: the import's Dispose skips objects that are already gone.)
+    [Serializable] class GTex { public int source = -1; }
+    [Serializable] class GImg { public string uri; }
+    [Serializable] class GImages { public GTex[] textures; public GImg[] images; }
+    static readonly Dictionary<string, Texture2D> sharedTex = new Dictionary<string, Texture2D>();
+    static readonly Dictionary<string, Task<Texture2D>> sharedLoads = new Dictionary<string, Task<Texture2D>>();
+    static readonly string[] TexProps = { "baseColorTexture", "normalTexture", "metallicRoughnessTexture", "emissiveTexture", "occlusionTexture" };
+
+    Task<Texture2D> Shared(string uri)
+    {
+        if (sharedLoads.TryGetValue(uri, out var t)) return t;
+        return sharedLoads[uri] = LoadShared(uri);
+    }
+    async Task<Texture2D> LoadShared(string uri)
+    {
+        using (var r = UnityWebRequestTexture.GetTexture(root + "tiles/" + uri, true))
+        {
+            var op = r.SendWebRequest();
+            while (!op.isDone) await Task.Yield();
+            if (r.result != UnityWebRequest.Result.Success) return null;
+            var tex = DownloadHandlerTexture.GetContent(r);
+            tex.wrapMode = TextureWrapMode.Repeat; tex.filterMode = FilterMode.Trilinear; tex.anisoLevel = GameState.Lite ? 1 : 4;
+            tex.name = uri;
+            sharedTex[uri] = tex;
+            return tex;
+        }
+    }
+
+    async Task ShareTextures(GameObject go, GltfImport gltf, string json)
+    {
+        GImages g;
+        try { g = JsonUtility.FromJson<GImages>(json); } catch { return; }
+        if (g?.textures == null || g.images == null) return;
+        var byTex = new Dictionary<Texture, string>();
+        for (int i = 0; i < g.textures.Length && i < gltf.TextureCount; i++)
+        {
+            int src = g.textures[i].source; var tex = gltf.GetTexture(i);
+            if (tex == null || src < 0 || src >= g.images.Length || string.IsNullOrEmpty(g.images[src].uri)) continue;
+            byTex[tex] = g.images[src].uri;
+        }
+        if (byTex.Count == 0) return;
+        var need = new HashSet<string>(byTex.Values); var loads = new List<Task<Texture2D>>();
+        foreach (var u in need) loads.Add(Shared(u));
+        await Task.WhenAll(loads);
+        if (go == null) return;
+        foreach (var r in go.GetComponentsInChildren<Renderer>())
+            foreach (var m in r.sharedMaterials)
+            {
+                if (!m) continue;
+                foreach (var p in TexProps)
+                {
+                    if (!m.HasProperty(p)) continue;
+                    var cur = m.GetTexture(p);
+                    if (cur != null && byTex.TryGetValue(cur, out var uri) && sharedTex.TryGetValue(uri, out var sh) && sh) m.SetTexture(p, sh);
+                }
+            }
+        foreach (var kv in byTex) if (kv.Key) Destroy(kv.Key);
     }
 
     void Unload(Tile t)
