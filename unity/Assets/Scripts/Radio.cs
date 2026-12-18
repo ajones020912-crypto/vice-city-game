@@ -44,6 +44,7 @@ public class Radio : MonoBehaviour
         new Live { name = "Dub Step Beyond", genre = "Dubstep · SomaFM", color = "#a64dff", url = "https://ice6.somafm.com/dubstep-128-mp3" },
         new Live { name = "Sonic Universe", genre = "Jazz · SomaFM", color = "#4fc3c8", url = "https://ice4.somafm.com/sonicuniverse-128-mp3" },
         new Live { name = "Metal Detector", genre = "Metal · SomaFM", color = "#d6d6d6", url = "https://ice2.somafm.com/metal-128-mp3" },
+        new Live { name = "Boot Liquor", genre = "Country & Americana · SomaFM", color = "#e8a25a", url = "https://ice6.somafm.com/bootliquor-128-mp3" },
     };
 
     // Country: the most-voted country stations from the Radio Browser directory (radio-browser.info), fetched at
