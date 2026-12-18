@@ -260,7 +260,7 @@ public class Terminal : MonoBehaviour
             if (onFoot && (gx - Curb.x) * (gx - Curb.x) + (gz - Curb.y) * (gz - Curb.y) < 4.5f * 4.5f)
             {
                 Prompt = "[E] Enter the terminal";
-                if (Input.GetKeyDown(KeyCode.E)) Enter();
+                if ((Input.GetKeyDown(KeyCode.E) || TouchControls.EnterDown)) Enter();
             }
             return;
         }
@@ -286,8 +286,8 @@ public class Terminal : MonoBehaviour
         }
         if (gz < HZ + sz0 - 3) scannedThisVisit = false;
         // doors
-        if (gz < HZ + 2.5f && Mathf.Abs(gx - HX) < 4) { Prompt = "[E] Leave the terminal"; if (Input.GetKeyDown(KeyCode.E)) Leave(Curb, 0); }
-        else if (gz > HZ + 117) { Prompt = "[E] Go out to the gates and the apron"; if (Input.GetKeyDown(KeyCode.E)) Leave(Apron, Mathf.PI / 2); }
+        if (gz < HZ + 2.5f && Mathf.Abs(gx - HX) < 4) { Prompt = "[E] Leave the terminal"; if (Input.GetKeyDown(KeyCode.E) || TouchControls.EnterDown) Leave(Curb, 0); }
+        else if (gz > HZ + 117) { Prompt = "[E] Go out to the gates and the apron"; if (Input.GetKeyDown(KeyCode.E) || TouchControls.EnterDown) Leave(Apron, Mathf.PI / 2); }
     }
     const float sz0 = 44;
 

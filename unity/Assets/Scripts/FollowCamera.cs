@@ -37,8 +37,8 @@ public class FollowCamera : MonoBehaviour
         if (Input.GetMouseButtonDown(0)) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
         if (Input.GetKeyDown(KeyCode.Escape)) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
         bool locked = Cursor.lockState == CursorLockMode.Locked;
-        float mx = Input.GetAxis("Mouse X"), my = Input.GetAxis("Mouse Y");
-        if ((locked || Input.GetMouseButton(1)) && !Radio.WheelOpen)
+        float mx = Input.GetAxis("Mouse X") + TouchControls.Look.x, my = Input.GetAxis("Mouse Y") + TouchControls.Look.y;
+        if ((locked || Input.GetMouseButton(1) || TouchControls.Active) && !Radio.WheelOpen)
         {
             yaw += mx * sensitivity;
             pitch = Mathf.Clamp(pitch - my * sensitivity, minPitch, maxPitch);

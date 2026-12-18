@@ -10,7 +10,9 @@ public class CarType
     public string key, name;
     public float L, W, wb, wr, mass, power, top, grip, steer, hp;
     public string[] colors;
-    public bool boat, aircraft;
+    public bool boat, aircraft, bike;
+    public int bikeStyle;          // motorbikes: 0 sport, 1 scooter, 2 dirt (rider pose)
+    public float seatH, seatZ;     // motorbikes: seat height and its offset along the bike (Unity z, + forward)
     public FlyCfg fly;
 }
 

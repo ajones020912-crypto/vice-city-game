@@ -22,6 +22,8 @@ public class CarController : MonoBehaviour
     struct Wheel { public Transform t; public Quaternion rest; }
     readonly List<Wheel> spin = new List<Wheel>(), steerPivots = new List<Wheel>();
     BoxCollider box;
+    // motorbikes: lean into turns, and the front wheel lifts in a wheelie (0-1, set by Vehicles from Shift)
+    public float wheelie; public float Lean { get; private set; } float prevH = 999;
 
     // Realism: the models' own wheels are swapped for one detailed wheel (real/cars/wheel.glb: axle along X, outer
     // face -X after glTFast's mirror, tyre 0.69 m across, 0.25 m wide), fitted to each wheel's size and side.
@@ -229,7 +231,20 @@ public class CarController : MonoBehaviour
         transform.rotation = Quaternion.Euler(0, -sim.h * Mathf.Rad2Deg, 0);
         if (sim.t.boat) transform.rotation *= Quaternion.Euler(sim.bobPitch * Mathf.Rad2Deg, 0, sim.bobRoll * Mathf.Rad2Deg);
         if (sim.t.aircraft) transform.rotation *= Quaternion.Euler(-sim.ap * Mathf.Rad2Deg, 0, -sim.bank * Mathf.Rad2Deg);
-        if (box) { box.size = new Vector3(sim.t.W, 1.4f, sim.t.L); box.center = new Vector3(0, .75f, 0); }
+        if (sim.t.bike)
+        {
+            float dtp = Mathf.Max(Time.deltaTime, 1e-4f);
+            float yawRate = prevH > 900 ? 0 : TrafficAI.Wrap(sim.h - prevH) / dtp; prevH = sim.h;
+            float target = Mathf.Clamp(yawRate * sim.Speed * .085f, -.7f, .7f);
+            Lean = Mathf.Lerp(Lean, target, 1 - Mathf.Exp(-7 * dtp));
+            // a wheelie pivots about the rear tyre's contact patch
+            float pitch = -wheelie * 38f;
+            var pivot = new Vector3(0, 0, -sim.t.wb / 2f);
+            var tilt = Quaternion.Euler(pitch, 0, 0);
+            transform.position += transform.rotation * (pivot - tilt * pivot);
+            transform.rotation *= Quaternion.Euler(0, 0, Lean * Mathf.Rad2Deg) * tilt;
+        }
+        if (box) { box.size = new Vector3(sim.t.W, sim.t.bike ? 1.1f : 1.4f, sim.t.L); box.center = new Vector3(0, sim.t.bike ? .55f : .75f, 0); }
         float spinDeg = sim.wheelRot * Mathf.Rad2Deg, steerDeg = -sim.steer * Mathf.Rad2Deg;
         foreach (var w in spin) w.t.localRotation = w.rest * Quaternion.Euler(spinDeg, 0, 0);
         foreach (var p in steerPivots) p.t.localRotation = p.rest * Quaternion.Euler(0, steerDeg, 0);
