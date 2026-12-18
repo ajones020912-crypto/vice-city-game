@@ -4528,7 +4528,7 @@ STATIONS.splice(0,STATIONS.length,...[
   ['DUB STEP BEYOND','Dubstep','dubstep'],['SONIC UNIVERSE','Jazz','sonicuniverse'],['METAL DETECTOR','Metal','metal']];
  const liveSt=(name,genre,url)=>({name,genre,url,live:true,ms:1000,play(){}});
  for(const [n,g,ch] of SOMA)STATIONS.push(liveSt(n,g+' · SomaFM','https://ice'+(['bossa'].includes(ch)?5:4)+'.somafm.com/'+ch+'-'+(ch==='bossa'?256:128)+'-mp3'));
- (async()=>{for(const [tag,genre,n] of [['country','Country',4],['hip hop','Hip hop',2],['latin','Latin',2],['pop','Pop hits',2]]){
+ (async()=>{for(const [tag,genre,n] of [['hip hop','Hip hop',2],['pop','Pop hits',2],['rnb','R&B',2],['latin','Latin',2],['reggaeton','Reggaeton',1],['dance','Dance',2],['rock','Rock',2],['80s','80s hits',1],['jazz','Jazz',1],['country','Country',2]]){
   try{const r=await fetch('https://all.api.radio-browser.info/json/stations/search?tag='+encodeURIComponent(tag)+'&tagExact=true&codec=MP3&is_https=true&hidebroken=true&order=votes&reverse=true&limit=12');
    const list=await r.json();let k=0;for(const st of list){if(k>=n)break;const u=st.url_resolved||'';if(!u.startsWith('https://')||STATIONS.some(x=>x.url===u))continue;
     STATIONS.push(liveSt((st.name||genre).trim().slice(0,30).toUpperCase(),genre,u));k++}}catch(e){}}})();
