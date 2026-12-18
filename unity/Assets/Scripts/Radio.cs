@@ -62,9 +62,10 @@ public class Radio : MonoBehaviour
         yield return FetchGenre("rock", "Rock", 2, new[] { "#e94f37", "#9aa7ff" });
         yield return FetchGenre("80s", "80s hits", 1, new[] { "#ff4fa3" });
         yield return FetchGenre("jazz", "Jazz", 1, new[] { "#4fc3c8" });
-        yield return FetchGenre("country", "Country", 2, new[] { "#e8a25a", "#d9774b" });
+        yield return FetchGenre("country", "Country", 3, new[] { "#e8a25a", "#d9774b", "#f2c46b" });
         PreloadAll();
     }
+    static string Host(string url) { try { return new System.Uri(url).Host; } catch { return url; } }
     System.Collections.IEnumerator FetchGenre(string tag, string genre, int CountryStations, string[] colors)
     {
         string api = "https://all.api.radio-browser.info/json/stations/search?tag=" + UnityEngine.Networking.UnityWebRequest.EscapeURL(tag).Replace("+", "%20") + "&tagExact=true&codec=MP3&is_https=true&hidebroken=true&order=votes&reverse=true&limit=12";
@@ -79,7 +80,10 @@ public class Radio : MonoBehaviour
             {
                 if (added >= CountryStations || string.IsNullOrEmpty(st.url_resolved) || !st.url_resolved.StartsWith("https://")) continue;
                 string n = (st.name ?? genre).Trim(); if (n.Length > 34) n = n.Substring(0, 34).Trim() + "…";
-                if (!seen.Add(n.ToLowerInvariant()) || LiveStations.Exists(l => l.url == st.url_resolved || l.name.ToLowerInvariant() == n.ToLowerInvariant())) continue;
+                // one station per server: some broadcasters (181.FM) give each listener one session, so a second
+                // background stream from the same host cuts the first one off
+                string host = Host(st.url_resolved);
+                if (!seen.Add(n.ToLowerInvariant()) || LiveStations.Exists(l => l.url == st.url_resolved || l.name.ToLowerInvariant() == n.ToLowerInvariant() || (!l.url.Contains("somafm.com") && Host(l.url) == host))) continue;
                 LiveStations.Add(new Live { name = n, genre = genre, color = colors[added % colors.Length], url = st.url_resolved }); added++;
             }
             if (dial >= before) dial += added;          // stay on the same generated station / off

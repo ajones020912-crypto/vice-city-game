@@ -12,6 +12,7 @@ mergeInto(LibraryManager.library, {
       a.addEventListener('error', function () { if (window.unityInstance) window.unityInstance.SendMessage('Radio', 'OnStreamError', url); });
       a.addEventListener('playing', function () { if (window.unityInstance && P.cur === url) window.unityInstance.SendMessage('Radio', 'OnStreamPlaying', url); });
       // a stream that stalls (network hiccup) is restarted after a few seconds
+      a.addEventListener('ended', function () { a.src = url; a.play().catch(function () {}); });
       a.addEventListener('stalled', function () { setTimeout(function () { if (a.paused || a.readyState < 3) { a.src = url; a.play().catch(function () {}); } }, 4000); });
       a.src = url; a.play().catch(function () {});
       return a;
@@ -30,7 +31,9 @@ mergeInto(LibraryManager.library, {
     var P = vcRadioPool(), url = UTF8ToString(u); P.cur = url; P.vol = vol;
     for (var k in P.els) if (k !== url) { P.els[k].muted = true; P.els[k].volume = 0; }
     var a = P.get(url); a.muted = false; a.volume = vol;
-    if (a.paused) { var p = a.play(); if (p && p.catch) p.catch(function () { if (window.unityInstance) window.unityInstance.SendMessage('Radio', 'OnStreamError', url); }); }
+    // a background stream can drop (server limits, network): reconnect it when it is tuned in
+    if (a.ended || a.error || a.networkState === 3 || a.readyState < 2) { a.src = url; a.load(); }
+    if (a.paused || a.readyState < 2) { var p = a.play(); if (p && p.catch) p.catch(function () { if (window.unityInstance) window.unityInstance.SendMessage('Radio', 'OnStreamError', url); }); }
   },
   VC_RadioStop__deps: ['$vcRadioPool'],
   VC_RadioStop: function () { var P = vcRadioPool(); P.cur = ''; for (var k in P.els) { P.els[k].muted = true; P.els[k].volume = 0; } },
