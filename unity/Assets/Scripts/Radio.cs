@@ -139,7 +139,10 @@ public class Radio : MonoBehaviour
         for (int d = 0; d < DialSize; d++) { if (d > 0) sb.Append(','); sb.Append(Entry(d)); }
         var j = sb.Append("]}").ToString(); if (j == lastWheel) return; lastWheel = j; VC_RadioWheel(j);
     }
-    void Announce() => VC_RadioNow(Entry(dial));
+    // the page's carousel: the previous station, this one (big, in the middle) and the next, with album-style covers
+    int lastDir;
+    int Prev(int d) { for (int i = 0; i < DialSize; i++) { d = (d - 1 + DialSize) % DialSize; if (d >= LiveCount || !LiveStations[d].failed) return d; } return DialSize - 1; }
+    void Announce() { VC_RadioNow("{\"prev\":" + Entry(Prev(dial)) + ",\"cur\":" + Entry(dial) + ",\"next\":" + Entry(Next(dial)) + ",\"dir\":" + lastDir + "}"); lastDir = 0; }
 
     void Update()
     {
@@ -163,7 +166,7 @@ public class Radio : MonoBehaviour
             if (Input.GetKeyUp(KeyCode.Q))
             {
                 if (WheelOpen) { if (wheelSel != dial && !(wheelSel < LiveCount && LiveStations[wheelSel].failed)) { dial = wheelSel; Tune(); } Announce(); CloseWheel(); }
-                else { dial = Next(dial); Tune(); Announce(); }
+                else { dial = Next(dial); lastDir = 1; Tune(); Announce(); }
                 qHeld = -1;
             }
         }

@@ -5899,8 +5899,13 @@ function showBanner(t,s,col='#ffd23a',ms=3600){
 
 // ---------- radio ----------
 let radioTO=null;
-function showRadioName(extra){const el=$('#radioName');el.textContent=G.station<0?'📻 RADIO OFF':'📻 '+audio.ST[G.station].name+(extra||'');el.style.opacity=1;clearTimeout(radioTO);radioTO=setTimeout(()=>el.style.opacity=0,2600)}
-function cycleStation(){G.station=G.station+1>=audio.ST.length?-1:G.station+1;audio.setStation(G.station);showRadioName(pl.car||G.station<0?'':'  (plays in vehicles)')}
+// RADIO_COVERS_V1: album-style covers (js/radio-covers.js), three at a time with the station you're on in the middle
+const RADIO_COLS=['#ff4fa3','#3fe0ff','#ffb347','#7dffc8','#c77dff','#ff7849','#ffd23f','#5ce1e6','#ff6f91','#9aa7ff'];
+function radioEntry(i){if(i<0)return{n:'Radio off',g:''};const s=audio.ST[i];return{n:s.name,g:s.genre||'',c:RADIO_COLS[i%RADIO_COLS.length]}}
+function showRadioName(extra){if(window.VCRadioCovers){const n=audio.ST.length,cur=G.station,prev=cur<0?n-1:cur-1,next=cur+1>=n?-1:cur+1,e=radioEntry(cur);
+  if(extra)e.g=(e.g?e.g+' · ':'')+extra.trim().replace(/^\(|\)$/g,'');VCRadioCovers.show(radioEntry(prev),e,radioEntry(next),showRadioName.dir||0);showRadioName.dir=0;return}
+ const el=$('#radioName');el.textContent=G.station<0?'📻 RADIO OFF':'📻 '+audio.ST[G.station].name+(extra||'');el.style.opacity=1;clearTimeout(radioTO);radioTO=setTimeout(()=>el.style.opacity=0,2600)}
+function cycleStation(){showRadioName.dir=1;G.station=G.station+1>=audio.ST.length?-1:G.station+1;audio.setStation(G.station);showRadioName(pl.car||G.station<0?'':'  (plays in vehicles)')}
 
 // ---------- post fx / time scale ----------
 function updateFx(rdt){audio.setPaused(G.state==='paused');const f=G.fx;
@@ -7506,5 +7511,6 @@ document.getElementById('cont')&&(document.getElementById('cont').onclick=()=>wi
 </script>
 <script src="js/soundtrack.js"></script>
 <script src="js/voice-chat.js"></script>
+<script src="js/radio-covers.js"></script>
 </body>
 </html>
