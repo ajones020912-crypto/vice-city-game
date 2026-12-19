@@ -7325,14 +7325,15 @@ Ped.prototype.fightUpdate=function(dt){const f=this.foe;this.fightT-=dt;
 const GORE=(()=>{
  const MAXP=1600,pos=new Float32Array(MAXP*3),col=new Float32Array(MAXP*3),P=[];let next=0;
  for(let i=0;i<MAXP;i++)P.push({life:0,x:0,y:0,z:0,vx:0,vy:0,vz:0,g:0,r:.5});
+ const dot=(()=>{const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d'),g=x.createRadialGradient(16,16,2,16,16,15);g.addColorStop(0,'#fff');g.addColorStop(.7,'#fff');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,32,32);return new T.CanvasTexture(c)})(); /* round particles, not squares */
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('color',new T.BufferAttribute(col,3));
- const pts=new T.Points(geo,new T.PointsMaterial({size:.2,vertexColors:true,sizeAttenuation:true,transparent:true,depthWrite:false}));pts.frustumCulled=false;pts.renderOrder=5;
+ const pts=new T.Points(geo,new T.PointsMaterial({size:.2,map:dot,alphaTest:.3,vertexColors:true,sizeAttenuation:true,transparent:true,depthWrite:false}));pts.frustumCulled=false;pts.renderOrder=5;
  const MAXD=360,dMesh=new T.InstancedMesh(new T.CircleGeometry(1,14).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x3a0204,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2}),MAXD);
  dMesh.frustumCulled=false;dMesh.renderOrder=3;const D=[];for(let i=0;i<MAXD;i++)D.push({on:false});let dNext=0;const m4=new T.Matrix4(),q=new T.Quaternion(),v3=new T.Vector3(),sc=new T.Vector3();
  const MAXC=90,cpos=new Float32Array(MAXC*3),ccol=new Float32Array(MAXC*3),C=[];let cnext=0;
  for(let i=0;i<MAXC;i++)C.push({life:0,x:0,y:0,z:0,vx:0,vy:0,vz:0,g:0,r:.4,b:0});
  const cgeo=new T.BufferGeometry();cgeo.setAttribute('position',new T.BufferAttribute(cpos,3));cgeo.setAttribute('color',new T.BufferAttribute(ccol,3));
- const cpts=new T.Points(cgeo,new T.PointsMaterial({size:.5,vertexColors:true,sizeAttenuation:true,transparent:true,depthWrite:false}));cpts.frustumCulled=false;cpts.renderOrder=5;
+ const cpts=new T.Points(cgeo,new T.PointsMaterial({size:.42,map:dot,alphaTest:.3,vertexColors:true,sizeAttenuation:true,transparent:true,depthWrite:false}));cpts.frustumCulled=false;cpts.renderOrder=5;
  let added=false;const ensure=()=>{if(!added){world.add(pts);world.add(cpts);world.add(dMesh);added=true}};
  const vig=document.createElement('div');vig.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:30;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(120,0,0,.55) 78%,rgba(70,0,0,.9) 100%)';document.body.appendChild(vig);let vigA=0;
  const ground=(x,z)=>pl.inside?(pl.y||0):heightAt(x,z);
@@ -7342,7 +7343,7 @@ const GORE=(()=>{
    Object.assign(p,{life:.7+Math.random()*.7,x:x+(Math.random()-.5)*.25,y:y+(Math.random()-.5)*.3,z:z+(Math.random()-.5)*.25,vx:(dx*c-dz*sn)*s+(Math.random()-.5)*1.2,vy:1+Math.random()*2.6,vz:(dz*c+dx*sn)*s+(Math.random()-.5)*1.2,g:ground(x,z),r:.28+Math.random()*.32})}}
  function chunk(x,y,z,dx,dz,n,force){ensure();const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
   for(let i=0;i<n;i++){const c=C[cnext];cnext=(cnext+1)%MAXC;const s=force*(.3+Math.random()),a=(Math.random()-.5)*2.4,co=Math.cos(a),si=Math.sin(a);
-   Object.assign(c,{life:2+Math.random()*1.5,x:x+(Math.random()-.5)*.3,y:y+Math.random()*.4,z:z+(Math.random()-.5)*.3,vx:(dx*co-dz*si)*s+(Math.random()-.5)*2,vy:2.5+Math.random()*4,vz:(dz*co+dx*si)*s+(Math.random()-.5)*2,g:ground(x,z),r:.35+Math.random()*.35,b:Math.random()<.35?.18:.02})}}
+   Object.assign(c,{life:2+Math.random()*1.5,x:x+(Math.random()-.5)*.3,y:y+Math.random()*.4,z:z+(Math.random()-.5)*.3,vx:(dx*co-dz*si)*s+(Math.random()-.5)*2,vy:2.5+Math.random()*4,vz:(dz*co+dx*si)*s+(Math.random()-.5)*2,g:ground(x,z),r:.3+Math.random()*.3,b:Math.random()<.3?.07:.0})}}
  function update(dt){if(!added)return;let n=0;
   let cn=0;for(const c of C){if(c.life<=0)continue;c.life-=dt;c.vy-=9.8*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.z+=c.vz*dt;
    if(c.y<=c.g+.05){c.y=c.g+.05;if(c.vy<-1.5){c.vy*=-.3;c.vx*=.5;c.vz*=.5;if(!pl.inside)decal(c.x,c.z,.25+Math.random()*.3,false)}else{c.vx=c.vz=c.vy=0;c.life=Math.min(c.life,12)}}
