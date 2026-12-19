@@ -283,6 +283,8 @@ public class Combat : MonoBehaviour
         if (a.Length > 2) GameState.hair = System.Convert.ToInt32(a[2], 16); GameState.ClothesChanged?.Invoke();
     }
     public void DevCash(int n) { GameState.cash += n; }
+    // test hook: SendMessage("Vehicles", "DevTalk", "gang") makes the dialogue bridge speak one line of that kind
+    public void DevTalk(string kind) { Talk.Bark(kind, "dev", null); }
     public void DevRide(string tk)
     {
         var V = Vehicles.Instance; if (V == null || !player) return;
