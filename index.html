@@ -344,7 +344,7 @@ small{color:#b9cce0}
 <script src="js/gun-animation.js?v=1"></script>
 <script src="js/liquor-stores.js?v=2"></script>
 <script src="js/city-expressways.js?v=2"></script>
-<script src="js/grass.js?v=2"></script>
+<script src="js/grass.js?v=3"></script>
 <script>// VC_FULL_MAP_ZOOM_4X_V1
 (()=>{'use strict';
 if(!window.THREE){document.querySelector('.card').innerHTML='<h2>Could not load 3D engine</h2><p>Check your internet connection and reload.</p>';return;}
@@ -846,9 +846,10 @@ function groundCol(x,z,h,o){
  const n=fbm(x*.02,z*.02);let r=.34+(n-.5)*.14,g=.55+(n-.5)*.22,b=.28+(n-.5)*.09;
  const S=seaD(x,z),sw=swampMask(x,z),hm=hillMask(x,z);
  // urban concrete / asphalt blocks
- if((x>-345&&x<425&&z>-345&&z<445)||(x>-1110&&x<-515&&z>395&&z<1045)||(x>410&&x<2140&&z>-140&&z<1710)){r=.42;g=.41;b=.40}
+ /* GRASS_V3: the open ground between city streets and buildings is grass now (roads, pavements and plazas sit on top) */
+ if((x>-345&&x<425&&z>-345&&z<445)||(x>-1110&&x<-515&&z>395&&z<1045)||(x>410&&x<2140&&z>-140&&z<1710)){r=.31+(n-.5)*.1;g=.55+(n-.5)*.14;b=.26}
  else if(x>-345&&x<425&&z>445&&z<1115){r=.32+(n-.5)*.12;g=.58+(n-.5)*.16;b=.26} // greener suburbs
- else if(hhIsle(x,z)<-30){r=.42;g=.41;b=.40} // Port Vice City island
+ else if(hhIsle(x,z)<-30){r=.33+(n-.5)*.1;g=.54+(n-.5)*.14;b=.27} // Port Vice City island (grass between the docks, GRASS_V3)
  else if(x>-435&&x<895&&z>1625&&z<2415){r=.33+(n-.5)*.12;g=.57+(n-.5)*.16;b=.27} // Coral Ridge lawns
  if(sw>.05){const m=sw*.9;r=lerp(r,.26+n*.12,m);g=lerp(g,.40+n*.08,m);b=lerp(b,.19,m);if(h<-.1){r=lerp(r,.18,.55);g=lerp(g,.26,.55);b=lerp(b,.14,.55)}}
  if(hm>.05){const rock=sstep(14,34,h);r=lerp(lerp(r,.22,hm*.6),.48,rock);g=lerp(lerp(g,.38,hm*.6),.44,rock);b=lerp(lerp(b,.20,hm*.6),.38,rock)}

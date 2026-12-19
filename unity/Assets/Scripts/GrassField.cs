@@ -13,8 +13,8 @@ using UnityEngine.Rendering;
 public class GrassField : MonoBehaviour
 {
     const float Cell = 16, Texel = 4;
-    const float TuftsPerM2 = 7;                                     // built per cell; Ultra draws all of them
-    static readonly float[] FarByQuality = { 0, 32, 50, 64 }, FracByQuality = { 0, .45f, .75f, 1 };
+    const float TuftsPerM2 = 10;                                     // built per cell; Ultra draws all of them
+    static readonly float[] FarByQuality = { 0, 28, 44, 58 }, FracByQuality = { 0, .42f, .72f, 1 };
 
     class Info { public byte tint; public byte[] code; }             // code: 16 bytes (or 1 when uniform)
     class Chunk { public Matrix4x4[] m; public MaterialPropertyBlock mpb; public int n; }
@@ -117,12 +117,12 @@ public class GrassField : MonoBehaviour
                 float gx = cx * Cell + (i + (float)rnd.NextDouble()) * Texel, gz = cz * Cell + (j + (float)rnd.NextDouble()) * Texel;
                 float r2 = (float)rnd.NextDouble(), r3 = (float)rnd.NextDouble(), r4 = (float)rnd.NextDouble(), r5 = (float)rnd.NextDouble(), r1 = (float)rnd.NextDouble();
                 float patch = Mathf.PerlinNoise(gx * .09f + 500, gz * .09f + 500), clump = Mathf.PerlinNoise(gx * .55f + 31, gz * .55f + 17);
-                float keep = lawn ? .92f : Mathf.Clamp01(.45f + patch * .55f + clump * .25f);
+                float keep = lawn ? .97f : Mathf.Clamp01(.86f + patch * .12f + clump * .06f);   // an unbroken carpet
                 if (r1 > keep) continue;
                 float h, w;
                 if (lawn) { h = .12f + r2 * .12f; w = .6f + r3 * .3f; }
                 else if (swamp) { h = .45f + r2 * .65f + patch * .3f; w = .6f + r3 * .5f; }
-                else { h = (.16f + r2 * .3f) * (.65f + patch * .55f + clump * .2f); w = .7f + r3 * .6f; }
+                else { h = (.2f + r2 * .3f) * (.75f + patch * .4f + clump * .15f); w = .8f + r3 * .6f; }
                 // game -> Unity: x mirrored
                 float ux = -gx, uz = gz;
                 float y = world.GroundHeight(ux, uz) + lift0 - .02f;

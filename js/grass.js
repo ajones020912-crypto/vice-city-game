@@ -7,8 +7,8 @@
 (function(root){
  'use strict';
  const CELL=16,MASK=16,STEP=CELL/MASK;            // 1 m placement mask per cell
- const MAX_DENSITY=7;                               // tufts (7 blades each) per m² built into each cell (Ultra draws all of them)
- const QUALITY=[null,{far:32,frac:.45},{far:50,frac:.75},{far:64,frac:1}];
+ const MAX_DENSITY=10;                              // tufts (7 blades each) per m² built into each cell (Ultra draws all of them)
+ const QUALITY=[null,{far:28,frac:.42},{far:44,frac:.72},{far:58,frac:1}];
  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
  const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
  function rng(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
@@ -123,9 +123,9 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1
    if(o.deckNear&&o.deckNear(x,z)){why='expressway';return null}
    if(s&&s.lawn){const c=s.lawn.col;return{y:s.lawn.top,r:c[0],g:c[1],b:c[2],kind:1}}
    if(o.paved&&o.paved(x,z)){why='paved';return null}
-   const y=heightAt(x,z);if(y<WL+.18||y>17){why='water or peak';return null}
+   const y=heightAt(x,z);if(y<WL+.18||y>24){why='water or peak';return null}
    groundCol(x,z,y,tmp);const r=tmp[0],g=tmp[1],b=tmp[2];
-   if(!(g>r*1.18&&g>b*1.45&&g>.3)){why='not green';return null}               // grey city ground, sand, rock and sea stay bare
+   if(!(g>r*1.12&&g>b*1.35&&g>.28)){why='not green';return null}               // sand, bare rock and sea stay bare
    const sw=o.swamp?o.swamp(x,z):0;
    return{y,r,g,b,kind:sw>.35?2:0};
   }
@@ -147,13 +147,13 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1
     const x=x0+lx,z=z0+lz;
     // natural patchiness: thick clumps and thinner bits
     const patch=vnoise(x*.09,z*.09),clump=vnoise(x*.55+31,z*.55+17);
-    const keep=m.kind===1?.92:clamp(.45+patch*.55+clump*.25,0,1);
+    const keep=m.kind===1?.97:clamp(.86+patch*.12+clump*.06,0,1);   // GRASS_V3: an unbroken carpet, only slightly patchy
     if(r1>keep)continue;
     const y=m.kind===1?m.y:heightAt(x,z);
     let h,w;
     if(m.kind===1){h=.12+r2*.12;w=.03+r3*.015}                              // mown lawn
     else if(m.kind===2){h=.45+r2*.65+patch*.3;w=.03+r3*.025}                 // tall sawgrass in the swamps
-    else{h=(.16+r2*.3)*(.65+patch*.55+clump*.2);w=.035+r3*.03}               // wild grass
+    else{h=(.2+r2*.3)*(.75+patch*.4+clump*.15);w=.04+r3*.03}               // wild grass
     // colour: the ground's own green, varied per blade, with some sun-dried tips
     const lift=m.kind===1?.98+r4*.32:.68+r4*.3,dry=m.kind===1?r5*.12:Math.max(0,r5-.55)*.9*(1-patch*.5);
     const cr=m.r*lift,cg=m.g*lift,cb=m.b*lift;
