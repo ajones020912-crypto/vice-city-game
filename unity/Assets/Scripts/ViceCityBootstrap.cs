@@ -26,6 +26,7 @@ public static class ViceCityBootstrap
         var player = GameObject.CreatePrimitive(PrimitiveType.Capsule);
         player.name = "Player";
         Object.Destroy(player.GetComponent<Collider>());
+        player.AddComponent<MemLog>();
         var cc = player.AddComponent<CharacterController>();
         cc.height = 2f; cc.radius = .35f; cc.stepOffset = .45f;
         player.AddComponent<PlayerController>();
