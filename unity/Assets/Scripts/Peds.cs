@@ -351,6 +351,7 @@ public class Peds : MonoBehaviour
             else if (src == "car") Gore.RunOver(new Vector3(p.x, p.y, p.z), gd * (d / 7f));
             else if (src == "blast") Gore.Shot(new Vector3(p.x, p.y + 1.1f, p.z), gd + Vector3.up * .4f, true, 1.6f);
         }
+        if (src != "water") { Talk.Grunt(p.hp <= 0 ? "die" : (d >= 25 || src == "car") ? "hurt" : "hit", "ped" + p.GetHashCode()); if (byPlayer && src == "punch") Talk.Grunt("effort", "player", .8f); }
         if (!p.cop && !p.mission) Talk.Bark(p.hp <= 0 ? "witness" : src == "car" ? "carhit" : p.gang ? "gang" : (byPlayer || src == "gun" || src == "punch") ? "hit" : "scared", "ped" + p.GetHashCode(), p.gang ? "Gang member" : "Pedestrian");
         if (byPlayer) { if (p.cop) GameState.AddCrime(src == "gun" || src == "punch" ? 3 : 2); else if (p.gang) AlertGang(p); else GameState.AddCrime(p.hp <= 0 ? 1.6f : .8f); }
         if (p.hp <= 0)

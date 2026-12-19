@@ -7,7 +7,7 @@ using UnityEngine;
 // Game coordinates in (like FX): Unity x = -game x.
 public class Gore : MonoBehaviour
 {
-    const int N = 120;
+    const int N = 260;
     const float LIFE = 120f, FADE = 6f;
     static Gore inst;
 
@@ -123,14 +123,14 @@ public class Gore : MonoBehaviour
     public static void Shot(Vector3 hp, Vector3 dir, bool head, float amount = 1)
     {
         var g = I; dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Vector3.forward;
-        int drops = Mathf.RoundToInt((head ? 26 : 14) * amount);
+        int drops = Mathf.RoundToInt((head ? 60 : 34) * amount);
         for (int i = 0; i < drops; i++)
         {
             float sp = 2 + R * 5;
             var v = dir * sp + new Vector3(R - .5f, R * .9f, R - .5f) * 2.6f;
             FX.Emit(hp.x, hp.y, hp.z, v.x, v.y, v.z, .45f + R * .5f, .05f + R * .06f, .03f, DROP, DROP2, 9.8f, 1);
         }
-        for (int i = 0; i < (head ? 5 : 3); i++)
+        for (int i = 0; i < (head ? 9 : 6); i++)
             FX.Emit(hp.x, hp.y, hp.z, dir.x * 1.5f + (R - .5f), .4f + R * .6f, dir.z * 1.5f + (R - .5f), .35f + R * .25f, .18f, head ? .7f : .45f, MIST, DROP2, 0, .55f);
         // exit spatter: on a wall right behind, otherwise on the ground a little further along
         var flat = new Vector3(dir.x, 0, dir.z); if (flat.sqrMagnitude < 1e-4f) flat = Vector3.forward; flat.Normalize();
@@ -141,26 +141,39 @@ public class Gore : MonoBehaviour
             var n = Mathf.Abs(flat.x) > Mathf.Abs(flat.z) ? new Vector3(-Mathf.Sign(flat.x), 0, 0) : new Vector3(0, 0, -Mathf.Sign(flat.z));
             g.Add(wp + n * .02f, n, (head ? 1.1f : .75f) + R * .35f, R < .5f ? 1 : 0, 1, 180 + (R - .5f) * 50);
         }
+        if (head || R < .35f) Chunks(hp, dir, head ? 5 : 3, 4.5f);
         float far = .6f + R * 1.6f, gx = hp.x + flat.x * far, gz = hp.z + flat.z * far;
         g.Add(new Vector3(gx, Ground(gx, gz, hp.y - 1.3f) + .02f, gz), Vector3.up, (head ? .9f : .6f) + R * .4f, R < .6f ? 1 : 3, 1, Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg * -1);
         if (R < .6f) { float dx = hp.x + (R - .5f) * .6f, dz = hp.z + (R - .5f) * .6f; g.Add(new Vector3(dx, Ground(dx, dz, hp.y - 1.3f) + .021f, dz), Vector3.up, .35f + R * .3f, 3); }
     }
 
+    // heavy pieces: bigger, slower bits that arc out and drop
+    public static void Chunks(Vector3 at, Vector3 dir, int n, float force)
+    {
+        dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Vector3.forward;
+        for (int i = 0; i < n; i++)
+        {
+            var v = dir * (force * (.3f + R)) + new Vector3((R - .5f) * 3, 2.5f + R * 4, (R - .5f) * 3);
+            FX.Emit(at.x, at.y, at.z, v.x, v.y, v.z, 1.1f + R * .8f, .22f + R * .16f, .18f, DROP2, DROP, 9.8f, 1);
+        }
+    }
+
     // a punch: a few drops
     public static void Punch(Vector3 at, Vector3 dir)
     {
-        for (int i = 0; i < 6; i++) { var v = dir.normalized * (1 + R * 2) + new Vector3(R - .5f, R, R - .5f); FX.Emit(at.x, at.y, at.z, v.x, v.y, v.z, .4f, .05f, .03f, DROP, DROP2, 9.8f, 1); }
-        if (R < .5f) { float x = at.x + dir.x * .7f, z = at.z + dir.z * .7f; I.Add(new Vector3(x, Ground(x, z, at.y - 1.5f) + .02f, z), Vector3.up, .3f + R * .2f, 3); }
+        for (int i = 0; i < 16; i++) { var v = dir.normalized * (1 + R * 3) + new Vector3(R - .5f, R, R - .5f); FX.Emit(at.x, at.y, at.z, v.x, v.y, v.z, .4f, .05f, .03f, DROP, DROP2, 9.8f, 1); }
+        if (R < .8f) { float x = at.x + dir.x * .7f, z = at.z + dir.z * .7f; I.Add(new Vector3(x, Ground(x, z, at.y - 1.5f) + .02f, z), Vector3.up, .3f + R * .2f, 3); }
     }
 
     // a person hit by a car moving along vel: a burst and a smear on the road in the direction of travel
     public static void RunOver(Vector3 at, Vector3 vel)
     {
         var g = I; float sp = vel.magnitude; var d = sp > .1f ? vel / sp : Vector3.forward;
-        for (int i = 0; i < 30; i++) { var v = d * (sp * (.3f + R * .5f)) + new Vector3(R - .5f, R * 1.4f, R - .5f) * 4; FX.Emit(at.x, at.y + 1, at.z, v.x, v.y, v.z, .6f + R * .5f, .06f + R * .07f, .03f, DROP, DROP2, 9.8f, 1); }
+        Chunks(at + Vector3.up, d, 6, 6f);
+        for (int i = 0; i < 80; i++) { var v = d * (sp * (.3f + R * .5f)) + new Vector3(R - .5f, R * 1.4f, R - .5f) * 4; FX.Emit(at.x, at.y + 1, at.z, v.x, v.y, v.z, .6f + R * .5f, .06f + R * .07f, .03f, DROP, DROP2, 9.8f, 1); }
         for (int i = 0; i < 4; i++) FX.Emit(at.x, at.y + 1, at.z, d.x * 2 + R - .5f, 1 + R, d.z * 2 + R - .5f, .4f, .25f, .9f, MIST, DROP2, 0, .5f);
         float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
-        for (int k = 0; k < 2; k++)
+        for (int k = 0; k < 4; k++)
         {
             float o = 1.2f + k * 2.2f + R, x = at.x + d.x * o, z = at.z + d.z * o;
             g.Add(new Vector3(x, Ground(x, z, at.y) + .02f, z), Vector3.up, 1.1f + R * .5f, k == 0 ? 0 : 1, 1.9f, -yaw + (R - .5f) * 20);
@@ -170,7 +183,7 @@ public class Gore : MonoBehaviour
     // a slowly spreading pool under a body (follow: the body's game-space feet position, read when it starts)
     public static void Pool(Func<Vector3> where, float size = 1)
     {
-        I.Add(where(), Vector3.up, (1.5f + R * .6f) * size, 2, 1, -1, 9f, 1.1f, where);
+        I.Add(where(), Vector3.up, (2.3f + R * .9f) * size, 2, 1, -1, 9f, 1.1f, where);
     }
 
     // ---- drawing

@@ -129,6 +129,7 @@ public static class GameState
         if (armor > 0) { float a = Mathf.Min(armor, d * .7f); armor -= a; d -= a; }
         hp -= d; lastHit = 0; flash = .35f;
         if (d >= 8 && hp > 0) Talk.Bark("me_hurt", "player", "You");
+        if (d > 0) Talk.Grunt(hp <= 0 ? "die" : d >= 14 ? "hurt" : "hit", "player");
         if (hp <= 0) { hp = 0; PlayerDied?.Invoke(); }
     }
     public static System.Action PlayerDied;

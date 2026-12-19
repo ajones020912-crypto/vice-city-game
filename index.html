@@ -7323,20 +7323,31 @@ Ped.prototype.fightUpdate=function(dt){const f=this.foe;this.fightT-=dt;
 // GORE_V1: blood that sprays on every hit (bullets, punches, cars, fights), splatters on the ground, pools under
 // bodies (which now stay for 30 s), and a red blood vignette on screen when the player is hurt.
 const GORE=(()=>{
- const MAXP=500,pos=new Float32Array(MAXP*3),col=new Float32Array(MAXP*3),P=[];let next=0;
+ const MAXP=1600,pos=new Float32Array(MAXP*3),col=new Float32Array(MAXP*3),P=[];let next=0;
  for(let i=0;i<MAXP;i++)P.push({life:0,x:0,y:0,z:0,vx:0,vy:0,vz:0,g:0,r:.5});
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('color',new T.BufferAttribute(col,3));
- const pts=new T.Points(geo,new T.PointsMaterial({size:.16,vertexColors:true,sizeAttenuation:true,transparent:true,depthWrite:false}));pts.frustumCulled=false;pts.renderOrder=5;
- const MAXD=160,dMesh=new T.InstancedMesh(new T.CircleGeometry(1,14).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x3a0204,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2}),MAXD);
+ const pts=new T.Points(geo,new T.PointsMaterial({size:.2,vertexColors:true,sizeAttenuation:true,transparent:true,depthWrite:false}));pts.frustumCulled=false;pts.renderOrder=5;
+ const MAXD=360,dMesh=new T.InstancedMesh(new T.CircleGeometry(1,14).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x3a0204,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2}),MAXD);
  dMesh.frustumCulled=false;dMesh.renderOrder=3;const D=[];for(let i=0;i<MAXD;i++)D.push({on:false});let dNext=0;const m4=new T.Matrix4(),q=new T.Quaternion(),v3=new T.Vector3(),sc=new T.Vector3();
- let added=false;const ensure=()=>{if(!added){world.add(pts);world.add(dMesh);added=true}};
+ const MAXC=90,cpos=new Float32Array(MAXC*3),ccol=new Float32Array(MAXC*3),C=[];let cnext=0;
+ for(let i=0;i<MAXC;i++)C.push({life:0,x:0,y:0,z:0,vx:0,vy:0,vz:0,g:0,r:.4,b:0});
+ const cgeo=new T.BufferGeometry();cgeo.setAttribute('position',new T.BufferAttribute(cpos,3));cgeo.setAttribute('color',new T.BufferAttribute(ccol,3));
+ const cpts=new T.Points(cgeo,new T.PointsMaterial({size:.5,vertexColors:true,sizeAttenuation:true,transparent:true,depthWrite:false}));cpts.frustumCulled=false;cpts.renderOrder=5;
+ let added=false;const ensure=()=>{if(!added){world.add(pts);world.add(cpts);world.add(dMesh);added=true}};
  const vig=document.createElement('div');vig.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:30;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(120,0,0,.55) 78%,rgba(70,0,0,.9) 100%)';document.body.appendChild(vig);let vigA=0;
  const ground=(x,z)=>pl.inside?(pl.y||0):heightAt(x,z);
  function decal(x,z,r,grow){ensure();const d=D[dNext];dNext=(dNext+1)%MAXD;Object.assign(d,{on:true,x,z,y:ground(x,z)+.035+Math.random()*.01,r,cur:grow?r*.15:r,grow:grow?r/5:0,life:grow?75:45,rot:Math.random()*6.28,sx:.7+Math.random()*.6})}
  function spray(x,y,z,dx,dz,n,force){ensure();const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
   for(let i=0;i<n;i++){const p=P[next];next=(next+1)%MAXP;const s=force*(.4+Math.random()*.9),a=(Math.random()-.5)*1.4,c=Math.cos(a),sn=Math.sin(a);
    Object.assign(p,{life:.7+Math.random()*.7,x:x+(Math.random()-.5)*.25,y:y+(Math.random()-.5)*.3,z:z+(Math.random()-.5)*.25,vx:(dx*c-dz*sn)*s+(Math.random()-.5)*1.2,vy:1+Math.random()*2.6,vz:(dz*c+dx*sn)*s+(Math.random()-.5)*1.2,g:ground(x,z),r:.28+Math.random()*.32})}}
+ function chunk(x,y,z,dx,dz,n,force){ensure();const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+  for(let i=0;i<n;i++){const c=C[cnext];cnext=(cnext+1)%MAXC;const s=force*(.3+Math.random()),a=(Math.random()-.5)*2.4,co=Math.cos(a),si=Math.sin(a);
+   Object.assign(c,{life:2+Math.random()*1.5,x:x+(Math.random()-.5)*.3,y:y+Math.random()*.4,z:z+(Math.random()-.5)*.3,vx:(dx*co-dz*si)*s+(Math.random()-.5)*2,vy:2.5+Math.random()*4,vz:(dz*co+dx*si)*s+(Math.random()-.5)*2,g:ground(x,z),r:.35+Math.random()*.35,b:Math.random()<.35?.18:.02})}}
  function update(dt){if(!added)return;let n=0;
+  let cn=0;for(const c of C){if(c.life<=0)continue;c.life-=dt;c.vy-=9.8*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.z+=c.vz*dt;
+   if(c.y<=c.g+.05){c.y=c.g+.05;if(c.vy<-1.5){c.vy*=-.3;c.vx*=.5;c.vz*=.5;if(!pl.inside)decal(c.x,c.z,.25+Math.random()*.3,false)}else{c.vx=c.vz=c.vy=0;c.life=Math.min(c.life,12)}}
+   const i=cn++*3;cpos[i]=c.x;cpos[i+1]=c.y;cpos[i+2]=c.z;ccol[i]=c.r;ccol[i+1]=c.b*.4;ccol[i+2]=c.b}
+  cgeo.setDrawRange(0,cn);cgeo.attributes.position.needsUpdate=true;cgeo.attributes.color.needsUpdate=true;
   for(const p of P){if(p.life<=0)continue;p.life-=dt;p.vy-=9.8*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
    if(p.y<=p.g+.02){p.y=p.g+.02;if(p.vy<-1&&Math.random()<.22&&!pl.inside)decal(p.x,p.z,.12+Math.random()*.22,false);p.vx=p.vz=p.vy=0;p.life=Math.min(p.life,.05)}
    const i=n++*3;pos[i]=p.x;pos[i+1]=p.y;pos[i+2]=p.z;col[i]=p.r;col[i+1]=0;col[i+2]=.01}
@@ -7345,17 +7356,17 @@ const GORE=(()=>{
    q.setFromAxisAngle(v3.set(0,1,0),d.rot||0);m4.compose(v3.set(d.x||0,d.y||0,d.z||0),q,sc.set(s*(d.sx||1),1,s));dMesh.setMatrixAt(i,m4)}
   dMesh.instanceMatrix.needsUpdate=true;
   const low=pl.alive&&pl.hp<30?(.35+.25*Math.sin(G.time*4))*(1-pl.hp/30):0;vigA=Math.max(0,vigA-dt*.8);vig.style.opacity=Math.min(.95,Math.max(vigA,low)).toFixed(3)}
- function clear(){for(const p of P)p.life=0;for(const d of D)d.on=false;vigA=0}
- return{spray,decal,update,clear,playerHit:d=>{vigA=Math.min(.95,vigA+.18+d*.05)},count:()=>P.filter(p=>p.life>0).length,decals:()=>D.filter(d=>d.on).length}})();
+ function clear(){for(const c of C)c.life=0;for(const p of P)p.life=0;for(const d of D)d.on=false;vigA=0}
+ return{spray,chunk,decal,update,clear,playerHit:d=>{vigA=Math.min(.95,vigA+.18+d*.05)},count:()=>P.filter(p=>p.life>0).length,decals:()=>D.filter(d=>d.on).length}})();
 function goreHit(p,dmg,sx,sz,src){if(!p||src==='water')return;const y=(p.y||0)+(p.state==='down'||p.dead?.4:1.2);
- const n=Math.min(70,Math.round(8+dmg*(src==='gun'?1.6:src==='car'?1.2:.9))),force=src==='gun'?4.5:src==='car'?5.5:2.6;
- GORE.spray(p.x,y,p.z,p.x-sx,p.z-sz,n,force);if(!pl.inside&&(src==='car'||dmg>18))GORE.decal(p.x+(Math.random()-.5),p.z+(Math.random()-.5),.35+Math.random()*.35,false)}
+ const n=Math.min(170,Math.round(16+dmg*(src==='gun'?3.4:src==='car'?2.8:2.2))),force=src==='gun'?5.5:src==='car'?6.5:3.4;
+ GORE.spray(p.x,y,p.z,p.x-sx,p.z-sz,n,force);if(!pl.inside){const sp=src==='car'?4:src==='gun'?3:2;for(let k=0;k<sp;k++)GORE.decal(p.x+(Math.random()-.5)*2.2,p.z+(Math.random()-.5)*2.2,.3+Math.random()*.55,false);if(src==='gun'&&dmg>=20||src==='car'&&dmg>=14)GORE.chunk(p.x,y,p.z,p.x-sx,p.z-sz,3+(Math.random()*3|0),4.5)}}
 {const hpOrig=hurtPed;hurtPed=function(p,d,sx,sz,src,byP){const was=p&&!p.dead;const r=hpOrig.apply(this,arguments);
-  try{if(was)goreHit(p,d,sx,sz,src);if(was&&p.dead&&src!=='water'&&!pl.inside){GORE.spray(p.x,(p.y||0)+.8,p.z,p.x-sx,p.z-sz,40,3);p.poolT=.9}}catch(e){}return r}}
+  try{if(was)goreHit(p,d,sx,sz,src);if(was&&p.dead&&src!=='water'&&!pl.inside){GORE.spray(p.x,(p.y||0)+.8,p.z,p.x-sx,p.z-sz,130,4.2);GORE.chunk(p.x,(p.y||0)+.9,p.z,p.x-sx,p.z-sz,src==='car'||src==='blast'?9:5,5);p.poolT=.9}}catch(e){}return r}}
 {const dieOrig=Ped.prototype.die;Ped.prototype.die=function(sx,sz,src){const was=!this.dead;const r=dieOrig.apply(this,arguments);if(was&&src!=='water'){this.t=30;this.poolT=this.poolT||1}return r}}
-{const hplOrig=hurtPlayer;hurtPlayer=function(d){const was=pl.alive;const r=hplOrig.apply(this,arguments);try{if(was&&d>0){GORE.playerHit(d);GORE.spray(pl.x,(pl.y||0)+1.2,pl.z,Math.random()-.5,Math.random()-.5,Math.round(6+d*2),2.2)}}catch(e){}return r}}
+{const hplOrig=hurtPlayer;hurtPlayer=function(d){const was=pl.alive;const r=hplOrig.apply(this,arguments);try{if(was&&d>0){GORE.playerHit(d);GORE.spray(pl.x,(pl.y||0)+1.2,pl.z,Math.random()-.5,Math.random()-.5,Math.round(14+d*4),3)}}catch(e){}return r}}
 {const simGore=simulate;simulate=function(dt){const r=simGore.apply(this,arguments);try{const t=Number.isFinite(dt)?Math.min(dt,.1):0;GORE.update(t);
-  for(const list of[peds,cops,gangs])for(const p of list)if(p.active&&p.dead&&p.poolT>0){p.poolT-=t;if(p.poolT<=0&&!pl.inside){const R=.75+Math.random()*.5;GORE.decal(p.x,p.z,R,true);for(let k=0;k<3;k++){const a=Math.random()*6.28,o=R*(.45+Math.random()*.4);GORE.decal(p.x+Math.cos(a)*o,p.z+Math.sin(a)*o,R*(.35+Math.random()*.3),true)}p.poolT=0} /* an uneven pool from a few overlapping blobs */}}catch(e){console.error('gore',e)}return r}}
+  for(const list of[peds,cops,gangs])for(const p of list)if(p.active&&p.dead&&p.poolT>0){p.poolT-=t;if(p.poolT<=0&&!pl.inside){const R=1.15+Math.random()*.7;GORE.decal(p.x,p.z,R,true);for(let k=0;k<6;k++){const a=Math.random()*6.28,o=R*(.45+Math.random()*.4);GORE.decal(p.x+Math.cos(a)*o,p.z+Math.sin(a)*o,R*(.35+Math.random()*.3),true)}p.poolT=0} /* an uneven pool from a few overlapping blobs */}}catch(e){console.error('gore',e)}return r}}
 {const ngGore=newGame;newGame=function(){GORE.clear();return ngGore.apply(this,arguments)}}
 G.gore=GORE;G.startNpcFight=startNpcFight;
 
@@ -7525,6 +7536,12 @@ addEventListener('keydown',e=>{if(e.key&&e.key.toLowerCase()==='o'&&G.state==='p
    idleT-=dt;if(idleT<=0){idleT=14+Math.random()*16;if(!pl.car&&w===0){const p=nearPed(18,q=>!q.gang);if(p)t.say('idle',{who:pid(p),cd:10})}}}catch(e){}return r}}
  {const o=updateDialogue;/* police voices keep priority: only one subtitle at a time */}
  G.talk=(k,o)=>T()&&T().say(k,Object.assign({force:true},o||{}));
+ // GRUNTS_V1: grunting when you hit or get hit (js/grunts.js, synthesised)
+ {const GR=()=>window.VCGrunt,gid=p=>p._gid||(p._gid='g'+Math.random().toString(36).slice(2,7));
+  {const o=hurtPed;hurtPed=function(p,d,sx,sz,src,byP){const was=p&&!p.dead;const r=o.apply(this,arguments);try{const g=GR();if(g&&was&&src!=='water'){
+    if(p.dead)g.play('die',gid(p));else g.play(d>=25||src==='car'?'hurt':'hit',gid(p));
+    if(byP&&src==='punch')g.play('effort','player',.8)}}catch(e){}return r}}
+  {const o=hurtPlayer;hurtPlayer=function(d){const was=pl.alive;const r=o.apply(this,arguments);try{const g=GR();if(g&&was&&d>0){if(!pl.alive)g.play('die','player');else g.play(d>=14?'hurt':'hit','player')}}catch(e){}return r}}}
 }
 {const ngAP=newGame;newGame=function(){apolClear();APOL.near=false;return ngAP.apply(this,arguments)}}
 {const simFJ=simulate;simulate=function(dt){const r=simFJ.apply(this,arguments);try{updateInterceptors(Number.isFinite(dt)?dt:0)}catch(e){console.error('interceptors',e)}return r}}
@@ -7551,5 +7568,6 @@ document.getElementById('cont')&&(document.getElementById('cont').onclick=()=>wi
 <script src="js/radio-dj.js"></script>
 <script src="js/mp-board.js"></script>
 <script src="js/ped-talk.js"></script>
+<script src="js/grunts.js"></script>
 </body>
 </html>
