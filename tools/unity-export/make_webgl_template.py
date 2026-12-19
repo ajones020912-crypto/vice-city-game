@@ -293,7 +293,7 @@ page = ('<!DOCTYPE html>\n<html lang="en-us">\n<head>\n<meta charset="utf-8">\n'
         '<title>{{{ PRODUCT_NAME }}}</title>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         '<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">\n'
-        '<script>/* lite mode for phones (GameState.Lite): ?lite forces it, ?full turns it off */(function(){var q=location.search;window.VC_LITE=/[?&]lite\\b/.test(q)||(!/[?&]full\\b/.test(q)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))))})();</script>\n' + '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script><script src="radio-dj.js"></script><script src="mp-board.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
+        '<script>/* lite mode for phones (GameState.Lite): ?lite forces it, ?full turns it off */(function(){var q=location.search;window.VC_LITE=/[?&]lite\\b/.test(q)||(!/[?&]full\\b/.test(q)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))))})();</script>\n' + '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script><script src="radio-dj.js"></script><script src="mp-board.js"></script><script src="ped-talk.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
         + HTML + '<div id="vcLoad"><b>Vice City</b><div id="vcLoadBar"><i></i></div></div>\n<script>' + JS + LOADER + '</script>\n</body>\n</html>\n')
 out = os.path.join(root, 'unity/Assets/WebGLTemplates/ViceCity/index.html')
 os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -303,6 +303,7 @@ shutil.copy(os.path.join(root, 'tools/unity-export/phone.js'), os.path.join(os.p
 shutil.copy(os.path.join(root, 'js/radio-covers.js'), os.path.join(os.path.dirname(out), 'radio-covers.js'))   # radio cover art
 shutil.copy(os.path.join(root, 'js/radio-dj.js'), os.path.join(os.path.dirname(out), 'radio-dj.js'))   # radio DJ
 shutil.copy(os.path.join(root, 'js/mp-board.js'), os.path.join(os.path.dirname(out), 'mp-board.js'))   # online scoreboard
+shutil.copy(os.path.join(root, 'js/ped-talk.js'), os.path.join(os.path.dirname(out), 'ped-talk.js'))   # character dialogue
 # installable web app (fullscreen from the Home Screen, the only fullscreen iPhones allow)
 import json as _json
 open(os.path.join(os.path.dirname(out), 'manifest.webmanifest'), 'w').write(_json.dumps({'name': 'Vice City 3D', 'short_name': 'Vice City', 'start_url': 'index.html', 'scope': './',

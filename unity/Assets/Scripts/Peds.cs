@@ -23,7 +23,7 @@ public class Peds : MonoBehaviour
         public HumanModels.Look look;
     }
     public readonly List<Ped> peds = new List<Ped>();
-    float popT, gangWarn, arrestWarn;
+    float popT, gangWarn, arrestWarn, idleTalkT = 8f;
     const float SW = 1.4f;
 
     void Awake() { Instance = this; }
@@ -40,6 +40,17 @@ public class Peds : MonoBehaviour
         if (WorldLoader.Instance == null || !WorldLoader.Instance.Ready || !RoadNet.Ready) return;
         float dt = Mathf.Min(Time.deltaTime, .05f);
         Population(dt);
+        idleTalkT -= dt;
+        if (idleTalkT <= 0)
+        {
+            idleTalkT = 14f + Random.value * 16f;
+            if (!PlayerInCar && GameState.wanted == 0)
+            {
+                Ped best = null; float bd = 18f;
+                foreach (var q in peds) if (q.active && !q.dead && !q.cop && !q.gang && !q.mission) { float d = Dist(q.x, q.z, PX, PZ); if (d < bd) { bd = d; best = q; } }
+                if (best != null) Talk.Bark("idle", "ped" + best.GetHashCode(), "Pedestrian");
+            }
+        }
         for (int i = 0; i < peds.Count; i++) if (peds[i].active) UpdatePed(peds[i], dt);
     }
 
@@ -325,7 +336,7 @@ public class Peds : MonoBehaviour
         else if (Random.value < .55f) Pickups.Drop("cash", p.x, p.z, 5 + Random.Range(0, 60));
     }
 
-    void AlertGang(Ped p) { foreach (var g in peds) if (g.active && g.gang && !g.dead && Dist(g.x, g.z, p.x, p.z) < 45) g.hostile = true; }
+    void AlertGang(Ped p) { foreach (var g in peds) if (g.active && g.gang && !g.dead && Dist(g.x, g.z, p.x, p.z) < 45) { if (!g.hostile) Talk.Bark("gang", "ped" + g.GetHashCode(), "Gang member"); g.hostile = true; } }
 
     bool CopsNear(float r) { foreach (var c in peds) if (c.active && c.cop && !c.dead && Dist(c.x, c.z, PX, PZ) < r) return true; return false; }
 
@@ -340,6 +351,7 @@ public class Peds : MonoBehaviour
             else if (src == "car") Gore.RunOver(new Vector3(p.x, p.y, p.z), gd * (d / 7f));
             else if (src == "blast") Gore.Shot(new Vector3(p.x, p.y + 1.1f, p.z), gd + Vector3.up * .4f, true, 1.6f);
         }
+        if (!p.cop && !p.mission) Talk.Bark(p.hp <= 0 ? "witness" : src == "car" ? "carhit" : p.gang ? "gang" : (byPlayer || src == "gun" || src == "punch") ? "hit" : "scared", "ped" + p.GetHashCode(), p.gang ? "Gang member" : "Pedestrian");
         if (byPlayer) { if (p.cop) GameState.AddCrime(src == "gun" || src == "punch" ? 3 : 2); else if (p.gang) AlertGang(p); else GameState.AddCrime(p.hp <= 0 ? 1.6f : .8f); }
         if (p.hp <= 0)
         {

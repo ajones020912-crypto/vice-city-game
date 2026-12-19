@@ -55,7 +55,7 @@ public class Cutscene : MonoBehaviour
         lineDur = Dur(s.lines[0]);
     }
 
-    static float Dur(Line l) => 1.8f + l.text.Length * .055f;
+    static float Dur(Line l) => 1.8f + Talk.Line(l.text).Length * .055f;
 
     void End()
     {
@@ -117,8 +117,9 @@ public class Cutscene : MonoBehaviour
         string who = string.IsNullOrEmpty(l.who) ? "" : $"<color=#{ColorUtility.ToHtmlStringRGB(l.col)}><b>{l.who.ToUpperInvariant()}</b></color>  ";
         var r = new Rect(W * .12f, H - bh + bh * .18f, W * .76f, bh * .8f);
         var sh = new GUIStyle(st); sh.normal.textColor = new Color(0, 0, 0, .8f);
-        GUI.Label(new Rect(r.x + 2, r.y + 2, r.width, r.height), who.Length > 0 ? $"<b>{l.who.ToUpperInvariant()}</b>  " + l.text : l.text, sh);
-        GUI.Label(r, who + l.text, st);
+        string shown = Talk.Line(l.text);
+        GUI.Label(new Rect(r.x + 2, r.y + 2, r.width, r.height), who.Length > 0 ? $"<b>{l.who.ToUpperInvariant()}</b>  " + shown : shown, sh);
+        GUI.Label(r, who + shown, st);
         var hint = new GUIStyle(st) { fontSize = Mathf.RoundToInt(fs * .5f), alignment = TextAnchor.UpperRight };
         hint.normal.textColor = new Color(1, 1, 1, .55f);
         GUI.Label(new Rect(W * .6f, bh * .3f, W * .37f, 30), "SPACE next  ·  ESC skip", hint);

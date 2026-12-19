@@ -16,35 +16,35 @@ public static class StoryMissions
     public static readonly Dictionary<string, Cutscene.Scene> Scenes = new Dictionary<string, Cutscene.Scene>
     {
         { "s1a", new Cutscene.Scene { actor = "Marisol", lines = new[] {
-            M("So you're the one who lost three cruisers on the causeway last night."),
-            Y("Depends who's asking."),
-            M("Marisol Vega. I run a crew out of this lounge. Small, careful, and short one driver."),
-            M("There's a coupe parked up the block. Bring it to Wrench Works without a scratch and we'll talk."),
+            M("So you're the one who lost three goddamn cruisers on the causeway last night.|So you're the one who lost three cruisers on the causeway last night."),
+            Y("Depends who the hell's asking.|Depends who's asking."),
+            M("Marisol Vega. I run a crew out of this lounge. Small, careful, and short one fucking driver.|Marisol Vega. I run a crew out of this lounge. Small, careful, and short one driver."),
+            M("There's a coupe parked up the block. Bring it to Wrench Works without a scratch, or don't bother coming back.|There's a coupe parked up the block. Bring it to Wrench Works without a scratch and we'll talk."),
         } } },
         { "s1b", new Cutscene.Scene { actor = "Deke", lines = new[] {
-            D("Huh. Not a scratch. Marisol said you were good."),
+            D("Huh. Not a scratch. Damn. Marisol said you were good.|Huh. Not a scratch. Marisol said you were good."),
             Y("And you are?"),
-            D("Deke. I drive when you can't. Come back when you want real work."),
+            D("Deke. I drive when you can't. Come back when you want real work, hotshot.|Deke. I drive when you can't. Come back when you want real work."),
         } } },
         { "s2a", new Cutscene.Scene { actor = "Pim", lines = new[] {
-            P("Hi. Pim. I do the computer stuff. Please don't touch my laptop."),
+            P("Hi. Pim. I do the computer stuff. Touch my laptop and I will end you.|Hi. Pim. I do the computer stuff. Please don't touch my laptop."),
             P("A Coral Syndicate courier is carrying their ledger tonight. He drinks at The Afterglow."),
-            P("Take him down, grab the ledger, bring it to the safehouse. He will run."),
+            P("Take the prick down, grab the ledger, bring it to the safehouse. He will run.|Take him down, grab the ledger, bring it to the safehouse. He will run."),
         } } },
         { "s3a", new Cutscene.Scene { actor = "Marisol", lines = new[] {
             M("Pim needs twenty quiet minutes inside the Syndicate's cameras."),
             M("So we make some noise somewhere else. Get the police on you, then lose them."),
             Y("You want me to get chased. On purpose."),
-            M("I want you to get chased and come back. That's the important part."),
+            M("I want you to get chased and come back. That's the important part, so don't fuck it up.|I want you to get chased and come back. That's the important part."),
         } } },
         { "s4a", new Cutscene.Scene { actor = "Deke", lines = new[] {
             D("The ledger says the Syndicate moves product through the old docks by the bay."),
             D("Some of their muscle hangs around there. Marisol wants them gone before we hit the vault."),
-            D("Clear them out, then meet me at the shop."),
+            D("Clear those assholes out, then meet me at the shop.|Clear them out, then meet me at the shop."),
         } } },
         { "s5a", new Cutscene.Scene { actor = "Pim", lines = new[] {
             P("The vault's keypad runs on a cheap processor. I need cash for a better one. Today."),
-            P("Any register in town will do. Grab what's in it and shake the cops off."),
+            P("Any register in town will do. Grab the cash and shake the damn cops off.|Any register in town will do. Grab what's in it and shake the cops off."),
         } } },
         { "s6a", new Cutscene.Scene { actor = "Marisol", lines = new[] {
             M("Golden Hour Jewelers. Front for the Syndicate. Their vault is in the back room."),
@@ -52,11 +52,11 @@ public static class StoryMissions
             M("Then drive it down to the marina. Don't stop for anything."),
         } } },
         { "s6b", new Cutscene.Scene { actor = "Deke", lines = new[] {
-            D("Syndicate boats just left the harbour. They know it was us."),
+            D("Syndicate boats just left the harbour. Shit. They know it was us.|Syndicate boats just left the harbour. They know it was us."),
             D("There's a speedboat at the end of the dock. Marisol's waiting out by the keys."),
         } } },
         { "s7a", new Cutscene.Scene { actor = "Pim", lines = new[] {
-            P("I wiped their cameras, their phones and, accidentally, their coffee machine."),
+            P("I wiped their cameras, their phones and, accidentally, their fucking coffee machine.|I wiped their cameras, their phones and, accidentally, their coffee machine."),
             P("Take the boat out past the point. Marisol has the cases on the other side."),
         } } },
         { "s7b", new Cutscene.Scene { actor = null, lines = new[] {
