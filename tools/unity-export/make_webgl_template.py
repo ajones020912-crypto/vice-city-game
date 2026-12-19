@@ -228,10 +228,11 @@ function chatLine(m){const d=document.createElement('div');d.className='m';const
  while(box.children.length>6)box.firstChild.remove();setTimeout(()=>d.classList.add('old'),14000);setTimeout(()=>d.remove(),14500)}
 function mpConnect(){
  const name=($('#vcMpName').value||'Player').trim().slice(0,16)||'Player',ch=$('#vcMpChar').value;try{localStorage.setItem('vcMpName',name)}catch(e){}
- if(mpSock){if(window.VCVoice)VCVoice.detach();mpSock.disconnect();mpSock=null;mpIn=false;U('OnLeftWorld');$('#vcMpGo').textContent='Join the shared city';$('#vcMpBtn').classList.remove('on');mpStatus('You left the shared city.');return}
+ if(mpSock){if(window.VCVoice)VCVoice.detach();if(window.VCBoard)VCBoard.detach();mpSock.disconnect();mpSock=null;mpIn=false;U('OnLeftWorld');$('#vcMpGo').textContent='Join the shared city';$('#vcMpBtn').classList.remove('on');mpStatus('You left the shared city.');return}
  mpStatus('Connecting… the server sleeps when nobody plays, so the first join can take up to a minute.');
  const start=()=>{const s=window.io(MP_URL,{transports:['websocket','polling'],reconnection:true,reconnectionDelay:1000,reconnectionDelayMax:8000});mpSock=s;
   if(window.VCVoice)VCVoice.attach(s,{self:()=>mpSelf,toast:m=>toast(m,3000)});
+  if(window.VCBoard)VCBoard.attach(s,{selfId:()=>s.id,toast:m=>toast(m,3000),pay:a=>{try{window.unityInstance.SendMessage('Vehicles','DevCash',a)}catch(e){}}});
   $('#vcMpGo').textContent='Leave the shared city';
   s.on('connect',()=>{mpStatus('Connected. Joining…');s.emit('join-world',{name,char:ch})});
   s.on('connect_error',()=>mpStatus('Still waking the server up… retrying.'));
@@ -292,7 +293,7 @@ page = ('<!DOCTYPE html>\n<html lang="en-us">\n<head>\n<meta charset="utf-8">\n'
         '<title>{{{ PRODUCT_NAME }}}</title>\n'
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
         '<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">\n'
-        '<script>/* lite mode for phones (GameState.Lite): ?lite forces it, ?full turns it off */(function(){var q=location.search;window.VC_LITE=/[?&]lite\\b/.test(q)||(!/[?&]full\\b/.test(q)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))))})();</script>\n' + '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script><script src="radio-dj.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
+        '<script>/* lite mode for phones (GameState.Lite): ?lite forces it, ?full turns it off */(function(){var q=location.search;window.VC_LITE=/[?&]lite\\b/.test(q)||(!/[?&]full\\b/.test(q)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))))})();</script>\n' + '<style>' + CSS + '</style>\n<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script><script src="radio-dj.js"></script><script src="mp-board.js"></script>\n</head>\n<body class="vc-loading">\n<canvas id="unity-canvas" tabindex="-1"></canvas>\n'
         + HTML + '<div id="vcLoad"><b>Vice City</b><div id="vcLoadBar"><i></i></div></div>\n<script>' + JS + LOADER + '</script>\n</body>\n</html>\n')
 out = os.path.join(root, 'unity/Assets/WebGLTemplates/ViceCity/index.html')
 os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -301,6 +302,7 @@ import shutil; shutil.copy(os.path.join(root, 'js/voice-chat.js'), os.path.join(
 shutil.copy(os.path.join(root, 'tools/unity-export/phone.js'), os.path.join(os.path.dirname(out), 'phone.js'))   # the browser game's phone
 shutil.copy(os.path.join(root, 'js/radio-covers.js'), os.path.join(os.path.dirname(out), 'radio-covers.js'))   # radio cover art
 shutil.copy(os.path.join(root, 'js/radio-dj.js'), os.path.join(os.path.dirname(out), 'radio-dj.js'))   # radio DJ
+shutil.copy(os.path.join(root, 'js/mp-board.js'), os.path.join(os.path.dirname(out), 'mp-board.js'))   # online scoreboard
 # installable web app (fullscreen from the Home Screen, the only fullscreen iPhones allow)
 import json as _json
 open(os.path.join(os.path.dirname(out), 'manifest.webmanifest'), 'w').write(_json.dumps({'name': 'Vice City 3D', 'short_name': 'Vice City', 'start_url': 'index.html', 'scope': './',

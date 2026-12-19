@@ -121,6 +121,21 @@ app.use(express.static(path.join(__dirname), {
 /** @type {Map<string, Player>} */
 const players = new Map();          // key = socket.id
 
+// ---- scoreboard and bounties (js/mp-board.js) -----------------------------------------------------------------
+// Kills, deaths and the current kill streak per player. Three kills in a row puts a bounty on the streak holder;
+// whoever takes them down collects it. The top players are broadcast whenever something changes.
+/** @type {Map<string, {kills:number, deaths:number, streak:number}>} */
+const stats = new Map();
+const BOUNTY_AT = 3, BOUNTY_PER = 400;
+function statOf(id) { let s = stats.get(id); if (!s) { s = { kills: 0, deaths: 0, streak: 0 }; stats.set(id, s); } return s; }
+function bountyOf(id) { const s = stats.get(id); return s && s.streak >= BOUNTY_AT ? s.streak * BOUNTY_PER : 0; }
+function broadcastBoard() {
+  const rows = [];
+  for (const [id, p] of players) { const s = statOf(id); rows.push({ id, name: p.name, kills: s.kills, deaths: s.deaths, streak: s.streak, bounty: bountyOf(id) }); }
+  rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.name.localeCompare(b.name));
+  io.emit('board', { rows: rows.slice(0, 8), total: rows.length });
+}
+
 // Simple spatial grid for interest management (cell size ≈ interestRadius / 2)
 const CELL = Math.max(80, Math.floor(cfg.interestRadius / 2));
 /** @type {Map<string, Set<string>>} */
@@ -395,6 +410,7 @@ io.on('connection', (socket) => {
       // Tell everyone else (they will receive full-ish data)
       const pub = publicPlayer(player, true);
       socket.broadcast.emit('player-joined', { id: socket.id, player: pub });
+      broadcastBoard();
 
       broadcastCount();
       log.info(`+ ${name} (${socket.id.slice(0, 6)})  online=${players.size}`);
@@ -545,7 +561,23 @@ io.on('connection', (socket) => {
     const p = players.get(socket.id);
     const by = players.get(String(payload.by || ''));
     if (!p) return;
-    io.emit('chat', { id: crypto.randomBytes(4).toString('hex'), from: 'City', color: 0xff4f6d, text: by ? `${by.name} wasted ${p.name}` : `${p.name} was wasted`, ts: Date.now() });
+    const now = Date.now();
+    if (p.lastDown && now - p.lastDown < 4000) return;   // one death per respawn, however many clients report it
+    p.lastDown = now;
+    const victim = statOf(p.id); const bounty = bountyOf(p.id);
+    victim.deaths++; victim.streak = 0;
+    let text = by ? `${by.name} wasted ${p.name}` : `${p.name} was wasted`;
+    if (by && by.id !== p.id) {
+      const k = statOf(by.id); k.kills++; k.streak++;
+      if (bounty) {
+        text += ` and collected a $${bounty} bounty`;
+        const ks = io.sockets.sockets.get(by.id); if (ks) ks.emit('bounty-paid', { amount: bounty, from: p.name });
+      }
+      if (k.streak === BOUNTY_AT) text += `. ${by.name} is on a ${BOUNTY_AT}-kill streak: $${bountyOf(by.id)} bounty!`;
+      else if (k.streak > BOUNTY_AT) text += `. ${by.name}'s bounty is now $${bountyOf(by.id)}`;
+    }
+    io.emit('chat', { id: crypto.randomBytes(4).toString('hex'), from: 'City', color: 0xff4f6d, text, ts: Date.now() });
+    broadcastBoard();
   });
 
   // ---- proximity voice chat (js/voice-chat.js) ------------------------------
@@ -583,6 +615,8 @@ io.on('connection', (socket) => {
 
     gridRemove(socket.id, p.x, p.z);
     players.delete(socket.id);
+    stats.delete(socket.id);
+    broadcastBoard();
 
     socket.broadcast.emit('player-left', { id: socket.id, name: p.name });
     broadcastCount();

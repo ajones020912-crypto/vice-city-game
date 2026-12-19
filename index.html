@@ -6781,6 +6781,7 @@ function mpConnect(){
   if(mpSocket){mpSocket.removeAllListeners();mpSocket.disconnect();mpSocket=null}
   mpSocket=window.io({transports:['websocket','polling'],reconnection:true,reconnectionDelay:1000,reconnectionDelayMax:8000});
   if(window.VCVoice)VCVoice.attach(mpSocket,{self:()=>({x:pl.x,z:pl.z}),toast:m=>toast(m,3000)}); // proximity voice chat: hold V
+  if(window.VCBoard)VCBoard.attach(mpSocket,{selfId:()=>mpSocket.id,toast:m=>toast(m,3000),pay:a=>{pl.cash+=a}}); // MP_BOARD_V1: kill scoreboard + bounties, hold Tab
   // 'connect' also fires after an automatic reconnect, so this re-joins the world too
   mpSocket.on('connect',()=>{mpStatus('Connected. Joining the shared world…');mpSocket.emit('join-world',{name,char:pl.char})});
   mpSocket.on('connect_error',()=>mpStatus('Could not reach the server. Deploy as a Node Web Service, then open the hosted game URL.'));
@@ -7524,5 +7525,6 @@ document.getElementById('cont')&&(document.getElementById('cont').onclick=()=>wi
 <script src="js/voice-chat.js"></script>
 <script src="js/radio-covers.js"></script>
 <script src="js/radio-dj.js"></script>
+<script src="js/mp-board.js"></script>
 </body>
 </html>
