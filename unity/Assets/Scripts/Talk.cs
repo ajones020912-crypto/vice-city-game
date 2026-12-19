@@ -6,6 +6,7 @@ public static class Talk
 {
     [System.Runtime.InteropServices.DllImport("__Internal")] static extern void VC_Bark(string kind, string who, string name);
     [System.Runtime.InteropServices.DllImport("__Internal")] static extern int VC_Swearing();
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void VC_Grunt(string kind, string who, float vol);
 
     static int cached = -1; static float checkedAt = -99;
     // refreshed every few seconds so the page's setting (VCTalk.swearing / ?clean) is picked up
@@ -31,6 +32,14 @@ public static class Talk
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         try { VC_Bark(kind, who ?? kind, name ?? ""); } catch { }
+#endif
+    }
+
+    // grunts and pain sounds (js/grunts.js): kinds effort, hit, hurt, die
+    public static void Grunt(string kind, string who, float vol = 1f)
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        try { VC_Grunt(kind, who ?? "anon", vol); } catch { }
 #endif
     }
 
