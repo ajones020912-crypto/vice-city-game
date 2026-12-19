@@ -34,14 +34,20 @@ Shader "ViceCity/Foliage"
             float3 wpos = mul(unity_ObjectToWorld, float4(0, 0, 0, 1)).xyz;
             float ph = dot(wpos.xz, float2(0.13, 0.071));
             float t = _Time.y;
-            float h = saturate(v.vertex.y / 7.5);
-            // whole tree: slow lean with height^2
-            float sway = (sin(t * 0.9 + ph) * 0.6 + sin(t * 1.7 + ph * 1.3) * 0.25) * 0.05 * h * h;
-            v.vertex.x += sway; v.vertex.z += sway * 0.6;
+            float h = saturate(v.vertex.y / 7.5), h2 = h * h;
+            // wind (same as the browser game's trees): a sea breeze with gusts rolling across the map; the tree leans
+            // downwind and rocks with height^2. Unity x is the game's x mirrored, so the breeze is (-0.8, -0.6) here.
+            float3 wdir = normalize(mul((float3x3)unity_WorldToObject, float3(-0.8, 0, -0.6)));
+            float roll = dot(wpos.xz, float2(-0.8, -0.6)) * 0.018 - t * 0.9;
+            float gust = 0.35 + 0.65 * smoothstep(-0.2, 1, sin(roll) * 0.6 + sin(roll * 0.37 + 1.7) * 0.4);
+            float rock = sin(t * 1.6 + ph) * 0.55 + sin(t * 2.9 + ph * 1.7) * 0.2;
+            float2 side = float2(-wdir.z, wdir.x);
+            float2 sway = wdir.xz * (0.1 + 0.32 * gust + 0.14 * gust * rock) * h2 + side * sin(t * 1.2 + ph * 2.1) * 0.06 * gust * h2;
+            v.vertex.xz += sway; v.vertex.y -= length(sway) * 0.12;
             if (_Frond > 0.5)
             {
                 float u = _UVFlutter > 0.5 ? v.texcoord.x : h * 0.6;  // palm: 0 at the crown, 1 at the frond tip; trees: height
-                float flutter = sin(t * 3.1 + ph * 3 + u * 4) * 0.06 * u * u + sin(t * 7.3 + ph * 5 + u * 9) * 0.015 * u;
+                float flutter = (sin(t * 3.1 + ph * 3 + u * 4) * 0.06 * u * u + sin(t * 7.3 + ph * 5 + u * 9) * 0.015 * u) * (0.6 + 1.6 * gust);
                 v.vertex.y += flutter;
                 v.vertex.xz += v.normal.xz * flutter * 0.5;
             }

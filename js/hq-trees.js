@@ -1,7 +1,7 @@
 // HQ_TREES_V1: high-quality trees. The world generator used to bake every palm, oak, pine, cypress and mangrove into
 // the merged scenery chunks as a handful of cones and icospheres. It now only records where each tree stands
 // (VCTrees.add) and this file draws them: procedural models with a painted bark/leaf atlas (alpha-cut leaves),
-// two levels of detail, a gentle wind sway, and GPU instancing so thousands of trees cost a couple of dozen draw calls.
+// two levels of detail, wind with rolling gusts, and GPU instancing so thousands of trees cost a couple of dozen draw calls.
 // The seeded scenery RNG is never touched here, so the rest of the world is generated exactly as before.
 (function(root){
  'use strict';
@@ -205,10 +205,22 @@
  #else
   float ph=0.;
  #endif
-  float hh=max(transformed.y,0.)/7.;
-  vec2 sway=vec2(sin(uTime*1.1+ph),cos(uTime*.83+ph*1.3))*.09*hh*hh;
-  float fl=aLeaf*sin(uTime*3.7+ph*3.+transformed.x*1.7+transformed.z*1.3)*.045*hh;
-  transformed.xz+=sway+vec2(fl,fl*.6);transformed.y+=fl*.5;`);
+  // WIND_V2: a steady sea breeze from the south-east with gusts that roll across the map. The whole tree leans and
+  // rocks with height^2, leaves and frond tips flutter harder in a gust. Direction is turned into model space.
+ #ifdef USE_INSTANCING
+  vec3 wpos=vec3(instanceMatrix[3][0],0.,instanceMatrix[3][2]);
+  vec3 wW=vec3(.8,0.,-.6),wdir=normalize(vec3(dot(instanceMatrix[0].xyz,wW),0.,dot(instanceMatrix[2].xyz,wW)));
+ #else
+  vec3 wpos=vec3(0.);vec3 wdir=vec3(.8,0.,-.6);
+ #endif
+  float roll=dot(wpos.xz,vec2(.8,-.6))*.018-uTime*.9;
+  float gust=.35+.65*smoothstep(-.2,1.,sin(roll)*.6+sin(roll*.37+1.7)*.4);
+  float hh=max(transformed.y,0.)/7.,h2=hh*hh;
+  float rock=sin(uTime*1.6+ph)*.55+sin(uTime*2.9+ph*1.7)*.2;
+  vec2 side=vec2(-wdir.z,wdir.x);
+  vec2 sway=wdir.xz*(.1+.32*gust+.14*gust*rock)*h2+side*sin(uTime*1.2+ph*2.1)*.06*gust*h2;
+  float fl=aLeaf*(sin(uTime*5.3+ph*3.+transformed.x*1.9+transformed.z*1.4)*.7+sin(uTime*8.1+transformed.y*2.3)*.3)*(.04+.11*gust)*hh;
+  transformed.xz+=sway+vec2(fl,fl*.6);transformed.y+=fl*.7-length(sway)*.12;`);
   if(!isDepth)sh.vertexShader=sh.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\n vColor.xyz*=mix(vec3(1.),iTint,aLeaf);');
  }
  function build(){
