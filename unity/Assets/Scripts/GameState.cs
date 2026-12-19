@@ -110,11 +110,12 @@ public static class GameState
         int before = wanted; crime += p;
         wanted = Mathf.Max(wanted, StarsFor(crime));
         if (p > 0) { profScore += p * .8f; UpdateProfile(); }
+        if (wanted > before && before == 0) Talk.Bark("me_wanted", "player", "You");
         if (wanted > before) Toast("Wanted level: " + new string('★', wanted) + (wanted >= 6 ? "  MANHUNT!" : ""));
         sightT = 0;
     }
 
-    public static void ClearWanted() { crime = 0; wanted = 0; sightT = 0; }
+    public static void ClearWanted() { if (wanted > 0) Talk.Bark("me_escape", "player", "You"); crime = 0; wanted = 0; sightT = 0; }
 
     public static void UpdateProfile()
     {
@@ -127,6 +128,7 @@ public static class GameState
         if (!alive) return;
         if (armor > 0) { float a = Mathf.Min(armor, d * .7f); armor -= a; d -= a; }
         hp -= d; lastHit = 0; flash = .35f;
+        if (d >= 8 && hp > 0) Talk.Bark("me_hurt", "player", "You");
         if (hp <= 0) { hp = 0; PlayerDied?.Invoke(); }
     }
     public static System.Action PlayerDied;

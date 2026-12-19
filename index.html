@@ -4348,7 +4348,7 @@ function enterCar(c){
  if(!c||pl.car||c.dead||c.fighter)return;
  if(c.occ&&c.occ!=='player'){ // carjack
   if(c.cops>0)addWanted(2,'jack');else addWanted(c.mode==='parked'?0:1,'jack');
-  const p=activatePed(c.x+Math.cos(c.h)*2.4,c.z-Math.sin(c.h)*2.4);if(p){p.flee(c.x,c.z,10)}toast('Carjacked!');
+  const p=activatePed(c.x+Math.cos(c.h)*2.4,c.z-Math.sin(c.h)*2.4);if(p){p.flee(c.x,c.z,10)}toast('Carjacked!');try{window.VCTalk&&VCTalk.say('jacked',{who:'jack'+(c.t&&c.t.name||'x'),name:'Driver',force:true})}catch(e){}
  }
  c.occ='player';c.mode='player';c.ai=null;pl.car=c;c.owned=true;if(!c.t.boat)G.ownedCar=c;if(c.t.aircraft)toast('✈ W/S throttle (it stays set) · A/D bank to turn · Space nose up (lift off past take-off speed) · Shift nose down · E exit after landing',7000);
  plH.visible=false;$('#vehicle').textContent=c.t.name;$('#speedo').style.display='block';
@@ -7502,6 +7502,30 @@ function updateDialogue(dt){DLG.t+=dt;const now=DLG.t;
 G.say=say;G.DLG=DLG;G.addCrime=addCrime;G.bustPlayer=bustPlayer;
 addEventListener('keydown',e=>{if(e.key&&e.key.toLowerCase()==='o'&&G.state==='play'&&!e.repeat){DLG.voice=!DLG.voice;if(!DLG.voice&&window.speechSynthesis)speechSynthesis.cancel();toast('👮 Police voices '+(DLG.voice?'on':'off')+' (O)',1400)}});
 {const pgD=pauseGame;pauseGame=function(){const r=pgD.apply(this,arguments);if(G.state!=='play'&&window.speechSynthesis)speechSynthesis.cancel();return r}}
+// PED_TALK_V1: pedestrians, drivers, gang members and the player talk (js/ped-talk.js, original adult-rated lines)
+{const T=()=>window.VCTalk;
+ const nearPed=(maxD,pred)=>{let best=null,bd=maxD;for(const p of (typeof peds!=='undefined'?peds:[])){if(!p.active||p.dead||p.cop||(pred&&!pred(p)))continue;const d=Math.hypot(p.x-pl.x,p.z-pl.z);if(d<bd){bd=d;best=p}}return best};
+ const pid=p=>'ped'+(p.id!=null?p.id:Math.round(p.x*7+p.z*13));
+ // being hit / run over / shot near: the victim and the people around react
+ {const o=hurtPed;hurtPed=function(p,d,sx,sz,src,byP){const was=p&&!p.dead&&!p.cop;const r=o.apply(this,arguments);try{if(T()&&was){
+   const gang=!!p.gang;if(p.dead){setTimeout(()=>{const w=nearPed(40,q=>q!==p&&!q.gang);if(w)T().say('witness',{who:pid(w),cd:7})},700)}
+   else if(src==='car')T().say('carhit',{who:pid(p),mood:gang?'gang':'ped',cd:4});
+   else if(byP||src==='gun'||src==='punch')T().say(gang?'gang':'hit',{who:pid(p),mood:gang?'gang':'ped',cd:3.5});
+   if(src==='gun'&&byP&&Math.random()<.5){const w=nearPed(35,q=>q!==p&&!q.gang);if(w)setTimeout(()=>T().say('scared',{who:pid(w),cd:6}),900)}}}catch(e){}return r}}
+ // car crashes: the other driver loses it
+ {const o=damageCar;damageCar=function(c,d,src){const r=o.apply(this,arguments);try{if(T()&&pl.car&&c!==pl.car&&!c.dead&&c.mode!=='cop'&&!(c.t&&c.t.aircraft)&&(src==='crash'||src==='hit')&&d>=3&&Math.hypot(c.x-pl.x,c.z-pl.z)<25)T().say('rage',{who:'drv'+(c.t&&c.t.name||'car'),name:'Driver',mood:'driver',cd:7})}catch(e){}return r}}
+ // the player mutters when things go wrong: heat, getting hurt, shaking the cops, a kill
+ {const o=hurtPlayer;hurtPlayer=function(d){const was=pl.alive,hp=pl.hp;const r=o.apply(this,arguments);try{if(T()&&was&&pl.alive&&hp-pl.hp>=8)T().say('me_hurt',{who:'player',name:'You',mood:'player',cd:9})}catch(e){}return r}}
+ let lastW=0,idleT=8,gangSeen=new WeakSet();
+ {const o=simulate;simulate=function(dt){const r=o.apply(this,arguments);try{const t=T();if(!t||G.state!=='play'||!pl.alive||pl.inside)return r;dt=Number.isFinite(dt)?dt:0;
+   const w=pl.wanted||0;if(w>lastW&&lastW===0)setTimeout(()=>t.say('me_wanted',{who:'player',name:'You',mood:'player',cd:15}),900);else if(w===0&&lastW>0)t.say('me_escape',{who:'player',name:'You',mood:'player',cd:15,force:true});lastW=w;
+   // gang members start in on you when they turn hostile
+   for(const g of (typeof gangs!=='undefined'?gangs:[])){if(g.active&&!g.dead&&g.hostile&&!gangSeen.has(g)){gangSeen.add(g);if(Math.hypot(g.x-pl.x,g.z-pl.z)<45)t.say('gang',{who:pid(g),mood:'gang',cd:8})}}
+   // idle sidewalk chatter: now and then the nearest pedestrian talks to nobody in particular
+   idleT-=dt;if(idleT<=0){idleT=14+Math.random()*16;if(!pl.car&&w===0){const p=nearPed(18,q=>!q.gang);if(p)t.say('idle',{who:pid(p),cd:10})}}}catch(e){}return r}}
+ {const o=updateDialogue;/* police voices keep priority: only one subtitle at a time */}
+ G.talk=(k,o)=>T()&&T().say(k,Object.assign({force:true},o||{}));
+}
 {const ngAP=newGame;newGame=function(){apolClear();APOL.near=false;return ngAP.apply(this,arguments)}}
 {const simFJ=simulate;simulate=function(dt){const r=simFJ.apply(this,arguments);try{updateInterceptors(Number.isFinite(dt)?dt:0)}catch(e){console.error('interceptors',e)}return r}}
 {const ngFJ=newGame;newGame=function(){for(const c of FJ.list.slice())removeInterceptor(c);return ngFJ.apply(this,arguments)}}
@@ -7526,5 +7550,6 @@ document.getElementById('cont')&&(document.getElementById('cont').onclick=()=>wi
 <script src="js/radio-covers.js"></script>
 <script src="js/radio-dj.js"></script>
 <script src="js/mp-board.js"></script>
+<script src="js/ped-talk.js"></script>
 </body>
 </html>
