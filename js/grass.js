@@ -7,8 +7,8 @@
 (function(root){
  'use strict';
  const CELL=16,MASK=16,STEP=CELL/MASK;            // 1 m placement mask per cell
- const MAX_DENSITY=6;                               // tufts (5 blades each) per m² built into each cell (Ultra draws all of them)
- const QUALITY=[null,{far:30,frac:.42},{far:46,frac:.7},{far:62,frac:1}];
+ const MAX_DENSITY=7;                               // tufts (7 blades each) per m² built into each cell (Ultra draws all of them)
+ const QUALITY=[null,{far:32,frac:.45},{far:50,frac:.75},{far:64,frac:1}];
  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
  const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
  function rng(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
@@ -39,13 +39,20 @@
  function inPoly(p,x,z){let inside=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside}return inside}
 
  // ---------- the blade ----------
+ // GRASS_V2: tufts of 7 curved blades (9 vertices, 4 segments each), rounded shading across each blade, per-blade
+ // colour, and blades that bend away from the player and the player's vehicle (uPush0 / uPush1: xyz, radius).
  const VS_HEAD=`
 attribute vec3 aRoot;attribute vec4 aShape;attribute vec3 aCol;attribute vec4 aTuft;
-uniform float uTime,uFar,uWind;uniform vec3 uCam;
-varying float vGrassT;
+uniform float uTime,uFar,uWind;uniform vec3 uCam;uniform vec4 uPush0,uPush1;
+varying float vGrassT,vAcross;
+vec3 grassPush(vec3 base,vec4 p,float bend,float h,inout float drop){
+ vec2 d=base.xz-p.xz;float dist=length(d);
+ float k=(1.-smoothstep(p.w*.35,p.w,dist))*(1.-step(2.5,abs(base.y-p.y)))*step(.01,p.w);
+ drop+=k;return vec3(d/max(dist,.001),0.).xzy*k*bend*h*1.15;
+}
 `;
  const VS_SHAPE=`
-float gT=position.y;vGrassT=gT;
+float gT=position.y;vGrassT=gT;vAcross=position.x;
 float gFade=1.-smoothstep(uFar*.55,uFar,distance(aRoot.xz,uCam.xz));
 float gH=aShape.y*gFade*aTuft.w;
 float gA=aShape.x+aTuft.z,gc=cos(gA),gs=sin(gA);
@@ -56,37 +63,44 @@ float gGust=sin(uTime*.55+aRoot.x*.045+aRoot.z*.03)*.5+.5;
 float gWave=sin(uTime*1.7+aRoot.x*.23+aRoot.z*.17)*.6+sin(uTime*3.1+aRoot.x*.61-aRoot.z*.43+aShape.w*6.283+aTuft.z)*.4;
 float gBend=gT*gT;
 vec3 gWindDir=normalize(vec3(.82,0.,.57));
-vec3 gPos=gBase+gSide*position.x*aShape.z*(1.-gT*.15)+vec3(0.,gT*gH,0.)
+float gDrop=0.;
+vec3 gPush=grassPush(gBase,uPush0,gBend,gH,gDrop)+grassPush(gBase,uPush1,gBend,gH,gDrop);
+gDrop=min(gDrop,1.);
+vec3 gPos=gBase+gSide*position.x*aShape.z+vec3(0.,gT*gH,0.)
  +gFwd*gBend*gH*(.18+fract(aShape.w+aTuft.z*.37)*.45)
- +gWindDir*gBend*gH*uWind*(.08+gGust*.22+gWave*.12);
-gPos.y-=gBend*gH*.12*(aShape.w+gGust*uWind);
-vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*.25+gSide*position.x*.6);
+ +gWindDir*gBend*gH*uWind*(.08+gGust*.22+gWave*.12)*(1.-gDrop)
+ +gPush;
+gPos.y-=gBend*gH*(.12*(aShape.w+gGust*uWind)+.5*gDrop);
+vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1);
 `;
  function makeMaterial(T){
-  const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.82,metalness:0,envMapIntensity:.25});
-  const u={uTime:{value:0},uFar:{value:46},uWind:{value:1},uCam:{value:new T.Vector3()}};
+  const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:0,envMapIntensity:.3});
+  const u={uTime:{value:0},uFar:{value:46},uWind:{value:1},uCam:{value:new T.Vector3()},uPush0:{value:new T.Vector4()},uPush1:{value:new T.Vector4()}};
   m.userData.grassUniforms=u;
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,u);
    sh.vertexShader=VS_HEAD+sh.vertexShader
     .replace('#include <color_vertex>','')
-    .replace('#include <beginnormal_vertex>',VS_SHAPE+'\nvColor=mix(aCol*.38,aCol,smoothstep(0.,.85,gT));')
+    .replace('#include <beginnormal_vertex>',VS_SHAPE+'\nvColor=mix(aCol*.34,aCol,smoothstep(0.,.8,gT))*(.9+.2*fract(aTuft.z*1.7+aShape.w));')
     .replace('#include <begin_vertex>','vec3 transformed=gPos;');
-   sh.fragmentShader='varying float vGrassT;\n'+sh.fragmentShader
+   sh.fragmentShader='varying float vGrassT,vAcross;\n'+sh.fragmentShader
+    // rounded blade: edges a little darker, a faint lighter midrib
+    .replace('#include <color_fragment>','#include <color_fragment>\nfloat gEdge=abs(vAcross)*2.;diffuseColor.rgb*=.8+.2*(1.-gEdge*gEdge)+.06*(1.-smoothstep(0.,.18,gEdge));')
     // both faces are lit like the top of the blade (no black back faces)
     .replace('#include <normal_fragment_begin>','float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 geometryNormal=normal;')
-    // a touch of light coming through the blades near the tips
-    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*smoothstep(.45,1.,vGrassT)*.07;');
+    // light coming through the blades near the tips
+    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*smoothstep(.4,1.,vGrassT)*.09;');
   };
-  m.customProgramCacheKey=()=>'vice-city-grass-v1';
+  m.customProgramCacheKey=()=>'vice-city-grass-v2';
   return m;
  }
  function bladeGeometry(T){
-  // A tuft of 5 blades. Each blade: 7 vertices, 5 triangles; x across the blade (-.5...5), y = height fraction 0..1.
-  // aTuft per vertex: the blade's offset inside the tuft (in blade widths x 9), its turn and its height scale.
-  const B=[-.5,0,.5,0,-.42,.34,.42,.34,-.27,.68,.27,.68,0,1],BI=[0,1,2,2,1,3,2,3,4,4,3,5,4,5,6];
-  const tuft=[[0,0,0,1],[.55,.2,1.9,.82],[-.45,.4,3.6,.9],[.15,-.55,4.9,.7],[-.35,-.3,1.1,.62]];
+  // A tuft of 7 blades. Each blade: 9 vertices, 7 triangles; x across the blade, y = height fraction 0..1.
+  // aTuft per vertex: the blade's offset inside the tuft (in blade widths x 11), its turn and its height scale.
+  const W=[.5,.48,.42,.3],B=[];for(let k=0;k<4;k++)B.push(-W[k],k/4,W[k],k/4);B.push(0,1);
+  const BI=[];for(let k=0;k<3;k++){const a=k*2;BI.push(a,a+1,a+2,a+2,a+1,a+3)}BI.push(6,7,8);
+  const tuft=[[0,0,0,1],[.55,.2,1.9,.82],[-.45,.4,3.6,.9],[.15,-.55,4.9,.7],[-.35,-.3,1.1,.62],[.4,-.35,2.7,.76],[-.1,.6,5.6,.86]];
   const P=[],A=[],I=[];
-  tuft.forEach((t,k)=>{for(let v=0;v<7;v++){P.push(B[v*2],B[v*2+1],0);A.push(...t)}for(const i of BI)I.push(k*7+i)});
+  tuft.forEach((t,k)=>{for(let v=0;v<9;v++){P.push(B[v*2],B[v*2+1],0);A.push(...t)}for(const i of BI)I.push(k*9+i)});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('aTuft',new T.Float32BufferAttribute(A,4));g.setIndex(I);return g;
  }
 
@@ -162,12 +176,14 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*.25+gSide*position.x*.6);
   function dropCell(k,c){if(c.mesh){group.remove(c.mesh);c.mesh.geometry.dispose();stats.cells--;stats.blades-=c.n}cells.delete(k)}
 
   let lastQ=-1;
-  function update(camera,time,quality,hidden,wind=1){
+  function update(camera,time,quality,hidden,wind=1,push0=null,push1=null){
    frame++;const q=QUALITY[quality]||null;
    group.visible=!!q&&!hidden;
    if(!q){if(lastQ!==quality){for(const [k,c] of cells)dropCell(k,c)}lastQ=quality;return}
    lastQ=quality;
    const p=camera.position;u.uTime.value=time;u.uFar.value=q.far;u.uWind.value=wind;u.uCam.value.copy(p);
+   if(push0)u.uPush0.value.set(push0[0],push0[1],push0[2],push0[3]);else u.uPush0.value.set(0,0,0,0);
+   if(push1)u.uPush1.value.set(push1[0],push1[1],push1[2],push1[3]);else u.uPush1.value.set(0,0,0,0);
    if(hidden)return;
    // fly-overs: no grass when the camera is far above the ground
    const above=p.y-heightAt(p.x,p.z);if(above>q.far*.9){group.visible=false;return}

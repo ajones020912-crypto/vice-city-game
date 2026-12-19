@@ -7,14 +7,14 @@ using UnityEngine.Rendering;
 // StreamingAssets/World/real/grass.bin says, for every 16 m cell of the map, what grows on each 4 m square
 // (wild grass, swamp sawgrass or a mown lawn slab) and the ground's colour there; tools/unity-export/run-grass.js bakes
 // it from the browser game, which keeps grass off roads, pavements, plazas, water, runways and buildings.
-// Cells near the camera are filled with tufts of 5 blades, drawn with GPU instancing (ViceCity/Grass sways them in the
+// Cells near the camera are filled with tufts of 7 curved blades, drawn with GPU instancing (ViceCity/Grass sways them in the
 // wind and shrinks them into the ground towards the edge of the radius). Reach and thickness follow GameState.quality
-// like the browser game: Low has no blades.
+// like the browser game: Low has no blades. Blades bend away from the player (or the car they drive).
 public class GrassField : MonoBehaviour
 {
     const float Cell = 16, Texel = 4;
-    const float TuftsPerM2 = 6;                                     // built per cell; Ultra draws all of them
-    static readonly float[] FarByQuality = { 0, 30, 46, 62 }, FracByQuality = { 0, .42f, .7f, 1 };
+    const float TuftsPerM2 = 7;                                     // built per cell; Ultra draws all of them
+    static readonly float[] FarByQuality = { 0, 32, 50, 64 }, FracByQuality = { 0, .45f, .75f, 1 };
 
     class Info { public byte tint; public byte[] code; }             // code: 16 bytes (or 1 when uniform)
     class Chunk { public Matrix4x4[] m; public MaterialPropertyBlock mpb; public int n; }
@@ -29,6 +29,7 @@ public class GrassField : MonoBehaviour
     Mesh tuft;
     Material mat;
     int frame;
+    Transform player;
     public bool Ready { get; private set; }
 
     static long Key(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
@@ -60,30 +61,31 @@ public class GrassField : MonoBehaviour
         Ready = true;
     }
 
-    // Five blades of 7 vertices / 5 triangles each, 1 m tall, fanned round the tuft's root.
+    // Seven blades of 9 vertices / 7 triangles each (4 segments), 1 m tall, fanned round the tuft's root.
     // uv.x: position across the blade (-.5...5), uv.y: height fraction 0..1, uv2: the blade's lean (x) and phase (y).
     static Mesh MakeTuft()
     {
-        float[] B = { -.5f, 0, .5f, 0, -.42f, .34f, .42f, .34f, -.27f, .68f, .27f, .68f, 0, 1 };
-        int[] BI = { 0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6 };
+        float[] B = { -.5f, 0, .5f, 0, -.48f, .25f, .48f, .25f, -.42f, .5f, .42f, .5f, -.3f, .75f, .3f, .75f, 0, 1 };
+        int[] BI = { 0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7, 6, 7, 8 };
+        const int NV = 9;
         // offset (x, z, in metres), turn (radians), height scale
-        float[,] T = { { 0, 0, 0, 1 }, { .27f, .1f, 1.9f, .82f }, { -.22f, .2f, 3.6f, .9f }, { .07f, -.27f, 4.9f, .7f }, { -.17f, -.15f, 1.1f, .62f } };
+        float[,] T = { { 0, 0, 0, 1 }, { .27f, .1f, 1.9f, .82f }, { -.22f, .2f, 3.6f, .9f }, { .07f, -.27f, 4.9f, .7f }, { -.17f, -.15f, 1.1f, .62f }, { .2f, -.17f, 2.7f, .76f }, { -.05f, .3f, 5.6f, .86f } };
         const float width = .05f;
         var v = new List<Vector3>(); var nrm = new List<Vector3>(); var uv = new List<Vector2>(); var uv2 = new List<Vector2>(); var idx = new List<int>();
-        for (int k = 0; k < 5; k++)
+        for (int k = 0; k < 7; k++)
         {
             float ox = T[k, 0], oz = T[k, 1], a = T[k, 2], hs = T[k, 3];
             var side = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); var fwd = new Vector3(-side.z, 0, side.x);
             float lean = .18f + .45f * Mathf.Repeat(k * .37f + .2f, 1f);
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < NV; i++)
             {
                 float x = B[i * 2], t = B[i * 2 + 1];
                 // the blade curves forward with height (more bend is added by the wind in the shader)
-                v.Add(new Vector3(ox, 0, oz) + side * (x * width * (1 - t * .15f)) + Vector3.up * (t * hs) + fwd * (t * t * hs * lean));
-                nrm.Add((Vector3.up + fwd * .25f + side * (x * .6f)).normalized);
+                v.Add(new Vector3(ox, 0, oz) + side * (x * width) + Vector3.up * (t * hs) + fwd * (t * t * hs * lean));
+                nrm.Add((Vector3.up + fwd * (.2f + t * .25f) + side * (x * 1.1f)).normalized);
                 uv.Add(new Vector2(x, t)); uv2.Add(new Vector2(lean, k * 1.37f));
             }
-            foreach (int i in BI) idx.Add(k * 7 + i);
+            foreach (int i in BI) idx.Add(k * NV + i);
         }
         var m = new Mesh { name = "GrassTuft" };
         m.SetVertices(v); m.SetNormals(nrm); m.SetUVs(0, uv); m.SetUVs(1, uv2); m.SetTriangles(idx, 0);
@@ -169,6 +171,13 @@ public class GrassField : MonoBehaviour
         Vector3 c = cam.transform.position;
         if (c.y - WorldLoader.Instance.GroundHeight(c.x, c.z) > far * .9f) return;   // flying high: no grass
         Shader.SetGlobalFloat("_GrassFar", far);
+        // the player (or the car they are in) pushes the blades aside
+        if (!player) { var pc = FindFirstObjectByType<PlayerController>(); if (pc) player = pc.transform; }
+        Vector4 push = Vector4.zero;
+        var car = Vehicles.Instance != null ? Vehicles.Instance.PlayerCar : null;
+        if (car != null) { var cp = car.transform.position; push = new Vector4(cp.x, cp.y, cp.z, 3f); }
+        else if (player) { var p = player.position; push = new Vector4(p.x, p.y - 1f, p.z, 1.1f); }
+        Shader.SetGlobalVector("_GrassPush", push);
         Shader.SetGlobalFloat("_GrassTime", GameState.time > 0 ? GameState.time : Time.time);
         GeometryUtility.CalculateFrustumPlanes(cam, planes);
 

@@ -344,7 +344,7 @@ small{color:#b9cce0}
 <script src="js/gun-animation.js?v=1"></script>
 <script src="js/liquor-stores.js?v=2"></script>
 <script src="js/city-expressways.js?v=2"></script>
-<script src="js/grass.js?v=1"></script>
+<script src="js/grass.js?v=2"></script>
 <script>// VC_FULL_MAP_ZOOM_4X_V1
 (()=>{'use strict';
 if(!window.THREE){document.querySelector('.card').innerHTML='<h2>Could not load 3D engine</h2><p>Check your internet connection and reload.</p>';return;}
@@ -5692,7 +5692,7 @@ function frame(now){requestAnimationFrame(frame);if(now<nextFrameAt-1.5)return;n
  else if(G.state==='intro'){try{G.introTick(rdt)}catch(e){console.error('intro',e);G.endIntro&&G.endIntro()}}
  else if(G.state==='menu'){G.time+=dt;G.clock=(G.clock+dt*.02)%24;const a=G.time*.08;camera.position.set(Math.sin(a)*70,28,40+Math.cos(a)*70);camera.lookAt(0,10,0);updateParticles(dt)}
  envLighting(G.state==='paused'||G.state==='shop'?0:dt);
- G.grass?.update(camera,G.time,G.quality,!!pl.inside); // GRASS_V1
+ G.grass?.update(camera,G.time,G.quality,!!pl.inside,1,pl.car?null:[pl.x,pl.y||0,pl.z,1.1],pl.car?[pl.car.x,pl.car.y||0,pl.car.z,pl.car.t&&pl.car.t.W?pl.car.t.W*1.4:3]:null); // GRASS_V1
  renderFrame();mpTick(rdt);
  }catch(e){if(!G.err){G.err=e;console.error('frame error',e);G.state='paused';document.exitPointerLock?.();const b=document.createElement('div');b.style.cssText='position:fixed;inset:20% 10%;z-index:99999;background:#101827;color:white;padding:28px;border:2px solid #ff6070;border-radius:12px';b.textContent='The game encountered an error: '+String(e.message||e)+'. Reload to return to your last save.';const btn=document.createElement('button');btn.textContent='Reload game';btn.onclick=()=>location.reload();b.appendChild(btn);document.body.appendChild(b)}}}
 // ================= EXTENDED SYSTEMS =================
