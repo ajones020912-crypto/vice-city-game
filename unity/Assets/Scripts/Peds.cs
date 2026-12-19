@@ -46,7 +46,7 @@ public class Peds : MonoBehaviour
             idleTalkT = 14f + Random.value * 16f;
             if (!PlayerInCar && GameState.wanted == 0)
             {
-                Ped best = null; float bd = 18f;
+                Ped best = null; float bd = 30f;
                 foreach (var q in peds) if (q.active && !q.dead && !q.cop && !q.gang && !q.mission) { float d = Dist(q.x, q.z, PX, PZ); if (d < bd) { bd = d; best = q; } }
                 if (best != null) Talk.Bark("idle", "ped" + best.GetHashCode(), "Pedestrian");
             }
