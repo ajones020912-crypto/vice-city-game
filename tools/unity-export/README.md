@@ -33,5 +33,5 @@ Oaks, pines and bald cypresses come from the browser game's `js/hq-trees.js` (pa
 cd tools/unity-export/trees
 node export_trees.js /tmp/trees                  # needs the repo served on :8765
 python3 make_trees_glb.py /tmp/trees ../../../unity/Assets/StreamingAssets/World/real/trees.glb
-cp /tmp/trees/trees.json ../../../unity/Assets/StreamingAssets/World/real/
+cp /tmp/trees/trees.json /tmp/trees/palms.json ../../../unity/Assets/StreamingAssets/World/real/   # palms.json replaces palm/record_palms.js
 ```

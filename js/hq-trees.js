@@ -190,10 +190,12 @@
   return gb}};
 
  // ---------------- instances ----------------
- const list=[];   // [species, x, y, z, sx, sy, rot, tint r, g, b]
+ const list=[];   // [species, x, y, z, sx, sy, rot, [tint r, g, b], tag]
  const VCTrees={list,ready:false,dirty:false,
   // rot is the yaw (radians, three.js rotation.y); tint multiplies the leaf colour
-  add(type,x,y,z,s=1,sy=1,rot=0,tint){if(!SP[type])return;list.push([type,x,y,z,s,s*sy,rot,tint||[1,1,1]]);this.dirty=true},
+  add(type,x,y,z,s=1,sy=1,rot=0,tint,tag){if(!SP[type])return;const t=[type,x,y,z,s,s*sy,rot,tint||[1,1,1],tag];list.push(t);this.dirty=true;return t},
+  // drop the trees matching pred (onRemove gets each one, e.g. to take its collision box away)
+  remove(pred,onRemove){for(let i=list.length-1;i>=0;i--)if(pred(list[i])){onRemove&&onRemove(list[i]);list.splice(i,1);this.dirty=true}},
   count(){const c={};for(const t of list)c[t[0]]=(c[t[0]]||0)+1;return c}};
  let T,parent,mat,depth,uTime={value:0},meshes=[],cells=[],inst=[],lastKey='',frust,projM,sphere;
  const LOD0=[55,95,140,190];  // metres of full-detail trees by quality (Low, Medium, High, Ultra)
