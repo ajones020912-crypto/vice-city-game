@@ -367,29 +367,50 @@ const scene=new T.Scene();
 const camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.25,2600);
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.9;
+renderer.outputEncoding=T.sRGBEncoding;renderer.toneMappingExposure=.9; // tone mapping: see GFX_CS2_V1 below
 document.body.insertBefore(renderer.domElement,document.body.firstChild);
 scene.fog=new T.Fog(0x9fd0ea,280,1400);
-// ---------- advanced post: bloom + SSAO + wet grade + vignette + grain ----------
-const depthTex=new T.DepthTexture();depthTex.type=T.UnsignedIntType; // higher precision prevents visible depth banding in Ultra SSAO
-const postRT=new T.WebGLRenderTarget(innerWidth,innerHeight,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,format:T.RGBAFormat,depthTexture:depthTex});
+// ---------- advanced post (GFX_CS2_V1): HDR + 4x MSAA scene buffer, mip-chain bloom, normal-aware SSAO,
+// ACES filmic tone mapping in post, contrast-adaptive sharpening, wet grade, vignette, grain ----------
+// Scene materials tone map through CustomToneMapping (ACES plus the same display curve post uses, so Low/Medium match). While the High/Ultra scene is drawn into the
+// HDR buffer the exposure uniform is set negative, which skips tone mapping so post gets real HDR light.
+T.ShaderChunk.tonemapping_pars_fragment=T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }','vec3 CustomToneMapping( vec3 color ) { return toneMappingExposure<0.?color:pow( ACESFilmicToneMapping( color*.72 ), vec3( 1.76 ) ); }');
+renderer.toneMapping=T.CustomToneMapping;
+const hdrOK=!!(renderer.capabilities.isWebGL2&&renderer.extensions.get('EXT_color_buffer_float'));
+const depthTex=new T.DepthTexture();depthTex.type=T.UnsignedIntType; // higher precision prevents visible depth banding in SSAO
+const postRT=new (hdrOK?T.WebGLMultisampleRenderTarget:T.WebGLRenderTarget)(innerWidth,innerHeight,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,format:T.RGBAFormat,type:hdrOK?T.HalfFloatType:T.UnsignedByteType,depthTexture:depthTex});
 const postScene=new T.Scene();
 const postCam=new T.OrthographicCamera(-1,1,1,-1,0,1);
+const postQuad=new T.Mesh(new T.PlaneGeometry(2,2));postQuad.frustumCulled=false;postScene.add(postQuad);
+const postVS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+// bloom: bright-pass + 6-level dual-filter down/up chain at half resolution and below
+const bloomRT=[];for(let i=0;i<6;i++){const r=new T.WebGLRenderTarget(8,8,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,format:T.RGBAFormat,type:hdrOK?T.HalfFloatType:T.UnsignedByteType,depthBuffer:false});r.texture.generateMipmaps=false;bloomRT.push(r)}
+const bloomU={tSrc:{value:null},texel:{value:new T.Vector2()},threshold:{value:1},prefilter:{value:0}};
+const bloomDown=new T.ShaderMaterial({uniforms:bloomU,depthTest:false,depthWrite:false,vertexShader:postVS,fragmentShader:`
+ uniform sampler2D tSrc;uniform vec2 texel;uniform float threshold,prefilter;varying vec2 vUv;
+ vec3 tap(vec2 o){vec3 c=texture2D(tSrc,vUv+o*texel).rgb;
+  if(prefilter>.5){c=min(c,vec3(64.));float br=max(c.r,max(c.g,c.b));float soft=clamp(br-threshold*.6,0.,threshold*.8);soft=soft*soft/(threshold*3.2+1e-4);c*=max(soft,br-threshold)/max(br,1e-4);}
+  return c;}
+ void main(){vec3 c=tap(vec2(0.))*4.+tap(vec2(-1.,-1.))+tap(vec2(1.,-1.))+tap(vec2(-1.,1.))+tap(vec2(1.,1.));gl_FragColor=vec4(c/8.,1.);}`});
+const bloomUp=new T.ShaderMaterial({uniforms:bloomU,depthTest:false,depthWrite:false,transparent:true,blending:T.AdditiveBlending,vertexShader:postVS,fragmentShader:`
+ uniform sampler2D tSrc;uniform vec2 texel;varying vec2 vUv;
+ vec3 t(vec2 o){return texture2D(tSrc,vUv+o*texel).rgb;}
+ void main(){vec3 c=t(vec2(-2.,0.))+t(vec2(2.,0.))+t(vec2(0.,-2.))+t(vec2(0.,2.))+(t(vec2(-1.,1.))+t(vec2(1.,1.))+t(vec2(-1.,-1.))+t(vec2(1.,-1.)))*2.;gl_FragColor=vec4(c/12.*.85,1.);}`});
 const postU={
- tDiffuse:{value:null},tDepth:{value:null},
+ tDiffuse:{value:null},tDepth:{value:null},tBloom:{value:null},
  res:{value:new T.Vector2(innerWidth,innerHeight)},
  time:{value:0},night:{value:0},intensity:{value:1},
  camNear:{value:.25},camFar:{value:2600},
- aoStrength:{value:0},bloomStrength:{value:1},
+ aoStrength:{value:0},bloomStrength:{value:1},sharpen:{value:0},exposure:{value:1},disp:{value:1.5},hdr:{value:hdrOK?1:0},
  focus:{value:0},gray:{value:0},flash:{value:0},hurt:{value:0},
  ssr:{value:0},proj:{value:new T.Matrix4()},invProj:{value:new T.Matrix4()},viewUp:{value:new T.Vector3(0,1,0)}
 };
 const postMat=new T.ShaderMaterial({
  uniforms:postU,depthTest:false,depthWrite:false,
- vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+ vertexShader:postVS,
  fragmentShader:`
-  uniform sampler2D tDiffuse,tDepth;uniform vec2 res;
-  uniform float time,night,intensity,camNear,camFar,aoStrength,bloomStrength,focus,gray,flash,hurt,ssr;
+  uniform sampler2D tDiffuse,tDepth,tBloom;uniform vec2 res;
+  uniform float time,night,intensity,camNear,camFar,aoStrength,bloomStrength,sharpen,exposure,disp,hdr,focus,gray,flash,hurt,ssr;
   uniform mat4 proj,invProj;uniform vec3 viewUp;
   varying vec2 vUv;
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -398,26 +419,45 @@ const postMat=new T.ShaderMaterial({
    return (2.*camNear*camFar)/(camFar+camNear-z*(camFar-camNear));
   }
   vec3 viewPos(vec2 q,float d){vec4 p=invProj*vec4(q*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
+  vec3 aces(vec3 c){
+   const mat3 I=mat3(vec3(.59719,.07600,.02840),vec3(.35458,.90834,.13383),vec3(.04823,.01566,.83777));
+   const mat3 O=mat3(vec3(1.60475,-.10208,-.00327),vec3(-.53108,1.10813,-.07276),vec3(-.07367,-.00605,1.07602));
+   c=I*(c/.6);vec3 a=c*(c+.0245786)-.000090537,b=c*(.983729*c+.4329510)+.238081;return clamp(O*(a/b),0.,1.);
+  }
   void main(){
    vec2 uv=vUv;
    vec2 c=uv-.5;float r2=dot(c,c);
    // barrel distortion
    vec2 uvD=uv+c*r2*.012*intensity;
-   // chromatic aberration
-   float ca=(.00035+.0003*night)*intensity;
+   vec2 dx=vec2(1./res.x,0.),dy=vec2(0.,1./res.y);
+   // chromatic aberration (edges only)
+   float ca=(.00025+.0003*night)*intensity;
    vec3 col=vec3(
     texture2D(tDiffuse,uvD+c*ca).r,
     texture2D(tDiffuse,uvD).g,
     texture2D(tDiffuse,uvD-c*ca).b
    );
+   // contrast-adaptive sharpening: crisp texture and edge detail after MSAA resolve
+   if(sharpen>.001){
+    vec3 n1=texture2D(tDiffuse,uvD+dx).rgb,n2=texture2D(tDiffuse,uvD-dx).rgb,n3=texture2D(tDiffuse,uvD+dy).rgb,n4=texture2D(tDiffuse,uvD-dy).rgb;
+    vec3 mn=min(col,min(min(n1,n2),min(n3,n4))),mx=max(col,max(max(n1,n2),max(n3,n4)));
+    vec3 amp=sqrt(clamp(min(mn,2.-mx)/max(mx,1e-3),0.,1.));
+    vec3 w=-amp*sharpen*.2;
+    col=max((col+(n1+n2+n3+n4)*w)/(1.+4.*w),0.);
+   }
    float depth=texture2D(tDepth,uvD).x;
    float lin=linearize(depth);
+   vec3 vp=vec3(0.),nrm=vec3(0.,0.,1.);
+   if((ssr>.001||aoStrength>.01)&&depth<.9999){
+    vp=viewPos(uvD,depth);
+    vec3 px=viewPos(uvD+dx,texture2D(tDepth,uvD+dx).x),mx2=viewPos(uvD-dx,texture2D(tDepth,uvD-dx).x);
+    vec3 py=viewPos(uvD+dy,texture2D(tDepth,uvD+dy).x),my=viewPos(uvD-dy,texture2D(tDepth,uvD-dy).x);
+    vec3 ddx=abs(px.z-vp.z)<abs(mx2.z-vp.z)?px-vp:vp-mx2,ddy=abs(py.z-vp.z)<abs(my.z-vp.z)?py-vp:vp-my; // pick the flatter side: no halo normals on silhouettes
+    nrm=normalize(cross(ddx,ddy));if(dot(nrm,vp)>0.)nrm=-nrm;
+   }
    // --- screen-space reflections (Ultra): dark, flat, upward-facing surfaces such as asphalt ---
    if(ssr>.001&&depth<.9999&&lin<220.){
-    vec2 dx=vec2(1./res.x,0.),dy=vec2(0.,1./res.y);
-    vec3 vp=viewPos(uvD,depth);
-    vec3 n=normalize(cross(viewPos(uvD+dx,texture2D(tDepth,uvD+dx).x)-vp,viewPos(uvD+dy,texture2D(tDepth,uvD+dy).x)-vp));
-    if(dot(n,vp)>0.)n=-n;
+    vec3 n=nrm;
     float lum0=dot(col,vec3(.299,.587,.114));
     float sat=max(col.r,max(col.g,col.b))-min(col.r,min(col.g,col.b));
     float paint=1.-step(.15,abs(texture2D(tDiffuse,uvD).a-.5)); // crosswalks and lane lines
@@ -437,76 +477,70 @@ const postMat=new T.ShaderMaterial({
      col=paint>.5?col*(1.-.22*kk)+hit*.7*kk:mix(col,hit,kk);
     }
    }
-   // --- SSAO (depth-only, 16 samples) ---
+   // --- SSAO: normal-oriented hemisphere, 12 samples in a 1.1 m world-space radius ---
    float ao=1.;
-   if(depth<.9999 && aoStrength>0.01){
-    float acc=0.;float wsum=0.;
-    for(int i=0;i<16;i++){
-     float fi=float(i);
-     float ang=fi*2.399963+(time*0.7);
-     float rad=(1.+mod(fi,4.))*1.7;
-     vec2 offs=vec2(cos(ang),sin(ang))*rad/res;
-     float sd=linearize(texture2D(tDepth,uvD+offs).x);
-     float diff=lin-sd;
-     float range=smoothstep(0.,1.,8./abs(diff+1e-3));
-     acc+=diff>0.02?range:0.;
-     wsum+=1.;
+   if(depth<.9999&&aoStrength>.01&&lin<260.){
+    float rad=1.1,sr=rad*proj[1][1]*.5/max(-vp.z,.1);
+    vec2 asp=vec2(res.y/res.x,1.);
+    float rot=hash(floor(uv*res))*6.2831853,occ=0.;
+    for(int i=0;i<12;i++){
+     float fi=float(i);float a=fi*2.399963+rot,rr=(fi+.5)/12.;
+     vec2 o=vec2(cos(a),sin(a))*asp*sr*rr*rr;o=sign(o)*max(abs(o),1.5/res);
+     vec2 su=uvD+o;vec3 sp=viewPos(su,texture2D(tDepth,su).x);
+     vec3 v=sp-vp;float vl=length(v);
+     occ+=max(dot(nrm,v)/max(vl,1e-3)-.12,0.)*(1.-smoothstep(rad*.6,rad*1.6,vl));
     }
-    ao=1.-clamp(acc/wsum*1.4,0.,1.)*aoStrength*intensity;
-    // fade AO in far distance
-    ao=mix(1.,ao,1.-smoothstep(120.,380.,lin));
+    ao=1.-clamp(occ/12.*2.3,0.,1.)*aoStrength*intensity;
+    ao=mix(1.,ao,1.-smoothstep(150.,260.,lin));
    }
    col*=ao;
-   // --- multi-radius neon bloom ---
-   vec3 bloom=vec3(0.);
-   float bsum=0.;
-   for(int i=-3;i<=3;i++){
-    for(int j=-3;j<=3;j++){
-     float d=length(vec2(float(i),float(j)));
-     if(d>3.1)continue;
-     float w=exp(-d*d*.35);
-     vec2 buv=uvD+vec2(float(i),float(j))/res*(2.8+night);
-     vec3 s=texture2D(tDiffuse,buv).rgb;
-     float br=max(s.r,max(s.g,s.b));
-     float m=smoothstep(.55,1.15,br);
-     bloom+=s*m*w;bsum+=w;
-    }
-   }
-   bloom/=max(bsum,1e-3);
-   col+=bloom*bloomStrength*(.5+.75*night)*intensity;
+   // --- bloom (HDR mip chain) ---
+   col+=texture2D(tBloom,uvD).rgb*bloomStrength*(.55+.7*night)*intensity;
    // wet-night sheen: boost specular-looking highlights on dark ground when night
    if(night>.25){
     float lum=dot(col,vec3(.299,.587,.114));
     col+=vec3(.05,.07,.1)*night*smoothstep(.02,.2,lum)*smoothstep(.9,.3,lum);
    }
-   // Miami / Vice grade
-   col=mix(col,col*vec3(1.07,.94,1.09),.32*intensity);
-   col=mix(col,col*vec3(1.05,.99,.9),.18);
-   if(night>.15)col=mix(col,col*vec3(.9,1.06,1.14),night*.4);
-   col=pow(max(col,0.),vec3(.9));
-   col*=1.07;
+   // filmic tone mapping (HDR buffer) and display encoding
+   if(hdr>.5)col=aces(col*exposure);
+   col=pow(max(col,0.),vec3(1./disp));
+   // Miami / Vice grade on display values: warm highlights, cool-teal shadows, gentle S-curve
+   float lg=dot(col,vec3(.2126,.7152,.0722));
+   col=mix(col,col*vec3(1.05,.97,1.06),.35*intensity);
+   col+=(vec3(1.02,.98,.92)-1.)*smoothstep(.45,1.,lg)*.6+(vec3(.97,1.,1.04)-1.)*smoothstep(.45,0.,lg)*.5;
+   if(night>.15)col=mix(col,col*vec3(.9,1.05,1.14),night*.4);
+   col=mix(col,col*col*(3.-2.*col),.22); // contrast
    float lumF=dot(col,vec3(.299,.587,.114));
    col=mix(col,vec3(lumF)*vec3(1.02,1.,.97),gray*.9);
    col=mix(col,mix(vec3(lumF),col,.3)*vec3(1.1,.93,.9),focus*.75);
    col+=vec3(.7,.78,1.)*flash;
    // vignette
-   float vig=smoothstep(1.2,.32,length(c*vec2(1.15,1.)));
-   col*=mix(1.,vig,.6*intensity);
+   float vig=smoothstep(1.25,.3,length(c*vec2(1.15,1.)));
+   col*=mix(1.,vig,.45*intensity);
    col=mix(col,vec3(.55,.02,.02),hurt*(1.-vig)*.7);
    col=mix(col,col*vec3(.55,.35,.4),focus*(1.-vig)*.7);
-   // grain
-   col+=(hash(uv*res+fract(time*11.))*2.-1.)*.006*intensity; // subtle film grain; avoid scanline-like noise on Ultra
+   // grain (also dithers 8-bit banding in skies)
+   col+=(hash(uv*res+fract(time*11.))*2.-1.)*.008*intensity;
    float luma=dot(col,vec3(.299,.587,.114));
-   col=mix(vec3(luma),col,1.1);
+   col=mix(vec3(luma),col,1.08);
    gl_FragColor=vec4(col,1.);
   }`
 });
-const postQuad=new T.Mesh(new T.PlaneGeometry(2,2),postMat);postScene.add(postQuad);
+postQuad.material=postMat;
 const roadMats=[]; // filled after materials init for wet-night updates
 function resizePost(){
  const w=renderer.domElement.width||innerWidth,h=renderer.domElement.height||innerHeight;
  postRT.setSize(w,h);postU.res.value.set(w,h);
+ for(let i=0,bw=w>>1,bh=h>>1;i<bloomRT.length;i++,bw=Math.max(bw>>1,1),bh=Math.max(bh>>1,1))bloomRT[i].setSize(bw,bh);
  postU.camNear.value=camera.near;postU.camFar.value=camera.far;
+}
+function renderBloom(threshold){
+ let n=0;for(;n<bloomRT.length&&bloomRT[n].width>=8&&bloomRT[n].height>=8;n++);
+ postQuad.material=bloomDown;
+ for(let i=0;i<n;i++){const src=i?bloomRT[i-1]:postRT;bloomU.tSrc.value=src.texture;bloomU.texel.value.set(.5/src.width,.5/src.height);bloomU.prefilter.value=i?0:1;bloomU.threshold.value=threshold;renderer.setRenderTarget(bloomRT[i]);renderer.render(postScene,postCam)}
+ postQuad.material=bloomUp;const ac=renderer.autoClear;renderer.autoClear=false;
+ for(let i=n-1;i>0;i--){const src=bloomRT[i];bloomU.tSrc.value=src.texture;bloomU.texel.value.set(.5/src.width,.5/src.height);renderer.setRenderTarget(bloomRT[i-1]);renderer.render(postScene,postCam)}
+ renderer.autoClear=ac;postQuad.material=postMat;return bloomRT[0].texture;
 }
 // ---------- Ultra: live reflection probe at the player for car paint and glass ----------
 const ultraCubeRT=new T.WebGLCubeRenderTarget(128,{format:T.RGBFormat,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,encoding:T.sRGBEncoding});
@@ -530,17 +564,21 @@ function updateUltraReflections(){
 function renderFrame(){
  if(G.quality<2){renderer.render(scene,camera);return}
  if(G.quality>=3)updateUltraReflections();
+ const ultra=G.quality>=3,exp=renderer.toneMappingExposure;
+ if(hdrOK)renderer.toneMappingExposure=-1; // scene stays linear HDR; post tone maps
  renderer.setRenderTarget(postRT);renderer.render(scene,camera);
+ renderer.toneMappingExposure=exp;
+ postU.tBloom.value=renderBloom(hdrOK?1.5:.8);
  renderer.setRenderTarget(null);
  postU.tDiffuse.value=postRT.texture;
  postU.tDepth.value=postRT.depthTexture;
- postU.time.value=G.time||0;postU.night.value=SK.night||0;
+ postU.time.value=G.time||0;postU.night.value=SK.night||0;postU.exposure.value=exp*(G.gfxExp||.72)*(1+.5*(SK.night||0));postU.disp.value=G.gfxDisp||1.25; // display curve tuned so High/Ultra keep the game's punchy contrast
  // CITY_MAIN_UPDATE_V2
- const ultra=G.quality>=3;
- postU.aoStrength.value=ultra?.45:0;
- postU.bloomStrength.value=ultra?1.3:G.quality>=2?1.15:.75;
+ postU.aoStrength.value=ultra?.75:.5;
+ postU.sharpen.value=ultra?.65:.5;
+ postU.bloomStrength.value=ultra?.85:.7;
  postU.ssr.value=ultra&&!pl.inside?.32+.68*(WX.rain||0):0; // light sheen when dry, mirror-like in rain
- if(ultra){camera.updateMatrixWorld();postU.proj.value.copy(camera.projectionMatrix);postU.invProj.value.copy(camera.projectionMatrixInverse);postU.viewUp.value.set(0,1,0).transformDirection(camera.matrixWorldInverse)}
+ camera.updateMatrixWorld();postU.proj.value.copy(camera.projectionMatrix);postU.invProj.value.copy(camera.projectionMatrixInverse);postU.viewUp.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
  postU.focus.value=G.fx?G.fx.focus:0;postU.gray.value=G.fx?G.fx.gray:0;postU.flash.value=(G.lightning||0)*.55;postU.hurt.value=clamp((G.flash||0)/.35,0,1);
  renderer.render(postScene,postCam);
 }
@@ -5683,7 +5721,7 @@ function ultraAdapt(ms){
  if(n!==ultraRes.cur){ultraRes.cur=n;renderer.setPixelRatio(n);renderer.setSize(innerWidth,innerHeight);pU.vh.value=innerHeight*n;resizePost();ultraRes.t=-1000}else ultraRes.t=0;
 }
 function setQuality(q){G.quality=q;let pr=[.75,1,Math.min(devicePixelRatio,1.5),Math.min(devicePixelRatio,1.5)][q];if(q===3){ultraRes.max=ultraRes.cur=pr;ultraRes.avg=33;ultraRes.t=0}renderer.setPixelRatio(pr);renderer.setSize(innerWidth,innerHeight);pU.vh.value=innerHeight*pr;
- sun.castShadow=q>0;sun.shadow.mapSize.set([512,1024,2048,2048][q],[512,1024,2048,2048][q]);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}renderer.shadowMap.needsUpdate=true;scene.fog.far=[900,1200,1600,2000][q];resizePost();setUltraReflections(q>=3);setUltraCarLights(q>=3)}
+ sun.castShadow=q>0;sun.shadow.mapSize.set([512,1024,2048,4096][q],[512,1024,2048,4096][q]);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}renderer.shadowMap.needsUpdate=true;scene.fog.far=[900,1200,1600,2000][q];resizePost();setUltraReflections(q>=3);setUltraCarLights(q>=3)}
 function nearestDoor(){if(pl.inside||pl.car)return null;let b=null,bd=3.6;for(const d of doors){const q=Math.hypot(d.x-pl.x,d.z-pl.z);if(q<bd){bd=q;b=d}}return b}
 function onKey(k,e){
  if(G.state==='shop'){if(k==='escape'||k==='e')closeShop();else if(k==='r'&&pl.inside)robStore();return}
