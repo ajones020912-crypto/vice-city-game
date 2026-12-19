@@ -26,11 +26,11 @@ public class PlayerController : MonoBehaviour
         var cam = Camera.main;
         Vector3 fwd = cam ? Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized : Vector3.forward;
         Vector3 right = Vector3.Cross(Vector3.up, fwd);
-        Vector3 input = fwd * Input.GetAxisRaw("Vertical") + right * Input.GetAxisRaw("Horizontal");
+        Vector3 input = fwd * (Input.GetAxisRaw("Vertical") + TouchControls.Move.y) + right * (Input.GetAxisRaw("Horizontal") + TouchControls.Move.x);
         if (input.sqrMagnitude > 1f) input.Normalize();
         if (!GameState.alive) input = Vector3.zero;
 
-        bool run = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        bool run = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) || TouchControls.Sprint;
         float speed = run ? runSpeed : walkSpeed;
         var combat = Combat.Instance;
         if (combat && combat.Aiming && !run) speed = 3f;
@@ -42,7 +42,7 @@ public class PlayerController : MonoBehaviour
         if (cc.isGrounded)
         {
             if (vy < 0) vy = -1f;
-            if (Input.GetKeyDown(KeyCode.Space) && GameState.alive) vy = jumpSpeed;
+            if ((Input.GetKeyDown(KeyCode.Space) || TouchControls.JumpDown) && GameState.alive) vy = jumpSpeed;
         }
         vy -= gravity * Time.deltaTime;
         knock *= Mathf.Max(0, 1 - 3 * Time.deltaTime);

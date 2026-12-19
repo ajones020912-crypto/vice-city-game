@@ -39,6 +39,7 @@ Shader "ViceCity/Real"
         sampler2D _MainTex, _EmisTex, _GroundCol, _GroundNrm, _GroundRgh, _WallCol, _WallNrm;
         float4 _Color, _ST, _Emis; float4 _Rot;
         float _Rough, _Metal, _Wet, _Detail, _Surf;
+        float _VCWet;   // global, from Weather.cs: 0 dry .. 1 soaked
         float _VCHidePalms;
         float _VCHideTrees;   // global, set by TreeField once the high-quality oaks, pines and cypresses are planted
         float _VCNight;       // global night amount (Realism day/night cycle)
@@ -105,7 +106,7 @@ Shader "ViceCity/Real"
             float grey = saturate(1 - sat * 6);                 // grass, sand and paint keep their colour
             float natural = _Surf > 2.5 && _Surf < 3.5 ? 1 : 0;  // rock / sand: no puddles, softer detail
             if (_Surf > 0.5 && _Surf < 1.5) grey = 1;          // tagged asphalt always gets the road treatment
-            float wet = _Wet * (1 - natural);
+            float wet = saturate(max(_Wet * 0.35, _VCWet)) * (1 - natural);
             float3 nrm = float3(0, 0, 1);
             float smooth = 1 - _Rough;
             float metal = _Metal;
@@ -159,7 +160,8 @@ Shader "ViceCity/Real"
             o.Normal = nrm;
             o.Smoothness = saturate(smooth);
             o.Metallic = metal;
-            o.Emission = tex2D(_EmisTex, IN.baseUV).rgb * _Emis.rgb + nightGlow;
+            // baked lamps and signs: dim by day, and never so bright that the bloom turns them into white blobs
+            o.Emission = min(tex2D(_EmisTex, IN.baseUV).rgb * _Emis.rgb, 0.9) * lerp(0.35, 1.0, _VCNight) + nightGlow;
             o.Alpha = 1;
         }
         ENDCG

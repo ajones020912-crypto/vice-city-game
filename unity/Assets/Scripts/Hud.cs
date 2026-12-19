@@ -69,6 +69,7 @@ public class Hud : MonoBehaviour
         var v = Vehicles.Instance;
         if (v == null || (WorldLoader.Instance != null && !WorldLoader.Instance.Ready)) return;
         if (txt == null) Init();
+        if (Cutscene.Playing) return;   // cutscenes draw their own bars and subtitles
         float W = Screen.width, H = Screen.height;
         // With the ViceCity page the status panel, objective, notices, prompt, speedometer and buttons are the browser
         // game's own HTML HUD (HudBridge); IMGUI keeps the map, crosshair and banners, scaled to CSS pixels.
@@ -147,7 +148,8 @@ public class Hud : MonoBehaviour
         if (map != null)
         {
             // Neon Deco page: the map sits inside the HTML frame (#vcMap: left 26, bottom 77, 262 x 166, 2 px border)
-            if (html) map.Draw(new Rect(28, H - 77 - 166 + 2, 258, 162), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null, true, -1, true);
+            // phones and tablets: the page moves the map frame to the top left, clear of the touch stick and buttons
+            if (html) map.Draw(TouchControls.Active ? new Rect(14, 14, 168, 104) : new Rect(28, H - 77 - 166 + 2, 258, 162), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null, true, -1, true);
             else map.Draw(new Rect(W - 264 - 19, H - 222 - 19, 264, 222), gx, gz, heading, car != null ? car.sim.Speed : 0, car != null);
         }
 
@@ -221,7 +223,11 @@ public class Hud : MonoBehaviour
         var v = Vehicles.Instance; if (v == null) return null;
         string pr = null;
         if (!string.IsNullOrEmpty(Interiors.Prompt)) pr = Interiors.Prompt;
-        else if (v.PlayerCar == null && v.NearCar != null) pr = "[E] Enter " + v.NearCar.sim.t.name;
+        else if (v.PlayerCar == null && v.NearCar != null) pr = (v.NearCar.sim.t.bike ? "[E] Ride " : "[E] Enter ") + v.NearCar.sim.t.name;
+        else if (!string.IsNullOrEmpty(Terminal.Prompt)) pr = Terminal.Prompt;
+        else if (!string.IsNullOrEmpty(Multiplayer.Prompt)) pr = Multiplayer.Prompt;
+        else if (!string.IsNullOrEmpty(SideJobs.Prompt)) pr = SideJobs.Prompt;
+        else if (!string.IsNullOrEmpty(Properties.Prompt)) pr = Properties.Prompt;
         if (Shops.Instance && Shops.Instance.Open) pr = null;
         return pr;
     }
@@ -294,7 +300,7 @@ public class Hud : MonoBehaviour
           .Append(",\"wpn\":").Append(HudBridge.Q(wpn)).Append(",\"zone\":").Append(HudBridge.Q(zone))
           .Append(",\"objTitle\":").Append(HudBridge.Q(GameState.objTitle)).Append(",\"objText\":").Append(HudBridge.Q(GameState.objText))
           .Append(",\"prompt\":").Append(HudBridge.Q(PromptText()))
-          .Append(",\"map\":").Append(MapOpen ? "true" : "false")
+          .Append(",\"map\":").Append(MapOpen ? "true" : "false").Append(",\"cine\":").Append(Cutscene.Playing ? "true" : "false")
           .Append(",\"car\":").Append(car != null ? "true" : "false").Append(",\"owned\":").Append(HudBridge.Q(own)).Append("}");
         HudBridge.Hud(sb.ToString());
     }

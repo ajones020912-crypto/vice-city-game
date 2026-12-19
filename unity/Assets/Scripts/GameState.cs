@@ -8,6 +8,15 @@ public static class GameState
     public static float time;          // G.time: seconds of play
     public static float clock = 8f;    // G.clock: hours, 0-24 (one game hour = 16.7 s)
     public static int quality = 2;     // G.quality default (High)
+    // lite mode (mobile.html, for phones): plain materials, a smaller streamed area, fewer cars and people,
+    // no shadows, 30 fps, one radio stream at a time
+    public static bool Lite;
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern int VC_IsLite();
+    public static bool DetectLite() { try { return VC_IsLite() == 1; } catch { return false; } }
+#else
+    public static bool DetectLite() => false;
+#endif
 
     public static int cash = 500, rep = 0, wanted = 0;
     public static float hp = 100, armor = 0, crime = 0, profScore = 0, lastHit = 99, sightT = 0;
@@ -34,6 +43,7 @@ public static class GameState
 
     // ---- inventory and progress (pl.* in index.html)
     public static int medkits = 0, shirt = -1, pants = -1;      // -1: the character's own clothes
+    public static int hat = 0, glasses = 0, hair = -1;            // accessories (0 none) and hair colour (-1 own)
     public static readonly List<string> jewelry = new List<string>();
     public static readonly HashSet<string> missionsDone = new HashSet<string>();
     public static float lastRobT = -1;
@@ -100,11 +110,12 @@ public static class GameState
         int before = wanted; crime += p;
         wanted = Mathf.Max(wanted, StarsFor(crime));
         if (p > 0) { profScore += p * .8f; UpdateProfile(); }
+        if (wanted > before && before == 0) Talk.Bark("me_wanted", "player", "You");
         if (wanted > before) Toast("Wanted level: " + new string('★', wanted) + (wanted >= 6 ? "  MANHUNT!" : ""));
         sightT = 0;
     }
 
-    public static void ClearWanted() { crime = 0; wanted = 0; sightT = 0; }
+    public static void ClearWanted() { if (wanted > 0) Talk.Bark("me_escape", "player", "You"); crime = 0; wanted = 0; sightT = 0; }
 
     public static void UpdateProfile()
     {
@@ -117,6 +128,8 @@ public static class GameState
         if (!alive) return;
         if (armor > 0) { float a = Mathf.Min(armor, d * .7f); armor -= a; d -= a; }
         hp -= d; lastHit = 0; flash = .35f;
+        if (d >= 8 && hp > 0) Talk.Bark("me_hurt", "player", "You");
+        if (d > 0) Talk.Grunt(hp <= 0 ? "die" : d >= 14 ? "hurt" : "hit", "player");
         if (hp <= 0) { hp = 0; PlayerDied?.Invoke(); }
     }
     public static System.Action PlayerDied;

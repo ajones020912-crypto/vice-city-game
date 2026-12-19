@@ -2,13 +2,14 @@
 <html lang="en-us">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes, viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Vice City 3D"><meta name="theme-color" content="#050814"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="icon-192.png">
 <title>{{{ PRODUCT_NAME }}}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Righteous&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
+<script>/* lite mode for phones (GameState.Lite): ?lite forces it, ?full turns it off */(function(){var q=location.search;window.VC_LITE=/[?&]lite\b/.test(q)||(!/[?&]full\b/.test(q)&&(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))))})();</script>
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:Outfit,system-ui,sans-serif;user-select:none}
-#unity-canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none}
+#unity-canvas{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block;outline:none}
 .hud{position:fixed;z-index:20;pointer-events:none}
 .neon-pink{border:1.5px solid #ff5fb8;box-shadow:0 0 14px #ff3fa477,inset 0 0 14px #ff3fa433}
 .neon-teal{border:1.5px solid #5ff2ff;box-shadow:0 0 10px #22e4ff99,inset 0 0 10px #22e4ff44}
@@ -45,6 +46,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:
 
 /* map + vitals: bottom left */
 #vcMapWrap{left:26px;bottom:26px;width:262px}
+body.vc-touch #vcMapWrap{left:12px;top:12px;bottom:auto;width:172px}body.vc-touch #vcMap{height:108px}body.vc-touch #vcLeft{top:150px;left:12px}body.vc-touch #vcZone{font-size:12px}
 #vcMap{height:162px;border-radius:10px;box-shadow:0 0 16px #22e4ffaa,0 0 0 5px #06102099;border:2px solid #5ff2ff}
 #vcTubes{display:flex;gap:8px;margin-top:10px}
 .tube{height:9px;border-radius:9px;background:#ffffff18;position:relative;overflow:hidden}
@@ -90,13 +92,41 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:
 #vcLoad b{font-family:Righteous,Outfit,sans-serif;font-weight:400;font-size:44px;color:#ffd6ec;text-shadow:0 0 10px #ff4fa8,0 0 30px #ff3fa4aa}
 #vcLoadBar{width:min(360px,70vw);height:8px;border-radius:6px;border:1.5px solid #5ff2ff;box-shadow:0 0 10px #22e4ff88;overflow:hidden}
 #vcLoadBar i{display:block;height:100%;width:0;background:#5ff2ff;box-shadow:0 0 10px #5ff2ff}
-body.vc-loading .hud,body.vc-map .hud{display:none!important}
+body.vc-loading .hud,body.vc-map .hud,body.vc-cine .hud{display:none!important}
 
 @media (max-width:800px),(max-height:560px){
  #vcStatus{transform:scale(.82);transform-origin:top right}#vcLeft{transform:scale(.85);transform-origin:top left}
  #vcSpeedo{transform:scale(.75);transform-origin:bottom right}#vcDock{left:26px;bottom:auto;top:auto;transform:translateY(-250px)}}
+#vcMp label{display:block;font-size:12px;color:#9fd8e6;margin:6px 0 3px}
+#vcMp input,#vcMp select{font:600 14px Outfit,sans-serif;color:#eafcff;background:#04101fcc;border:1.5px solid #5ff2ff66;border-radius:8px;padding:6px 9px;width:200px;box-sizing:border-box}
+#vcMp .go{margin-top:10px;width:200px;border-color:#ff5fb8;color:#ffd6ec}
+#vcMpStatus{font-size:12px;color:#bfe9f3;margin-top:8px;max-width:220px}
+#vcMpBtn.on{border-color:#7dffc8;color:#c9ffe9;box-shadow:0 0 10px #00ff9d66}
+#vcChat{position:fixed;right:26px;bottom:270px;width:330px;display:flex;flex-direction:column;gap:4px;pointer-events:none;font:15px Outfit,sans-serif}
+#vcChat .m{background:#0b1428cc;border-left:3px solid var(--c,#5ff2ff);border-radius:6px;padding:5px 9px;color:#eafcff;transition:opacity .4s}
+#vcChat .m b{color:var(--c,#5ff2ff);margin-right:6px}
+#vcChat .m.old{opacity:0}
+#vcChatIn{pointer-events:auto;font:15px Outfit,sans-serif;color:#fff;background:#04101fee;border:1.5px solid #ff5fb8;border-radius:8px;padding:7px 10px}
+#vcRadio{position:fixed;inset:0;z-index:30;pointer-events:none;display:none;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 50%,#05081488 0,#050814cc 60%)}
+#vcRadio.on{display:flex}
+#vcRadio .ring{position:relative;width:min(560px,86vmin);height:min(560px,86vmin)}
+#vcRadio .st{position:absolute;width:74px;height:74px;margin:-37px 0 0 -37px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+ font:400 22px Righteous,Outfit,sans-serif;color:#fff;background:radial-gradient(circle at 35% 30%,var(--c),#0b1020 78%);border:2.5px solid var(--c);
+ box-shadow:0 0 12px var(--c);transition:transform .12s,box-shadow .12s;text-shadow:0 0 8px #000}
+#vcRadio .st.sel{transform:scale(1.32);box-shadow:0 0 26px var(--c),0 0 6px #fff;z-index:2}
+#vcRadio .st.cur::after{content:'';position:absolute;bottom:-10px;width:8px;height:8px;border-radius:50%;background:#7dffc8;box-shadow:0 0 8px #7dffc8}
+#vcRadio .st.x{opacity:.35}
+#vcRadio .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:250px}
+#vcRadio .mid b{display:block;font:400 26px Righteous,Outfit,sans-serif;color:var(--c,#fff);text-shadow:0 0 14px var(--c,#fff);line-height:1.15}
+#vcRadio .mid span{display:block;margin-top:6px;font:600 14px Outfit,sans-serif;color:#cfe8f2;letter-spacing:.04em}
+#vcRadio .mid small{display:block;margin-top:10px;font:12px Outfit,sans-serif;color:#9fb8c8}
+#vcNow{position:fixed;left:50%;top:22px;transform:translate(-50%,-8px);z-index:25;pointer-events:none;text-align:center;opacity:0;transition:opacity .4s,transform .4s}
+#vcNow.on{opacity:1;transform:translate(-50%,0)}
+#vcNow b{display:block;font:400 30px Righteous,Outfit,sans-serif;color:var(--c,#fff);text-shadow:0 0 16px var(--c,#fff),0 2px 4px #000}
+#vcNow span{display:block;font:600 14px Outfit,sans-serif;color:#e6f3f8;text-shadow:0 1px 3px #000;letter-spacing:.06em;text-transform:uppercase}
 @media (prefers-reduced-motion:reduce){#vcStars.flash i.on,#vcHp.low #vcHpFill{animation:none}.vcToast{transition:none}}
 </style>
+<script src="voice-chat.js"></script><script src="phone.js"></script><script src="radio-covers.js"></script><script src="radio-dj.js"></script><script src="mp-board.js"></script><script src="ped-talk.js"></script><script src="grunts.js"></script>
 </head>
 <body class="vc-loading">
 <canvas id="unity-canvas" tabindex="-1"></canvas>
@@ -106,9 +136,16 @@ body.vc-loading .hud,body.vc-map .hud{display:none!important}
 <div class="hud" id="vcLeft"><div id="vcGoal" class="neon-pink"><h3 class="rf" id="vcGoalT">Objective</h3><p id="vcGoalP"></p></div><div id="vcToasts" style="display:flex;flex-direction:column;gap:8px"></div></div>
 <div class="hud" id="vcMapWrap"><div id="vcMap"></div><div id="vcTubes"><div class="tube" id="vcHp"><i id="vcHpTrail"></i><i id="vcHpFill"></i></div><div class="tube" id="vcAr"><i id="vcArFill"></i></div></div><div><span id="vcZone" class="rf"></span><span id="vcRegen"></span></div></div>
 <div class="hud" id="vcDock">
- <div id="vcHelp" class="vcPanel neon-teal" hidden><h4 class="rf">Controls</h4><kbd>WASD</kbd> move / drive · <kbd>Mouse</kbd> look<br><kbd>Left click</kbd> shoot / punch · <kbd>Right click</kbd> aim<br><kbd>1–5</kbd> / wheel weapons · <kbd>E</kbd> enter, doors, shops<br><kbd>R</kbd> rob the register (inside, armed)<br><kbd>Shift</kbd> run · <kbd>Space</kbd> jump / handbrake · <kbd>M</kbd> map</div>
+ <div id="vcHelp" class="vcPanel neon-teal" hidden><h4 class="rf">Controls</h4><kbd>WASD</kbd> move / drive · <kbd>Mouse</kbd> look<br><kbd>Left click</kbd> shoot / punch · <kbd>Right click</kbd> aim<br><kbd>1–5</kbd> / wheel weapons · <kbd>E</kbd> enter, doors, shops<br><kbd>R</kbd> rob the register (inside, armed)<br><kbd>Shift</kbd> run · <kbd>Space</kbd> jump / handbrake · <kbd>M</kbd> map<br><kbd>Q</kbd> next station · hold <kbd>Q</kbd> radio wheel · <kbd>J</kbd> side jobs<br><kbd>P</kbd> phone · <kbd>Shift</kbd> on a bike: wheelie<br><kbd>T</kbd> chat · hold <kbd>V</kbd> voice chat (online)</div>
  <div id="vcVeh" class="vcPanel neon-teal" hidden><h4 class="rf">My vehicles</h4><div id="vcVehList"></div></div>
- <div class="row"><button id="vcHelpBtn" aria-expanded="false">Controls</button><button id="vcVehBtn" aria-expanded="false">Vehicles</button></div></div>
+ <div id="vcMp" class="vcPanel neon-teal" hidden><h4 class="rf">Online</h4>
+  <label for="vcMpName">Your name</label><input id="vcMpName" maxlength="16" autocomplete="off" placeholder="Player">
+  <label for="vcMpChar">Play as</label><select id="vcMpChar"><option value="jason">Jason</option><option value="lucia">Lucia</option></select>
+  <button id="vcMpGo" class="go">Join the shared city</button><div id="vcMpStatus">Everyone on the browser and Unity versions shares one city. <kbd>T</kbd> to chat once you're in.</div></div>
+ <div class="row"><button id="vcHelpBtn" aria-expanded="false">Controls</button><button id="vcVehBtn" aria-expanded="false">Vehicles</button><button id="vcMpBtn" aria-expanded="false">Online</button><button id="vcFsBtn" title="Fullscreen">⛶ Fullscreen</button></div></div>
+<div class="hud" id="vcChat"></div>
+<div id="vcRadio"><div class="ring"></div></div>
+<div id="vcNow"><b></b><span></span></div>
 <div class="hud neon-pink" id="vcPrompt"><span class="key rf" id="vcKey">E</span><span id="vcPromptT"></span></div>
 <div class="hud" id="vcSpeedo"><svg viewBox="0 0 230 230" width="230" height="230"><defs><filter id="vcGlow"><feGaussianBlur stdDeviation="3"/></filter></defs>
  <path d="M40 180 A95 95 0 1 1 190 180" fill="none" stroke="#ffffff1c" stroke-width="10" stroke-linecap="round"/>
@@ -129,7 +166,24 @@ function toast(msg,ms){const text=String(msg||'');if(!text)return;const [tn,labe
  const b=document.createElement('b');b.textContent=label;c.append(b,document.createTextNode(text));const box=$('#vcToasts');box.prepend(c);while(box.children.length>3)box.lastChild.remove();
  setTimeout(()=>{c.classList.add('out');setTimeout(()=>c.remove(),200)},Math.max(1200,ms||3200));}
 const ARC=424;let carTop=0,last='';
-window.vcHud=function(json){if(json===last)return;last=json;const s=JSON.parse(json);document.body.classList.toggle('vc-map',!!s.map);
+// touch screens: move the minimap to the top left (Hud.cs draws the map there too, via TouchControls.Active)
+if(matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent))document.body.classList.add('vc-touch');addEventListener('touchstart',()=>document.body.classList.add('vc-touch'),{once:true,passive:true});
+// FULLSCREEN: a button everywhere, and on touch devices the first tap goes fullscreen. iPhones have no fullscreen
+// for web pages: there the game installs to the Home Screen (manifest + apple meta tags) and opens with no browser bars.
+(function(){const de=document.documentElement,can=!!(de.requestFullscreen||de.webkitRequestFullscreen),
+ isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement),
+ standalone=matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches||navigator.standalone,
+ go=()=>{try{const r=(de.requestFullscreen||de.webkitRequestFullscreen).call(de,{navigationUI:'hide'});if(r&&r.catch)r.catch(()=>{})}catch(e){}},
+ leave=()=>{try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}};
+ const btn=document.getElementById('vcFsBtn'),label=()=>{if(btn)btn.textContent=isFs()?'⛶ Exit fullscreen':'⛶ Fullscreen'};
+ if(btn){if(!can||standalone)btn.style.display='none';btn.onclick=e=>{e.stopPropagation();isFs()?leave():go()}}
+ document.addEventListener('fullscreenchange',label);document.addEventListener('webkitfullscreenchange',label);
+ const touch=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+ if(touch&&can&&!standalone)addEventListener('pointerdown',()=>{if(!isFs())go()},{once:true});
+ if(!can&&!standalone&&/iPhone|iPod/i.test(navigator.userAgent)){let seen=false;try{seen=localStorage.getItem('vcFsTip')==='1';localStorage.setItem('vcFsTip','1')}catch(e){}
+  if(!seen)setTimeout(()=>{try{toast('For fullscreen: tap Share, then “Add to Home Screen”, and play from the new icon',7000)}catch(e){}},9000)}
+})();
+window.vcHud=function(json){if(json===last)return;last=json;const s=JSON.parse(json);document.body.classList.toggle('vc-map',!!s.map);document.body.classList.toggle('vc-cine',!!s.cine);
  $('#vcCash span').textContent=Number(s.cash).toLocaleString('en-US');
  $('#vcClock').textContent=s.time+' · '+s.char.charAt(0)+s.char.slice(1).toLowerCase();
  $('#vcRep').textContent='Rep '+s.rep;
@@ -150,9 +204,70 @@ window.vcCar=function(json){const c=JSON.parse(json);if(!c)return;const mph=Math
  $('#vcGear').textContent=c.rev?'R':km<1?'N':km<25?'1':km<50?'2':km<85?'3':km<125?'4':'5';
  $('#vcCarHp').textContent='Car '+Math.round(c.hp)+'%';};
 window.vcToast=toast;
-function panel(btn,id){const p=$(id),open=p.hidden;['#vcHelp','#vcVeh'].forEach(x=>$(x).hidden=true);['#vcHelpBtn','#vcVehBtn'].forEach(x=>$(x).setAttribute('aria-expanded','false'));
- p.hidden=!open;$(btn).setAttribute('aria-expanded',String(open));$('#unity-canvas').focus();}
-$('#vcHelpBtn').onclick=()=>panel('#vcHelpBtn','#vcHelp');$('#vcVehBtn').onclick=()=>panel('#vcVehBtn','#vcVeh');
+// ---- radio wheel (Radio.cs): hold Q in a vehicle, point at a station, let go
+const initials=n=>{const w=String(n).replace(/[^A-Za-z0-9 ]/g,' ').split(/\s+/).filter(x=>x&&!/^\d/.test(x));return(w.length>1?w[0][0]+w[1][0]:(w[0]||'—').slice(0,2)).toUpperCase()};
+let rwLast='';window.vcRadioWheel=json=>{if(json===rwLast)return;rwLast=json;const d=JSON.parse(json),box=$('#vcRadio'),ring=box.querySelector('.ring');
+ box.classList.toggle('on',!!d.open);if(!d.open)return;{const car=document.getElementById('vcRadioCar');if(car)car.classList.remove('on')}const N=d.items.length;
+ if(ring.children.length!==N+1){ring.innerHTML='';const two=N>16,sz=Math.round(Math.min(74,(two?1900:1000)/N));d.items.forEach((it,i)=>{const e=document.createElement('div');e.className='st';const a=i/N*Math.PI*2,rad=two&&i%2?31:43;
+  e.style.left=(50+Math.sin(a)*rad)+'%';e.style.top=(50-Math.cos(a)*rad)+'%';e.style.width=e.style.height=sz+'px';e.style.margin=(-sz/2)+'px 0 0 '+(-sz/2)+'px';e.style.fontSize=Math.round(sz*.3)+'px';ring.append(e)});const m=document.createElement('div');m.className='mid';m.innerHTML='<b></b><span></span><small>Release Q to tune in · mouse or A / D to choose</small>';ring.append(m)}
+ d.items.forEach((it,i)=>{const e=ring.children[i];e.style.setProperty('--c',it.c);if(window.VCRadioCovers&&it.n!=='Radio off'){e.textContent='';e.style.backgroundImage='url('+VCRadioCovers.cover(it.n,it.g,it.c)+')';e.style.backgroundSize='cover'}else e.textContent=it.n==='Radio off'?'⏻':initials(it.n);e.classList.toggle('sel',i===d.sel);e.classList.toggle('cur',i===d.cur);e.classList.toggle('x',!!it.x)});
+ const s2=d.items[d.sel]||{},m=ring.querySelector('.mid');m.style.setProperty('--c',s2.c);m.querySelector('b').textContent=s2.n||'';m.querySelector('span').textContent=s2.x?'Station unreachable':(s2.g||'')};
+let nowT=0;window.vcRadioNow=json=>{const d=JSON.parse(json);
+ if(d.cur&&window.VCRadioCovers){VCRadioCovers.show(d.prev,d.cur,d.next,d.dir);if(window.VCRadioDJ)VCRadioDJ.tuned(d.cur.n,d.cur.g||'');return}   // album-cover carousel (js/radio-covers.js)
+ const it=d.cur||d,e=$('#vcNow');e.style.setProperty('--c',it.c);e.querySelector('b').textContent=it.n;e.querySelector('span').textContent=it.g||'';
+ e.classList.add('on');clearTimeout(nowT);nowT=setTimeout(()=>e.classList.remove('on'),3200)};
+function panel(btn,id){const p=$(id),open=p.hidden;['#vcHelp','#vcVeh','#vcMp'].forEach(x=>$(x).hidden=true);['#vcHelpBtn','#vcVehBtn','#vcMpBtn'].forEach(x=>$(x).setAttribute('aria-expanded','false'));
+ p.hidden=!open;$(btn).setAttribute('aria-expanded',String(open));if(id!=='#vcMp')$('#unity-canvas').focus();}
+$('#vcHelpBtn').onclick=()=>panel('#vcHelpBtn','#vcHelp');$('#vcVehBtn').onclick=()=>panel('#vcVehBtn','#vcVeh');$('#vcMpBtn').onclick=()=>panel('#vcMpBtn','#vcMp');
+// ---- multiplayer: the browser game's shared-world server (server.js, Socket.IO). Multiplayer.cs draws the other
+// players; this page owns the connection, the lobby panel and chat.
+const MP_URL='https://vice-city-multiplayer-lux2.onrender.com';
+let mpSock=null,mpIn=false;
+const U=(m,a)=>{if(window.unityInstance)window.unityInstance.SendMessage('Multiplayer',m,a===undefined?'':a)};
+const capture=on=>U('SetCapture',on?'on':'off');      // let the page's text boxes receive keys
+try{$('#vcMpName').value=localStorage.getItem('vcMpName')||''}catch(e){}
+['#vcMpName','#vcMpChar'].forEach(q=>{$(q).addEventListener('focus',()=>capture(false));$(q).addEventListener('blur',()=>capture(true))});
+const mpStatus=t=>$('#vcMpStatus').textContent=t;
+function chatLine(m){const d=document.createElement('div');d.className='m';const c=Number(m.color||0x5ff2ff);d.style.setProperty('--c','#'+c.toString(16).padStart(6,'0'));
+ const b=document.createElement('b');b.textContent=m.from||m.name||'Player';d.append(b,document.createTextNode(String(m.text||'')));const box=$('#vcChat');box.append(d);
+ while(box.children.length>6)box.firstChild.remove();setTimeout(()=>d.classList.add('old'),14000);setTimeout(()=>d.remove(),14500)}
+function mpConnect(){
+ const name=($('#vcMpName').value||'Player').trim().slice(0,16)||'Player',ch=$('#vcMpChar').value;try{localStorage.setItem('vcMpName',name)}catch(e){}
+ if(mpSock){if(window.VCVoice)VCVoice.detach();if(window.VCBoard)VCBoard.detach();mpSock.disconnect();mpSock=null;mpIn=false;U('OnLeftWorld');$('#vcMpGo').textContent='Join the shared city';$('#vcMpBtn').classList.remove('on');mpStatus('You left the shared city.');return}
+ mpStatus('Connecting… the server sleeps when nobody plays, so the first join can take up to a minute.');
+ const start=()=>{const s=window.io(MP_URL,{transports:['websocket','polling'],reconnection:true,reconnectionDelay:1000,reconnectionDelayMax:8000});mpSock=s;
+  if(window.VCVoice)VCVoice.attach(s,{self:()=>mpSelf,toast:m=>toast(m,3000)});
+  if(window.VCBoard)VCBoard.attach(s,{selfId:()=>s.id,toast:m=>toast(m,3000),pay:a=>{try{window.unityInstance.SendMessage('Vehicles','DevCash',a)}catch(e){}}});
+  $('#vcMpGo').textContent='Leave the shared city';
+  s.on('connect',()=>{mpStatus('Connected. Joining…');s.emit('join-world',{name,char:ch})});
+  s.on('connect_error',()=>mpStatus('Still waking the server up… retrying.'));
+  s.on('disconnect',r=>{if(mpIn)toast('Connection lost — reconnecting…',3000)});
+  s.on('room-full',()=>mpStatus('The city is full right now. Try again in a moment.'));
+  s.on('room-error',d=>mpStatus((d&&d.message)||'Could not join.'));
+  s.on('online-count',d=>{if(mpIn)mpStatus((d&&d.count)+' player(s) online. T to chat.')});
+  s.on('world-joined',d=>{const first=!mpIn;mpIn=true;$('#vcMpBtn').classList.add('on');U('OnJoined',JSON.stringify({players:d.players||[],count:d.count||1,name,ch}));
+   mpStatus((d.count||1)+' player(s) online. T to chat.');if(first)toast('Online · '+(d.count||1)+' player(s) in the city · T to chat',4500);$('#unity-canvas').focus()});
+  s.on('player-joined',d=>{if(d&&d.player){U('OnUpsert',JSON.stringify(d.player));toast((d.player.name||'A player')+' joined the city',2500)}});
+  s.on('state-update',d=>{if(d&&d.player)U('OnUpsert',JSON.stringify(d.player))});
+  s.on('player-left',d=>{if(d){U('OnLeft',d.id);if(d.name)toast(d.name+' left the city',2500)}});
+  s.on('chat',chatLine);
+  s.on('pvp-hit',d=>{if(d)U('OnPvpHit',JSON.stringify(d))});
+  s.on('chat-reject',()=>chatLine({from:'System',text:'Slow down — one message every second or so.',color:0xff6b6b}));
+  s.on('server-shutdown',d=>toast((d&&d.message)||'Server restarting — you will reconnect automatically',5000));};
+ if(window.io)return start();
+ const sc=document.createElement('script');sc.src=MP_URL+'/socket.io/socket.io.js';sc.onload=start;
+ sc.onerror=()=>{mpStatus('Could not reach the multiplayer server. It may still be waking up — try again in a minute.');sc.remove()};document.head.appendChild(sc);}
+$('#vcMpGo').onclick=mpConnect;
+setInterval(()=>{if(mpSock&&mpSock.connected)mpSock.emit('ping-alive')},5000);
+let mpSelf=null;window.vcMpSend=json=>{const st=JSON.parse(json);if(st&&st.x!=null)mpSelf={x:+st.x,z:+st.z};if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('player-state',st)};
+window.vcMpOnline=()=>mpIn?1:0;
+window.vcMpHit=(t,dmg,k)=>{if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('pvp-hit',{target:t,dmg,kind:k})};
+window.vcMpDown=by=>{if(mpIn&&mpSock&&mpSock.connected)mpSock.emit('pvp-down',{by})};
+window.vcMpChat=()=>{if(!mpIn||$('#vcChatIn'))return;const i=document.createElement('input');i.id='vcChatIn';i.maxLength=140;i.placeholder='Say something… (Enter to send, Esc to cancel)';
+ $('#vcChat').append(i);capture(false);setTimeout(()=>i.focus(),0);
+ const close=()=>{i.remove();capture(true);$('#unity-canvas').focus()};
+ i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){const t=i.value.trim();if(t&&mpSock&&mpSock.connected)mpSock.emit('chat',{text:t});close()}else if(e.key==='Escape')close()});
+ i.addEventListener('blur',()=>{if(document.body.contains(i))close()});};
 
 var canvas=$('#unity-canvas');
 var config={dataUrl:"Build/{{{ DATA_FILENAME }}}",frameworkUrl:"Build/{{{ FRAMEWORK_FILENAME }}}",
@@ -171,6 +286,7 @@ var config={dataUrl:"Build/{{{ DATA_FILENAME }}}",frameworkUrl:"Build/{{{ FRAMEW
  streamingAssetsUrl:"StreamingAssets",companyName:{{{ JSON.stringify(COMPANY_NAME) }}},productName:{{{ JSON.stringify(PRODUCT_NAME) }}},productVersion:{{{ JSON.stringify(PRODUCT_VERSION) }}},
  showBanner:(m,t)=>{if(t==='error')console.error(m);else console.warn(m)}};
 var script=document.createElement("script");script.src="Build/{{{ LOADER_FILENAME }}}";
+if(window.VC_LITE){config.devicePixelRatio=1;document.title+=' (mobile)'}   // phones: render at 1x, far less GPU memory
 script.onload=()=>{createUnityInstance(canvas,config,p=>{$('#vcLoadBar i').style.width=100*p+'%'}).then(u=>{window.unityInstance=u;$('#vcLoad').remove();document.body.classList.remove('vc-loading');canvas.focus()}).catch(m=>alert(m))};
 document.body.appendChild(script);
 </script>
