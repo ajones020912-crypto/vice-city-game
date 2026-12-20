@@ -76,6 +76,7 @@ public static class BuildScript
         AlwaysIncludeShader("ViceCity/Real");
         AlwaysIncludeShader("ViceCity/SkyHDRI");
         AlwaysIncludeShader("ViceCity/Foliage");
+        AlwaysIncludeShader("ViceCity/Grass");
         AlwaysIncludeShader("ViceCity/Decal");
         AlwaysIncludeShader("ViceCity/Rain");
         MakeGltfVariantMaterials();
@@ -134,6 +135,10 @@ public static class BuildScript
                 AssetDatabase.CreateAsset(m, $"{dir}/foliage_{f}.mat");
             }
         else Debug.LogError("ViceCity/Foliage shader not found");
+        // GrassField draws instanced too: keep the grass shader's instancing variants the same way
+        var grass = Shader.Find("ViceCity/Grass");
+        if (grass != null) AssetDatabase.CreateAsset(new Material(grass) { enableInstancing = true }, $"{dir}/grass.mat");
+        else Debug.LogError("ViceCity/Grass shader not found");
         AssetDatabase.SaveAssets();
         Debug.Log($"Created {n} glTF variant materials");
     }

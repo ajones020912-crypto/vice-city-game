@@ -346,6 +346,7 @@ small{color:#b9cce0}
 <script src="js/liquor-stores.js?v=2"></script>
 <script src="js/city-expressways.js?v=2"></script>
 <script src="js/hq-trees.js?v=1"></script>
+<script src="js/grass.js?v=5"></script>
 <script>// VC_FULL_MAP_ZOOM_4X_V1
 (()=>{'use strict';
 if(!window.THREE){document.querySelector('.card').innerHTML='<h2>Could not load 3D engine</h2><p>Check your internet connection and reload.</p>';return;}
@@ -886,9 +887,10 @@ function groundCol(x,z,h,o){
  const n=fbm(x*.02,z*.02);let r=.34+(n-.5)*.14,g=.55+(n-.5)*.22,b=.28+(n-.5)*.09;
  const S=seaD(x,z),sw=swampMask(x,z),hm=hillMask(x,z);
  // urban concrete / asphalt blocks
- if((x>-345&&x<425&&z>-345&&z<445)||(x>-1110&&x<-515&&z>395&&z<1045)||(x>410&&x<2140&&z>-140&&z<1710)){r=.42;g=.41;b=.40}
+ /* GRASS_V3: the open ground between city streets and buildings is grass now (roads, pavements and plazas sit on top) */
+ if((x>-345&&x<425&&z>-345&&z<445)||(x>-1110&&x<-515&&z>395&&z<1045)||(x>410&&x<2140&&z>-140&&z<1710)){r=.31+(n-.5)*.1;g=.55+(n-.5)*.14;b=.26}
  else if(x>-345&&x<425&&z>445&&z<1115){r=.32+(n-.5)*.12;g=.58+(n-.5)*.16;b=.26} // greener suburbs
- else if(hhIsle(x,z)<-30){r=.42;g=.41;b=.40} // Port Vice City island
+ else if(hhIsle(x,z)<-30){r=.33+(n-.5)*.1;g=.54+(n-.5)*.14;b=.27} // Port Vice City island (grass between the docks, GRASS_V3)
  else if(x>-435&&x<895&&z>1625&&z<2415){r=.33+(n-.5)*.12;g=.57+(n-.5)*.16;b=.27} // Coral Ridge lawns
  if(sw>.05){const m=sw*.9;r=lerp(r,.26+n*.12,m);g=lerp(g,.40+n*.08,m);b=lerp(b,.19,m);if(h<-.1){r=lerp(r,.18,.55);g=lerp(g,.26,.55);b=lerp(b,.14,.55)}}
  if(hm>.05){const rock=sstep(14,34,h);r=lerp(lerp(r,.22,hm*.6),.48,rock);g=lerp(lerp(g,.38,hm*.6),.44,rock);b=lerp(lerp(b,.20,hm*.6),.38,rock)}
@@ -1001,7 +1003,9 @@ function B(key,x,z){const k=key+'|'+Math.floor((x+WS)/CH)+','+Math.floor((z+WS)/
 const _m=new T.Matrix4(),_q=new T.Quaternion(),_e=new T.Euler(),_p=new T.Vector3(),_sc=new T.Vector3();
 let _yOff=0; // set while baking props that should sit on the terrain (see grounded())
 const grounded=(fn,x,z,s)=>{_yOff=heightAt(x,z);try{fn(x,z,s)}finally{_yOff=0}};
-function bakeG(key,g,x,y,z,ry,sx,sy,sz,col,rx=0,rz=0){_e.set(rx,ry,rz);_q.setFromEuler(_e);_m.compose(_p.set(x,y+_yOff,z),_q,_sc.set(sx,sy,sz));B(key,x,z).geo(g,_m,col)}
+function bakeG(key,g,x,y,z,ry,sx,sy,sz,col,rx=0,rz=0){_e.set(rx,ry,rz);_q.setFromEuler(_e);_m.compose(_p.set(x,y+_yOff,z),_q,_sc.set(sx,sy,sz));B(key,x,z).geo(g,_m,col);
+ /* GRASS_V1: remember what sits on the ground so the 3D grass keeps off it (lawn slabs get grass on top) */
+ if(window.VCGrass&&!rx&&!rz&&key!=='glow'&&key!=='neon'&&key!=='lamp'){const box=g===GEO.box,cyl=g===GEO.cyl||g===GEO.cyl6;if(box||cyl){const bottom=y+_yOff;if(bottom<heightAt(x,z)+.6)VCGrass.recordBake(box?'box':'cyl',x,z,ry,box?sx/2:sx,box?sz/2:sz,bottom,bottom+sy,col)}}}
 function finalizeBatches(){
  for(const [k,b] of chunkMap){const d=MATS[b.key];if(b.bad)console.warn('[World geometry] skipped',b.bad,'invalid primitive(s) in chunk',k);if(!d||!b.v)continue;const m=new T.Mesh(b.toGeometry(),d.mat);m.castShadow=d.shadow;m.receiveShadow=d.recv;m.matrixAutoUpdate=false;world.add(m)}
  chunkMap.clear();
@@ -2111,6 +2115,7 @@ function buildCityRivers(){
   for(let i=right.length-1;i>=0;i--)sh.lineTo(right[i][0],right[i][1]);
   sh.closePath();const g=new T.ShapeGeometry(sh,12);g.rotateX(Math.PI/2);
   const mesh=new T.Mesh(g,water);mesh.position.y=.16;mesh.renderOrder=2;scene.add(mesh);
+  window.VCGrass?.addWater(left.concat(right.slice().reverse())); // GRASS_V1: no grass under the river
  };
  // Western greenbelt river: follows the edge of the urban area instead of bisecting downtown.
  make([[-160,160],[-130,430],[-150,720],[-120,1010],[-90,1320],[-120,1630],[-80,1930],[-40,2200]],68);
@@ -2859,6 +2864,9 @@ function worldSteps(){const buildOne=p=>{if(p.style==='house')buildHouse(p);else
    const ex=G.cityExpressways;if(ex?.find)VCTrees.remove(t=>[.5,4,8,12].some(q=>{const h=ex.find(t[1],t[3],t[2]+q);return!!h&&h.y>t[2]-1&&h.y-t[2]<10*t[5]}),t=>{const c=t.col;if(!c)return;
     for(let gx=Math.floor(c.x0/CG);gx<=Math.floor(c.x1/CG);gx++)for(let gz=Math.floor(c.z0/CG);gz<=Math.floor(c.z1/CG);gz++){const a=colGrid.get(gx*4096+gz);if(a){const i=a.indexOf(c);if(i>=0)a.splice(i,1)}}
     const i=colAll.indexOf(c);if(i>=0)colAll.splice(i,1)});}],
+  ['Growing the grass',1,()=>{G.grass=window.VCGrass?.build({T,world,heightAt,queryCols,roads,groundCol,WL,swamp:swampMask, // GRASS_V1
+   paved:(x,z)=>{for(const D of[decks,runwayDecks,airportGroundDecks])for(const d of D)if(x>d.x0-.3&&x<d.x1+.3&&z>d.z0-.3&&z<d.z1+.3)return true;return false},
+   deckNear:(x,z)=>{const h=heightAt(x,z),hit=G.cityExpressways?.find(x,z,h+1.2,.4);return!!hit&&hit.y>h-1}})}],
   ['Drawing the map',7,{pre:mapCacheLoad,post:mapCacheSave,gen:function*(){yield* buildBaseMapGen();LOADPRE.map=true;buildBaseMap()}}]]}
 function buildWorld(){for(const [,,f] of worldSteps()){if(typeof f==='function')f();else if(f.gen){for(const _ of f.gen());}else for(const p of f.each())f.fn(p)}}
 const nextPaint=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
@@ -5911,6 +5919,7 @@ function frame(now){requestAnimationFrame(frame);if(now<nextFrameAt-1.5)return;n
  else if(G.state==='intro'){try{G.introTick(rdt)}catch(e){console.error('intro',e);G.endIntro&&G.endIntro()}}
  else if(G.state==='menu'){G.time+=dt;G.clock=(G.clock+dt*.02)%24;const a=G.time*.08;camera.position.set(Math.sin(a)*70,28,40+Math.cos(a)*70);camera.lookAt(0,10,0);updateParticles(dt)}
  envLighting(G.state==='paused'||G.state==='shop'?0:dt);
+ G.grass?.update(camera,G.time,G.quality,!!pl.inside,1,pl.car?null:[pl.x,pl.y||0,pl.z,1.1],pl.car?[pl.car.x,pl.car.y||0,pl.car.z,pl.car.t&&pl.car.t.W?pl.car.t.W*1.4:3]:null); // GRASS_V1
  renderFrame();mpTick(rdt);
  }catch(e){if(!G.err){G.err=e;console.error('frame error',e);G.state='paused';document.exitPointerLock?.();const b=document.createElement('div');b.style.cssText='position:fixed;inset:20% 10%;z-index:99999;background:#101827;color:white;padding:28px;border:2px solid #ff6070;border-radius:12px';b.textContent='The game encountered an error: '+String(e.message||e)+'. Reload to return to your last save.';const btn=document.createElement('button');btn.textContent='Reload game';btn.onclick=()=>location.reload();b.appendChild(btn);document.body.appendChild(b)}}}
 // ================= EXTENDED SYSTEMS =================
