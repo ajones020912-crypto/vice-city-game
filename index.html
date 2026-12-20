@@ -5784,7 +5784,7 @@ function onKey(k,e){
  if(k==='u'){if(mouseLocked)releaseGameMouse();else requestGameMouseLock();return} // U: release / recapture the mouse
  if(k==='e'){
   if(pl.inside){const o=pl.inside.o;if(Math.hypot(pl.x-o.counter.x,pl.z-o.counter.z)<3.2){openShop(pl.inside.door.kind)}else if(Math.hypot(pl.x-o.exit.x,pl.z-o.exit.z)<3.4)exitInterior();return}
-  if(pl.car){if(pl.car.t.aircraft&&pl.car.airborne){toast('Land the aircraft before exiting');return}if(pl.car.speed<12)ejectPlayer();else toast('Slow down before exiting');return}
+  if(pl.car){if(pl.car.t.aircraft&&pl.car.airborne){toast('Land the aircraft before exiting');return}if(pl.car.t.heli&&pl.car.onRoof){toast('Fly back down to the ground to get out');return}if(pl.car.speed<12)ejectPlayer();else toast('Slow down before exiting');return}
   const d=nearestDoor();if(d){enterInterior(d);return}
   const sp=nearSpot();if(sp){useSpot(sp);return}
   const c=nearestCar();if(c)tryEnterCar(c);return}
@@ -5910,6 +5910,7 @@ function simulate(dt){updateWaypoint();updateBreakin(dt);updateFlightHud();updat
  // player model
  if(pl.alive||G.state==='dead'){plH.position.set(pl.x,pl.y,pl.z);const sm=pl.swim;plH.rotation.y+=wrapA(pl.h-plH.rotation.y)*Math.min(1,dt*14);
   animHuman(plH,dt,{speed:pl.car?0:pl.walkSpd,aim:pl.aim>0.1&&pl.weapon!=='fists',punch:pl.punchT>0?1-pl.punchT/.35:0,dead:!pl.alive,weapon:pl.weapon==='fists'?null:pl.weapon,baseY:pl.y});if(sm)plH.position.y=pl.y-.9}
+ jetSkiRider(); // HELI_JETSKI_V1: show the player riding the jet ski
  // regen tiny + hud
  pl.lastHit+=dt;
 }
@@ -6719,6 +6720,242 @@ function updateVigilante(dt){if(SJ.kind!=='vigilante')return;const c=pl.car;
 {const sim=simulate;simulate=function(dt){const out=sim.apply(this,arguments);if(G.state==='play'){const d=Math.min(.1,Number.isFinite(G.rdt)?G.rdt:dt);updateRoadblocks(d);updateVigilante(d)}return out}}
 {const cw=clearWanted;clearWanted=function(){const r=cw.apply(this,arguments);G.lastSeen=null;for(const b of RB.list)clearRoadblock(b);RB.list.length=0;return r}}
 G.chase={RB,spawnFleeCar,tryRoadblock,startVigilante,chaseZoneR,get SJ(){return SJ},get cops(){return cops}};
+// HELI_JETSKI_V1: a helicopter you can fly and a jet ski you can ride.
+// Helicopter: parked on helipads (airport, hospital, beach, yacht club) and sold at Sunshine Autos. The rotor spools up
+// when you get in (a few seconds); Space climbs, Shift descends and letting go of both holds the height; W/S tilt the
+// nose to fly forward and back, A/D turn. Land gently (slow, level, sinking slowly) on the ground, a pad or a flat
+// roof; a hard landing, a wall or the water wrecks it. You can only get out on the ground.
+// Jet ski: a small, fast boat that leans hard into turns, with you visible riding it. Moored along the beach and sold
+// at Sunshine Autos. It uses the boat physics with its own tuning.
+CAR_TYPES.helicopter={name:'Helicopter',aircraft:true,heli:true,L:12.6,W:10.6,wb:3,wr:.2,mass:1500,power:1,top:46,grip:2,steer:1,hp:200,colors:[0xf2f2ee,0xd93a3a,0x1f5fbf,0x20252d,0xf0b429]};
+CAR_TYPES.jetski={name:'Jet ski',boat:true,jetski:true,L:3.3,W:1.25,wb:1.8,wr:.25,mass:380,power:15,top:31,grip:2.4,steer:.95,hp:70,colors:[0xff4f9a,0x2ec4e8,0xf0c44d,0x7dd35a,0x8a5cf6]};
+DEALER_STOCK.push(['jetski',2500,0],['helicopter',32000,60]);
+const HELI={pads:[],t:0,R:5.3};G.helipads=HELI.pads;
+
+function makeHeliVisual(color){
+ const g=new T.Group(),ch=new T.Group();g.add(ch);
+ const paint=AC.mat(color,{roughness:.3,metalness:.3}),accent=AC.mat(AC.accentFor(color),{roughness:.32,metalness:.35,side:T.DoubleSide}),
+  glass=AC.mat(0x0d1c28,{roughness:.05,metalness:.8,transparent:true,opacity:.82,side:T.DoubleSide}),dark=AC.mat(0x17191d,{roughness:.55,metalness:.45}),
+  metal=AC.mat(0xb9c2c9,{roughness:.25,metalness:.85}),blade=AC.mat(0x1d2024,{roughness:.5,metalness:.3});
+ const add=(geo,mat,x=0,y=0,z=0,parent=ch)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m};
+ // cabin: lofted pod, rounded nose, tapering into the tail boom; [z, yCentre, halfWidth, top, bottom]
+ const cab=[[2.75,1.35,.05,.05,.05],[2.6,1.32,.45,.42,.45],[2.25,1.36,.72,.66,.62],[1.6,1.44,.86,.86,.7],[.6,1.5,.9,.95,.74],[-.6,1.55,.88,.95,.72],[-1.5,1.62,.7,.82,.5],[-2.2,1.78,.38,.5,.25],[-2.6,1.86,.22,.28,.16]];
+ const body=add(AC.loft(cab,28),paint);
+ // wrap-around windscreen and side windows (a slightly larger loft over the front, upper part only)
+ add(AC.loft([[2.62,1.33,.42,.4,.4],[2.28,1.37,.7,.65,.6],[1.6,1.45,.85,.85,.66],[.75,1.51,.89,.93,.7]],24,Math.PI*.12,Math.PI*.88,1.025,false),glass);
+ add(AC.loft([[.55,1.51,.9,.95,.74],[-.5,1.56,.88,.95,.72]],24,Math.PI*.18,Math.PI*.42,1.02,false),glass);
+ add(AC.loft([[.55,1.51,.9,.95,.74],[-.5,1.56,.88,.95,.72]],24,Math.PI*.58,Math.PI*.82,1.02,false),glass);
+ // accent stripe along the lower cabin
+ add(AC.loft([[2.2,1.36,.72,.66,.62],[1.6,1.44,.86,.86,.7],[.6,1.5,.9,.95,.74],[-.6,1.55,.88,.95,.72],[-1.5,1.62,.7,.82,.5]],28,-Math.PI*.36,-Math.PI*.2,1.012,false),accent);
+ add(AC.loft([[2.2,1.36,.72,.66,.62],[1.6,1.44,.86,.86,.7],[.6,1.5,.9,.95,.74],[-.6,1.55,.88,.95,.72],[-1.5,1.62,.7,.82,.5]],28,Math.PI*1.2,Math.PI*1.36,1.012,false),accent);
+ // engine cowling and exhaust on the roof
+ const cowl=add(new T.SphereGeometry(1,18,12),paint,0,2.3,-.6);cowl.scale.set(.48,.36,1.2);
+ add(new T.CylinderGeometry(.13,.16,.5,10),dark,0,2.5,-1.55).rotation.x=Math.PI/2;
+ // tail boom, horizontal stabiliser, fin with the tail rotor
+ const boom=add(new T.CylinderGeometry(.13,.28,4.6,12),paint,0,1.95,-4.7);boom.rotation.x=-Math.PI/2;
+ add(new T.BoxGeometry(2.1,.06,.5),paint,0,1.95,-5.6);
+ for(const s of[-1,1])add(new T.BoxGeometry(.05,.45,.45),accent,s*1.05,2.05,-5.6);
+ const fin=add(new T.BoxGeometry(.08,1.35,.75),paint,0,2.45,-6.85);fin.rotation.x=-.35;
+ add(new T.BoxGeometry(.06,.5,.5),paint,0,1.55,-6.7).rotation.x=.4;
+ const trot=new T.Group();trot.name='heli-trot';trot.position.set(.16,2.55,-7.0);ch.add(trot);
+ for(let i=0;i<2;i++){const b=add(new T.BoxGeometry(.03,1.25,.13),blade,0,0,0,trot);b.rotation.x=i*Math.PI/2}
+ add(new T.CylinderGeometry(.07,.07,.12,8),metal,0,0,0,trot).rotation.z=Math.PI/2;
+ // mast, hub and four main blades (they droop slightly at rest)
+ add(new T.CylinderGeometry(.09,.12,.55,10),metal,0,2.9,-.25);
+ const rotor=new T.Group();rotor.name='heli-rotor';rotor.position.set(0,3.2,-.25);ch.add(rotor);
+ add(new T.CylinderGeometry(.24,.24,.14,12),metal,0,0,0,rotor);
+ const bg=new T.BoxGeometry(HELI.R*2,.05,.3);
+ for(let i=0;i<2;i++){const b=add(bg,blade,0,0,0,rotor);b.rotation.y=i*Math.PI/2}
+ const dg=new T.CircleGeometry(HELI.R,40);dg.rotateX(-Math.PI/2);
+ const disc=new T.Mesh(dg,new T.MeshBasicMaterial({color:0x202428,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide}));disc.position.set(0,3.2,-.25);disc.visible=false;ch.add(disc);
+ // skids
+ for(const s of[-1,1]){const sk=add(new T.CylinderGeometry(.07,.07,3.6,8),metal,s*1.05,.07,.15);sk.rotation.x=Math.PI/2;
+  const tip=add(new T.CylinderGeometry(.07,.07,.5,8),metal,s*1.05,.2,2.13);tip.rotation.x=Math.PI/2-.6;
+  for(const z of[1.0,-.8]){const st=add(new T.CylinderGeometry(.05,.05,1.0,6),metal,s*.92,.55,z);st.rotation.z=s*.28}}
+ // lights: red beacon on the boom, white strobe on the tail, landing light under the nose
+ const beacon=add(new T.SphereGeometry(.08,8,6),new T.MeshStandardMaterial({color:0xff2020,emissive:0xff2020,emissiveIntensity:1.5}),0,2.2,-2.5);
+ const head=add(new T.SphereGeometry(.12,10,8),new T.MeshStandardMaterial({color:0xffffff,emissive:0xfff3d0,emissiveIntensity:.4}),0,.82,2.3);
+ const tail=add(new T.SphereGeometry(.06,8,6),new T.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:0}),0,3.05,-7.15);
+ ch.traverse(m=>{if(m.isMesh&&m!==disc)m.castShadow=true});
+ return{g,ch,body,wheels:[],beam:{visible:false},tail,head,bar:null,pm:paint,rotor,trot,disc,beacon};
+}
+
+function makeJetSkiVisual(color){
+ const g=new T.Group(),ch=new T.Group();g.add(ch);
+ const pm=paintMat(color),white=new T.MeshStandardMaterial({color:0xf4f4f0,roughness:.35}),dark=new T.MeshStandardMaterial({color:0x1d2127,roughness:.6}),metal=new T.MeshStandardMaterial({color:0x9aa0a6,roughness:.3,metalness:.8});
+ const add=(geo,mat,x=0,y=0,z=0)=>{const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;ch.add(m);return m};
+ // hull: pointed bow, flat stern, deep-V under the water line
+ const L=3.3,hw=.62,s=new T.Shape();s.moveTo(-hw,L/2);s.lineTo(hw,L/2);s.lineTo(hw,-.25);s.quadraticCurveTo(hw*.85,-L/2+.35,0,-L/2);s.quadraticCurveTo(-hw*.85,-L/2+.35,-hw,-.25);s.closePath();
+ const hg=new T.ExtrudeGeometry(s,{depth:.42,bevelEnabled:true,bevelThickness:.1,bevelSize:.1,bevelSegments:3});hg.rotateX(-Math.PI/2);hg.translate(0,-.25,0);hg.computeVertexNormals();
+ const hull=add(hg,white); // the pointed end (-y in the shape) becomes the bow at +z
+ // painted upper deck and nose cowl
+ const cg=new T.SphereGeometry(.6,18,10,0,TAU,0,Math.PI/2);const cowl=add(cg,pm,0,.25,.65);cowl.scale.set(.95,.55,1.3);
+ add(new T.BoxGeometry(1.1,.14,1.9),pm,0,.26,-.55);
+ // windscreen, handlebars, seat, footwells, jet nozzle
+ const ws=add(new T.BoxGeometry(.55,.22,.04),new T.MeshStandardMaterial({color:0x0e2030,roughness:.05,metalness:.6,transparent:true,opacity:.7}),0,.82,.62);ws.rotation.x=-.6;
+ add(new T.CylinderGeometry(.07,.09,.55,8),pm,0,.68,.4).rotation.x=-.45;
+ const bar=add(new T.CylinderGeometry(.025,.025,.75,8),metal,0,.95,.3);bar.rotation.z=Math.PI/2;
+ for(const sx of[-.37,.37])add(new T.CylinderGeometry(.035,.035,.14,8),dark,sx,.95,.3).rotation.z=Math.PI/2;
+ const seat=add(new T.BoxGeometry(.44,.32,1.15),dark,0,.58,-.5);
+ add(new T.BoxGeometry(.5,.22,.55),pm,0,.5,-1.05);
+ add(new T.CylinderGeometry(.11,.13,.22,10),metal,0,-.08,-1.72).rotation.x=Math.PI/2;
+ const head=add(new T.BoxGeometry(.2,.07,.05),headMat,0,.42,1.42);
+ const tail=add(new T.BoxGeometry(.22,.06,.04),tailOff,0,.36,-1.67);
+ const bgeo=new T.ConeGeometry(2.2,14,10,1,true);bgeo.rotateX(-Math.PI/2);bgeo.translate(0,0,7.4);const beam=new T.Mesh(bgeo,beamMat);beam.visible=false;beam.position.y=.5;g.add(beam);
+ return{g,ch,body:hull,tail,head,beam,bar:null,wheels:[],pm,prop:null,seat};
+}
+
+{const base=makeAircraftVisual;makeAircraftVisual=function(tk,color){return tk==='helicopter'?makeHeliVisual(color):base(tk,color)}}
+{const base=makeBoatVisual;makeBoatVisual=function(tk,color){return tk==='jetski'?makeJetSkiVisual(color):base(tk,color)}}
+{const base=flyCfg;flyCfg=function(c){return c&&c.t&&c.t.heli?{acc:0,vs:0,vr:0,roll:2,pitch:1,maxBank:.45,retract:false,half:HELI.R,len:2.8,flare:1}:base(c)}}
+
+// ground under a helicopter: terrain, or the flat top of whatever it is above, if it is already at that height
+function heliGround(x,z,y){let g=Math.max(heightAt(x,z),travelGround(x,z,y)),roof=false;
+ for(const p of HELI.pads)if(Math.hypot(x-p.x,z-p.z)<7.6&&y>=p.y-.9)g=Math.max(g,p.y);
+ for(const col of queryCols(x,z,.5)){if(x<col.x0||x>col.x1||z<col.z0||z>col.z1||col.x1-col.x0<2.5||col.z1-col.z0<2.5)continue;const top=heightAt(x,z)+(col.h||0);if(top>g&&y>=top-.9){g=top;roof=true}}
+ return{g,roof}}
+function stepHeli(c,dt){
+ const inp=c.inp,mine=c===pl.car&&c.occ==='player'&&G.state==='play',g=9.8;
+ c.rpm??=0;c.ap??=0;c.bank??=0;c.yr??=0;c.vy??=0;c.gear=1;c.gam=0;
+ const up=mine?(keys[' ']?1:0)-(keys.shift?1:0):0,fw=mine?inp.thr:0,turn=mine?inp.steer:0;
+ // rotor spools up with someone at the controls (and fuel), winds down otherwise
+ const want=c.occ&&c.fuel>0?1:0;c.rpm+=clamp(want-c.rpm,-.22*dt,.32*dt);c.thr=c.rpm;
+ const power=clamp((c.rpm-.75)/.25,0,1);
+ let sn=Math.sin(c.h),cs=Math.cos(c.h),vf=c.vx*sn+c.vz*cs,vl=c.vx*cs-c.vz*sn;
+ const G0=heliGround(c.x,c.z,c.y);
+ if(!c.airborne){
+  c.y=G0.g;c.onRoof=G0.roof;vf*=Math.exp(-4*dt);vl*=Math.exp(-4*dt);c.vy=0;c.yr=0;
+  c.ap+=(0-c.ap)*Math.min(1,dt*4);c.bank+=(0-c.bank)*Math.min(1,dt*4);
+  if(up>0&&power>=1){c.airborne=true;c.vy=1.5;c.y+=.05}
+  else if(mine&&up>0&&c.rpm<.99&&!(c.spoolToast>0)){c.spoolToast=2.5;toast('🚁 Rotor spinning up…',1400)}
+ }else{
+  // attitude: the nose tilts with W/S, the body leans into turns; both settle when you let go
+  const spd=Math.hypot(vf,vl);
+  c.ap+=((-fw*.3)-c.ap)*Math.min(1,dt*2.2);
+  c.yr+=((turn*1.15)-c.yr)*Math.min(1,dt*3);c.h+=c.yr*dt*power;
+  c.bank+=((-turn*.12-c.yr*clamp(spd/30,0,1)*.28)-c.bank)*Math.min(1,dt*3);
+  // forward / back from the tilt, drag, and the side slip bleeds off so it flies where it points
+  vf+=(Math.sin(-c.ap)*g*4.4*power-vf*.32)*dt;vl*=Math.exp(-1.8*dt);
+  // vertical: hold height with no input, climb / descend on Space / Shift; no lift without rotor speed
+  const tvy=up>0?9:up<0?-7:0;
+  c.vy+=((power*tvy-(1-power)*g*2)-c.vy)*Math.min(1,dt*(power>.5?2.2:.8));
+  // landing assist: close to the ground the descent eases off to a gentle touchdown
+  const agl=c.y-heliGround(c.x,c.z,c.y).g;if(power>.5&&agl<10&&c.vy<0)c.vy=Math.max(c.vy,-(1.4+Math.max(0,agl)*.55));
+  if(c.y>650&&c.vy>0)c.vy*=.8;
+ }
+ c.vx=vf*sn+vl*cs;c.vz=vf*cs-vl*sn;c.vf=vf;c.vl=vl;
+ c.x+=c.vx*dt;c.z+=c.vz*dt;if(c.airborne)c.y+=c.vy*dt;
+ c.x=clamp(c.x,-WS+150,WS-150);c.z=clamp(c.z,-WS+150,WS-150);
+ if(c.airborne){heliHitWorld(c);if(c.dead)return;
+  const G1=heliGround(c.x,c.z,c.y),wet=heightAt(c.x,c.z)<WL-.2&&!G1.roof,floor=wet?WL:G1.g;
+  if(c.y<=floor){const sink=-c.vy,hs=Math.hypot(c.vx,c.vz);
+   if(!wet&&sink<5&&hs<13&&Math.abs(c.bank)<.4&&Math.abs(c.ap)<.38){
+    if(sink>3){damageCar(c,(sink-3)*12,'crash');G.shake=Math.max(G.shake||0,.3);audio.thud(.5)}
+    c.airborne=false;c.y=G1.g;c.vy=0;c.onRoof=G1.roof;touchdownFx(c,Math.max(1,sink));
+    if(mine&&c.onRoof)toast('🚁 Landed on the roof · fly back down to get out',2200)}
+   else{c.y=floor;aircraftCrash(c,{x:c.x,z:c.z,y:floor},Math.max(sink*2.2,10)+hs*.9,'belly');
+    if(wet&&!c.dead)damageCar(c,9999,'water');else if(!c.dead){c.airborne=false;c.vy=0;c.vx*=.3;c.vz*=.3}}}}
+ // rotor / tail rotor spin, blur disc, beacon, rotor wash
+ const v=c.v;if(v&&v.rotor){v.rotor.rotation.y+=c.rpm*dt*42;v.trot.rotation.x+=c.rpm*dt*70;
+  v.disc.visible=c.rpm>.35;v.disc.material.opacity=clamp((c.rpm-.35)*.45,0,.22);
+  for(const b of v.rotor.children)b.visible=c.rpm<.9||b.geometry.type!=='BoxGeometry'||Math.random()<.5;
+  if(v.beacon)v.beacon.visible=!c.occ||Math.floor((G.time||0)*1.6)%2===0;
+  v.tail.material.emissiveIntensity=c.occ&&Math.floor((G.time||0)*1.1)%3===0?3:0}
+ const alt=c.y-heightAt(c.x,c.z);
+ if(c.rpm>.8&&alt<14&&Math.random()<dt*28*(1-alt/14)){const a=Math.random()*TAU,r=2+Math.random()*4,wet=heightAt(c.x,c.z)<WL-.2,y0=wet?WL+.1:heightAt(c.x,c.z)+.1;
+  emit(c.x+Math.cos(a)*r,y0,c.z+Math.sin(a)*r,Math.cos(a)*7,.6,Math.sin(a)*7,.8,.4,1.8,wet?[.95,.97,1]:DUST,wet?[.8,.88,.95]:DUST,-.1,.5)}
+ if(c.hp<60&&Math.random()<dt*12*(1-c.hp/60))emit(c.x,c.y+2.4,c.z-cs*1.2,0,1.5,0,1.6,.4,1.8,SMK,SMK2,-.6,.6);
+ if(c.fire>0){c.fire-=dt;emit(c.x+(Math.random()-.5)*1.5,c.y+2,c.z+(Math.random()-.5)*1.5,0,2+Math.random()*2,0,.6,.7,.2,FIRE,FIRE2,-1,.8)}
+ c.spoolToast=Math.max(0,(c.spoolToast||0)-dt);
+ c.pitch=-c.ap;c.roll=c.bank;c.as=Math.hypot(c.vx,c.vz);c.braking=false;
+ c.fuel=Math.max(0,c.fuel-dt*c.rpm*.08);c.age+=dt;
+}
+// buildings: the rotor tips, nose and tail; a slow bump pushes you off, a fast one wrecks the helicopter
+function heliHitWorld(c){const sn=Math.sin(c.h),cs=Math.cos(c.h),R=HELI.R*.92;
+ const pts=[[0,2.8,1.3],[0,-7,2.3],[R,0,3.2],[-R,0,3.2],[0,R,3.2],[0,-R,3.2]];
+ for(const [lat,fw,dy] of pts){const px=c.x+sn*fw+cs*lat,pz=c.z+cs*fw-sn*lat,py=c.y+dy;
+  for(const col of queryCols(px,pz,.6)){if(px<col.x0-.2||px>col.x1+.2||pz<col.z0-.2||pz>col.z1+.2)continue;const top=heightAt(px,pz)+(col.h||0);if(py>top||c.y>=top-.9)continue;
+   const ct=circleBox([px,pz],.3,col);const nx=ct?ct.nx:-sn,nz=ct?ct.nz:-cs,into=Math.max(0,-(c.vx*nx+c.vz*nz));
+   c.x+=nx*((ct?ct.pen:0)+.15);c.z+=nz*((ct?ct.pen:0)+.15);
+   if(into>7){aircraftCrash(c,{x:px,z:pz,y:py},into*1.4,'wing');c.vy=Math.min(c.vy,-2)}
+   else{audio.thud(.3);G.shake=Math.max(G.shake||0,.15)}
+   const vn=c.vx*nx+c.vz*nz;if(vn<0){c.vx-=1.5*vn*nx;c.vz-=1.5*vn*nz}return}}}
+{const base=stepAircraft;stepAircraft=function(c,dt){if(c.t.heli&&!c.dead){if(!Number.isFinite(c.x+c.z+c.y)){c.vx=c.vz=c.vy=0;c.y=heightAt(c.x||0,c.z||0)}return stepHeli(c,dt)}return base(c,dt)}}
+
+// flight HUD for the helicopter: altitude, climb rate, speed, rotor
+{const base=updateFlightHud;updateFlightHud=function(){const c=pl.car;if(!c||!c.t.heli||G.state!=='play')return base();
+ base();const el=document.getElementById('flightHud');if(!el)return;
+ const alt=Math.max(0,c.y-heightAt(c.x,c.z))*3.281,vs=(c.airborne?c.vy:0)*196.85,kt=(c.as||0)*1.944,rot=Math.round(c.rpm*100);
+ const hint=!c.airborne?(c.rpm<.99?'Rotor spinning up…':'SPACE to lift off'):alt<40?'SHIFT down · W/S tilt · A/D turn':'';
+ el.innerHTML=`<span>ALT ${Math.round(alt)} ft</span><span>VS ${vs>=0?'+':''}${Math.round(vs/10)*10} fpm</span><span>${Math.round(kt)} kt</span><span>ROTOR ${rot}%</span>${c.hp<60?'<span style="color:#ff4d5e">⚠ DAMAGE</span>':''}${hint?`<span style="color:#8df3ba">${hint}</span>`:''}`}}
+
+// the jet ski leans hard into turns, skips over the chop and kicks up a rooster tail
+{const base=stepBoat;stepBoat=function(c,dt){base(c,dt);if(!c.t.jetski||c.dead)return;
+ const sp=Math.abs(c.vf||0),onW=WL-heightAt(c.x,c.z)>.3;
+ c.roll=clamp(lerp(c.roll,-c.yr*.55*Math.min(1,sp/10),Math.min(1,dt*5)),-.6,.6);
+ c.pitch=clamp(c.pitch-.04*Math.min(1,sp/15)+Math.sin(G.time*7+c.x*.3)*.012*Math.min(1,sp/12),-.3,.25);
+ if(!c.dead&&onW)c.y+=Math.max(0,Math.sin(G.time*5.3+c.z*.21))*.05*Math.min(1,sp/14);
+ if(onW&&sp>6&&Math.random()<dt*40){const sn=Math.sin(c.h),cs=Math.cos(c.h);emit(c.x-sn*1.9,WL+.15,c.z-cs*1.9,-sn*3+(Math.random()-.5),2.5+Math.random()*2,-cs*3+(Math.random()-.5),.8,.3,1.4,[1,1,1],[.85,.9,.95],7,.75)}}}
+
+// the player rides the jet ski in view (seated, hands on the bars, leaning with it)
+const _rq=new T.Quaternion(),_rv=new T.Vector3();
+function jetSkiRider(){const c=pl.car;if(!c||!c.t.jetski||c.dead||!pl.alive){if(jetSkiRider.on){jetSkiRider.on=false;plH.rotation.set(0,plH.rotation.y,0);const u=plH.userData;if(u&&u.spine){u.spine.rotation.set(0,0,0);u.hips.rotation.set(0,0,0)}}return}
+ jetSkiRider.on=true;c.place();c.g.updateMatrixWorld(true);plH.visible=true;
+ _rv.set(0,-.07,-.22);c.v.ch.localToWorld(_rv);plH.position.copy(_rv);c.v.ch.getWorldQuaternion(_rq);plH.quaternion.copy(_rq);
+ const u=plH.userData;if(!u||!u.Lg)return;const lean=clamp(c.roll||0,-.6,.6);
+ u.hips.rotation.set(0,0,0);u.spine.rotation.set(.25,0,-lean*.35);if(u.headP)u.headP.rotation.set(-.2,0,lean*.2);
+ for(let i=0;i<2;i++){const s=i?1:-1;u.Lg[i].hp.rotation.set(-.9,0,s*.35);u.Lg[i].kn.rotation.set(1.3,0,0);
+  u.A[i].sh.rotation.set(-.4,0,-s*.12);u.A[i].el.rotation.set(-.12,0,0)}
+ for(const k in u.guns)u.guns[k].visible=false}
+
+// helipads: a painted concrete pad on open, flat, dry ground near each landmark; a helicopter waits on each one
+function heliPadMesh(x,y,z){const grp=new T.Group();grp.position.set(x,y,z);
+ const cv=document.createElement('canvas');cv.width=cv.height=256;const k=cv.getContext('2d');
+ k.fillStyle='#8d9296';k.fillRect(0,0,256,256);for(let i=0;i<900;i++){k.fillStyle=`rgba(${Math.random()<.5?0:255},${Math.random()<.5?0:255},${Math.random()<.5?0:255},.035)`;k.fillRect(Math.random()*256,Math.random()*256,2,2)}
+ k.strokeStyle='#f2c230';k.lineWidth=12;k.beginPath();k.arc(128,128,104,0,TAU);k.stroke();
+ k.fillStyle='#f4f4f0';k.font='900 150px Arial';k.textAlign='center';k.textBaseline='middle';k.fillText('H',128,134);
+ const tex=new T.CanvasTexture(cv);tex.anisotropy=4;
+ const geo=new T.CylinderGeometry(7.5,7.9,.5,40);const side=new T.MeshStandardMaterial({color:0x7d8286,roughness:.85}),top=new T.MeshStandardMaterial({map:tex,roughness:.8});
+ const pad=new T.Mesh(geo,[side,top,side]);pad.position.y=.2;pad.receiveShadow=true;grp.add(pad);
+ const lm=new T.MeshStandardMaterial({color:0x8cff9a,emissive:0x3dff6a,emissiveIntensity:.6});
+ for(let i=0;i<12;i++){const a=i/12*TAU,l=new T.Mesh(new T.SphereGeometry(.12,8,6),lm);l.position.set(Math.cos(a)*7.55,.47,Math.sin(a)*7.55);grp.add(l)}
+ grp.userData.lights=lm;world.add(grp);return grp}
+function findPadSpot(x0,z0,maxR){
+ const treeCols=new Set();if(window.VCTrees)for(const t of VCTrees.list)if(t.col)treeCols.add(t.col);
+ const ok=(x,z)=>{const h0=heightAt(x,z);if(h0<WL+.25)return false;let lo=h0,hi=h0;
+  for(let i=0;i<10;i++){const a=i/10*TAU,h=heightAt(x+Math.cos(a)*8,z+Math.sin(a)*8);if(h<WL+.15)return false;lo=Math.min(lo,h);hi=Math.max(hi,h)}
+  if(hi-lo>1.3||footprintHitsRoad(x-7.5,z-7.5,x+7.5,z+7.5,.2))return false;
+  if(G.cityExpressways?.find){const hit=G.cityExpressways.find(x,z,h0+3,9);if(hit&&hit.y>h0-1)return false}
+  for(const col of queryCols(x,z,10))if(!treeCols.has(col)&&circleBox([x,z],8.2,col))return false;return true};
+ for(let r=0;r<=maxR;r+=3){const n=r?Math.max(8,Math.round(r/2.5)):1;for(let i=0;i<n;i++){const a=i/n*TAU,x=x0+Math.cos(a)*r,z=z0+Math.sin(a)*r;if(ok(x,z))return[x,z]}}
+ return null}
+// highest terrain under the pad (park lawns and paths sit a little above it, so the pad is a raised slab)
+function padBase(x,z){let y=heightAt(x,z);for(let i=0;i<8;i++){const a=i*.785;y=Math.max(y,heightAt(x+Math.cos(a)*7.5,z+Math.sin(a)*7.5))}return y}
+function buildHelipads(){if(HELI.built)return;HELI.built=true;
+ const want=[['Vice City International Airport',airport?airport.x+60:1250,airport?airport.z+80:610,0xf2f2ee],['Vice City Medical Center',125,205,0xd93a3a],['Vice Beach',-860,(typeof VCB!=='undefined'&&VCB.shoreO?VCB.shoreO(-860)+60:0),0x1f5fbf],['Calusa Cove Yacht Club',1835,-1010,0x20252d]];
+ for(const [name,x,z,col] of want){if(!Number.isFinite(x+z))continue;const p=findPadSpot(x,z,240);if(!p)continue;
+  const y=padBase(p[0],p[1]);
+  // clear any trees off the pad (and their collision boxes)
+  if(window.VCTrees)VCTrees.remove(t=>Math.hypot(t[1]-p[0],t[3]-p[1])<12,t=>{const c=t.col;if(!c)return;
+   for(let gx=Math.floor(c.x0/CG);gx<=Math.floor(c.x1/CG);gx++)for(let gz=Math.floor(c.z0/CG);gz<=Math.floor(c.z1/CG);gz++){const a=colGrid.get(gx*4096+gz);if(a){const i=a.indexOf(c);if(i>=0)a.splice(i,1)}}
+   const i=colAll.indexOf(c);if(i>=0)colAll.splice(i,1)});
+  const mesh=heliPadMesh(p[0],y,p[1]);const pad={name,x:p[0],z:p[1],y:y+.45,h:Math.atan2(x-p[0],z-p[1])||0,col,mesh,car:null};
+  HELI.pads.push(pad)}
+ updateHelipads(99,true)}
+function spawnHeliOnPad(pad){const c=spawnCar('helicopter',pad.x,pad.z,pad.h,'parked',pad.col);c.keep=true;c.fuel=100;c.y=pad.y;c.airborne=false;c.place();return c}
+function updateHelipads(dt,force){HELI.t-=dt;if(HELI.t>0&&!force)return;HELI.t=3;
+ const n=SK&&SK.night||0;for(const p of HELI.pads){if(p.mesh.userData.lights)p.mesh.userData.lights.emissiveIntensity=.3+n*2.2;
+  if(p.car&&cars.includes(p.car)&&!p.car.dead)continue;if(!force&&hyp(pl.x,pl.z,p.x,p.z)<140)continue;p.car=spawnHeliOnPad(p)}}
+// pads go down once the canals and expressways exist, just before the grass grows (so no grass pokes through them)
+function padAt(x,z){for(const p of HELI.pads)if(Math.hypot(x-p.x,z-p.z)<8)return true;return false}
+function buildHelipadsSafe(){try{buildHelipads()}catch(e){console.warn('helipads',e)}}
+if(window.VCGrass&&VCGrass.build){const base=VCGrass.build;VCGrass.build=function(o){buildHelipadsSafe();if(o&&o.paved){const pv=o.paved;o.paved=(x,z)=>padAt(x,z)||pv(x,z)}return base.apply(this,arguments)}}
+{const base=updateBoats;updateBoats=function(dt){base(dt);if(HELI.built)updateHelipads(dt)}}
+{const base=initBoatSpots;initBoatSpots=function(){base();buildHelipadsSafe();const mk=(x,z,h)=>{const p=findWater(x,z,260,1);if(p)BOAT_SPOTS.push({tk:'jetski',x:p[0],z:p[1],h,car:null})};
+ const sz=x=>typeof VCB!=='undefined'&&VCB.shoreO?VCB.shoreO(x)-10:shoreZ(x)-8;
+ mk(-640,sz(-640),Math.PI);mk(-900,sz(-900),Math.PI);mk(-1200,sz(-1200),Math.PI);mk(-90,-430,Math.PI);mk(1790,-1080,0)}}
+{const base=extraBlips;extraBlips=function(b){base(b);for(const p of HELI.pads)b.push({x:p.x,z:p.z,c:'#f2c230',s:'aircraft',icon:true,small:true,label:'Helipad · '+p.name})}}
+G.heliDebug={HELI,stepHeli,heliGround,findPadSpot};
 async function boot(){
  const startBtn=$('#start'),startHTML=startBtn&&startBtn.innerHTML;if(startBtn){startBtn.disabled=true;startBtn.textContent='LOADING…'}
  try{await buildWorldStaged([['Interiors, shops and missions',4,()=>{buildAllInteriors();buildHospitalExterior();buildMarkers();buildGivers()}],['Wildlife, weather and extras',4,()=>{initRain();spawnGators();buildExtras();initBoatSpots()}]]);
