@@ -1,0 +1,6 @@
+supercar_gen.glb / sedan_gen.glb / taxi_gen.glb / suv_gen.glb: original designs (no real makes) generated for this game by
+tools/unity-export/car/carbody.py.
+
+wheel.glb: original model made for this game (tools/unity-export/car/wheel.py); fitted onto every car at runtime.
+
+speedboat_gen.glb: original model made for this game (tools/unity-export/car/boat.py).
