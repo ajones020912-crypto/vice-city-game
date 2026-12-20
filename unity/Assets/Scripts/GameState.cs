@@ -137,7 +137,7 @@ public static class GameState
     public static void Tick(float dt)
     {
         time += dt;
-        clock = (clock + dt * .06f) % 24f;
+        clock = (clock + dt * .06f * Weather.ClockRate) % 24f;   // sunsets last a little longer (WEATHER_V2)
         lastHit += dt;
         if (flash > 0) flash -= dt;
         // regenerateHealth: +3 HP/s after 8 s without damage while not wanted

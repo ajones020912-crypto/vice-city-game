@@ -210,7 +210,7 @@ public class Realism : MonoBehaviour
         {
             light.transform.rotation = Quaternion.LookRotation(-sunDir);
             light.intensity = SunI * sunF * (1 - .78f * Weather.Cloud);
-            light.color = Color.Lerp(new Color(1f, .52f, .28f), new Color(1f, .95f, .87f), Smooth(.03f, .4f, e));
+            light.color = Color.Lerp(Color.Lerp(new Color(1f, .52f, .28f), Weather.CloudLit, .5f), new Color(1f, .95f, .87f), Smooth(.03f, .4f, e));   // the day's sunset tint (Weather.cs)
         }
         else
         {
@@ -226,7 +226,7 @@ public class Realism : MonoBehaviour
         {
             shT = .25f;
             var tint = Color.Lerp(new Color(.42f, .52f, 1f), Color.white, dayF);
-            tint *= Color.Lerp(Color.white, new Color(1.15f, .78f, .62f), dusk);
+            tint *= Color.Lerp(Color.white, Color.Lerp(new Color(1.15f, .78f, .62f), Weather.DuskA * 1.15f, .4f), Mathf.Clamp01(dusk * Weather.GlowK));
             float k = Mathf.Lerp(.075f, 1f, dayF) * (1 - .38f * Weather.Cloud);
             tint = Color.Lerp(tint, new Color(.85f, .9f, 1f), Weather.Cloud * .6f);
             var sh = baseSH;
