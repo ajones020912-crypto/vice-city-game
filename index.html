@@ -349,6 +349,7 @@ small{color:#b9cce0}
 <script src="js/city-expressways.js?v=2"></script>
 <script src="js/hq-trees.js?v=1"></script>
 <script src="js/grass.js?v=5"></script>
+<script src="js/weather.js?v=1"></script>
 <script>// VC_FULL_MAP_ZOOM_4X_V1
 (()=>{'use strict';
 if(!window.THREE){document.querySelector('.card').innerHTML='<h2>Could not load 3D engine</h2><p>Check your internet connection and reload.</p>';return;}
@@ -607,19 +608,37 @@ function makeCloudTexture(){const W=512,H=256,c=document.createElement('canvas')
 
 const skyU={sunDir:{value:SK.sunDir},top:{value:SK.top},hor:{value:SK.hor},night:{value:0},tw:{value:0}};
 skyU.cloudTex={value:makeCloudTexture()};skyU.cloudTime={value:0};
+// WEATHER_V2 (js/weather.js): cloud cover, storm darkness and the day's sunset colours
+Object.assign(skyU,{cover:{value:.08},storm:{value:0},glow:{value:0},duskA:{value:new T.Color(1,.5,.25)},duskB:{value:new T.Color(.9,.45,.5)},cloudLit:{value:new T.Color(1,.7,.45)},flash:{value:0},cirrus:{value:.2}});
 const skyMat=new T.ShaderMaterial({uniforms:skyU,side:T.BackSide,depthWrite:false,depthTest:false,fog:false,
 vertexShader:`varying vec3 dir;void main(){dir=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-fragmentShader:`uniform vec3 sunDir,top,hor;uniform float night,tw,cloudTime;uniform sampler2D cloudTex;varying vec3 dir;
+fragmentShader:`uniform vec3 sunDir,top,hor,duskA,duskB,cloudLit;uniform float night,tw,cloudTime,cover,storm,glow,flash,cirrus;uniform sampler2D cloudTex;varying vec3 dir;
 float h3(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
 void main(){vec3 d=normalize(dir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,0.,1.),.55));
  if(y<0.)col=mix(hor,hor*.7,clamp(-y*4.,0.,1.));
  float s=max(dot(d,sunDir),0.);
- col+=vec3(1.,.85,.6)*(pow(s,900.)*5.+pow(s,24.)*.35)*(1.-night);
  float az=max(dot(normalize(d.xz+1e-4),normalize(sunDir.xz+1e-4)),0.);
- col+=vec3(1.,.45,.2)*tw*pow(az,5.)*pow(clamp(1.-abs(y)*1.6,0.,1.),3.)*.9;
- vec2 cloudUV=vec2(atan(d.z,d.x)/6.2831853+.5+cloudTime*.0007,acos(clamp(d.y,-1.,1.))/3.14159265);float cloudNoise=texture2D(cloudTex,cloudUV).r;float clouds=smoothstep(.46,.66,cloudNoise)*smoothstep(.0,.22,y);vec3 cloudColor=mix(vec3(.22,.27,.39),vec3(.95,.96,.98),1.-night);col=mix(col,cloudColor,clouds*.68);
- float ms=max(dot(d,-sunDir),0.);col+=vec3(.75,.85,1.)*pow(ms,1400.)*3.*night;
+ float low=pow(clamp(1.-abs(y)*1.6,0.,1.),3.);
+ // sunset (WEATHER_V2): a hot band on the horizon by the sun, the day's second colour higher up and around the sky
+ col+=duskA*glow*(pow(az,3.)*low*1.8+pow(s,6.)*.7);
+ col+=duskB*glow*pow(clamp(1.-max(y,0.),0.,1.),3.)*(.3+.45*az)*.85;
+ // clouds: two octaves; cloud cover lowers the threshold until an overcast deck fills the sky
+ vec2 cloudUV=vec2(atan(d.z,d.x)/6.2831853+.5+cloudTime*.0007*(1.+storm*3.),acos(clamp(y,-1.,1.))/3.14159265);
+ float cn=texture2D(cloudTex,cloudUV).r*.7+texture2D(cloudTex,cloudUV*vec2(3.,2.)+vec2(cloudTime*.0013,0.)).r*.3;
+ float cv=max(cover,cirrus);float lo=mix(.5,.14,cv);float clouds=smoothstep(lo,lo+mix(.16,.38,cv),cn)*smoothstep(0.,.2,y);
+ clouds=max(clouds,cover*cover*smoothstep(-.04,.14,y)*.9);
+ float thick=smoothstep(lo,lo+.45,cn);
+ vec3 dayC=mix(vec3(.96,.96,.98),vec3(.6,.63,.68),thick*cover);dayC=mix(dayC,vec3(.24,.26,.3),storm*(.45+.55*thick));
+ vec3 cloudColor=mix(vec3(.06,.07,.1)+vec3(.05,.035,.02)*cover,dayC,1.-night);
+ cloudColor=mix(cloudColor,duskB*.42+vec3(.04,.04,.07),clamp(glow*.6*(1.-az),0.,.8)); // shaded undersides away from the sun
+ cloudColor=mix(cloudColor,cloudLit*(1.-.5*night),clamp(glow*(.3+.7*az*az)*(1.-thick*cover*.85),0.,1.));
+ cloudColor+=pow(s,6.)*glow*duskA*.55*(1.-thick);
+ col=mix(col,cloudColor,clouds*.9);
+ vec3 sunC=mix(vec3(1.,.85,.6),duskA*1.15+.1,clamp(tw*1.2,0.,1.));
+ col+=sunC*(pow(s,900.)*5.+pow(s,24.)*.35)*(1.-night)*(1.-clouds*.9)*(1.-cover*.8);
+ float ms=max(dot(d,-sunDir),0.);col+=vec3(.75,.85,1.)*pow(ms,1400.)*3.*night*(1.-clouds);
  vec3 q=floor(d*260.);float st=step(.9972,h3(q))*smoothstep(.02,.25,y)*night*(1.-clouds);col+=vec3(st);
+ col+=vec3(.75,.8,1.)*flash*(.3+.7*clouds)*(.4+.6*clamp(y,0.,1.));
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
  #include <encodings_fragment>
@@ -642,6 +661,7 @@ function skyUpdate(clock){
  sun.intensity=moon?.42:1.75*sstep(-.02,.2,el)+.05; // NIGHT_LIGHTS_V1: darker moonlight so the city lights read
  hemi.intensity=.36+.56*day;hemi.color.copy(SK.hor).lerp(C_.setRGB(.85,.95,1),day*.5);hemi.groundColor.setRGB(.35,.38,.3).multiplyScalar(.55+.45*day);
  renderer.toneMappingExposure=1.08-.08*day;
+ if(window.VCWeather)VCWeather.sky({SK,skyU,sun,hemi,fog:scene.fog,renderer}); // WEATHER_V2: clouds, rain, fog and the day's sunset
 }
 
 // ---------- water ----------
@@ -4540,7 +4560,9 @@ const audio=(()=>{let ctx=null,eng=null,engG=null,sir=null,sirG=null,master=null
     set(v,p){const n=ctx.currentTime;vol.gain.setTargetAtTime(v,n,.05);if(pan)pan.pan.setTargetAtTime(p,n,.05)}}},boom(){A.noise(1.3,.9,500)},door(){A.noise(.12,.25,900)},punch(){A.noise(.1,.4,700)},cash(){if(!ctx)return;const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=1200;g.gain.setValueAtTime(.12,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.18);o.connect(g);g.connect(master);o.start();o.stop(ctx.currentTime+.2)},
   beep(f=880){if(!ctx)return;const o=ctx.createOscillator(),g=ctx.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.07,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.15);o.connect(g);g.connect(master);o.start();o.stop(ctx.currentTime+.17)},
   jingle(good){if(!ctx)return;const notes=good?[72,76,79,84]:[64,61,57];notes.forEach((n,i)=>{const t=ctx.currentTime+i*(good?.12:.2);const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();o.type=good?'triangle':'sawtooth';o.frequency.value=mt(n);f.type='lowpass';f.frequency.value=good?4000:1200;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(good?.12:.07,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+(good?.5:.45));o.connect(f);f.connect(g);g.connect(master);o.start(t);o.stop(t+.6)})},
-  thunder(){A.noise(3,.9,140);A.noise(.5,.5,900)},
+  thunder(v=1){A.noise(3,.9*v,140);A.noise(.5,.5*v,900)},
+  // steady rain hiss (WEATHER_V2): looped filtered noise, l = 0..1
+  rain(l){if(!ctx)return;if(!A._rg){A._rg=ctx.createGain();A._rg.gain.value=0;const s=ctx.createBufferSource();s.buffer=noiseBuf;s.loop=true;const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=650;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=5200;s.connect(hp);hp.connect(lp);lp.connect(A._rg);A._rg.connect(master);s.start()}A._rg.gain.setTargetAtTime(Math.min(1,l)*.11,ctx.currentTime,.4)},
   heli(l){if(!ctx||!heliG)return;heliG.gain.setTargetAtTime(l*.22,ctx.currentTime,.2)},
   ST:STATIONS,
   setStation(i){stIdx=i},
@@ -5524,7 +5546,7 @@ function buildGivers(){for(const m of MISSIONS){if(!m.giver)continue;const g=new
 function refreshGivers(){for(const q of givers)q.g.visible=!pl.missions[q.m.id]&&pl.rep>=(q.m.req||0)}
 // ================= SAVE / LOAD =================
 const SAVEKEY='leonida3d_save_v2';
-function saveGame(manual){try{const c=G.ownedCar&&!G.ownedCar.dead?G.ownedCar:null;const data={v:2,t:Date.now(),clock:G.clock,mapMarks:G.mapMarks||[],pl:{liquor:window.VCLiquor.snapshot(),x:pl.inside?pl.inside.door.ret.x:pl.x,z:pl.inside?pl.inside.door.ret.z:pl.z,h:pl.h,hp:pl.hp,armor:pl.armor,cash:pl.cash,rep:pl.rep,jewelry:pl.jewelry,medkits:pl.medkits,weapon:pl.weapon,weapons:pl.weapons,ammo:pl.ammo,shirt:pl.shirt,pants:pl.pants,missions:pl.missions,stats:pl.stats,rel:pl.rel,char:pl.char,garage:pl.garage,props:pl.props,stashes:pl.stashes,best:pl.best,medals:pl.medals,profScore:pl.profScore,wanted:pl.wanted,crime:pl.crime,heat:pl.heat},weather:{mode:WX.mode,rain:WX.rain,next:WX.next},work:G.work||null,workCooldown:Math.max(0,(G.workCooldown||0)-G.time),robberyCooldowns:remainingRobberyCooldowns(),missionId:MS.active?MS.active.id:null,batt:G.batt,station:G.station,
+function saveGame(manual){try{const c=G.ownedCar&&!G.ownedCar.dead?G.ownedCar:null;const data={v:2,t:Date.now(),clock:G.clock,mapMarks:G.mapMarks||[],pl:{liquor:window.VCLiquor.snapshot(),x:pl.inside?pl.inside.door.ret.x:pl.x,z:pl.inside?pl.inside.door.ret.z:pl.z,h:pl.h,hp:pl.hp,armor:pl.armor,cash:pl.cash,rep:pl.rep,jewelry:pl.jewelry,medkits:pl.medkits,weapon:pl.weapon,weapons:pl.weapons,ammo:pl.ammo,shirt:pl.shirt,pants:pl.pants,missions:pl.missions,stats:pl.stats,rel:pl.rel,char:pl.char,garage:pl.garage,props:pl.props,stashes:pl.stashes,best:pl.best,medals:pl.medals,profScore:pl.profScore,wanted:pl.wanted,crime:pl.crime,heat:pl.heat},weather:{mode:WX.mode,rain:WX.rain,next:WX.next,cloud:WX.cloud,day:WX.day},work:G.work||null,workCooldown:Math.max(0,(G.workCooldown||0)-G.time),robberyCooldowns:remainingRobberyCooldowns(),missionId:MS.active?MS.active.id:null,batt:G.batt,station:G.station,
   expresswayY:pl.inside?null:storedDeckHeight(pl),car:c?{tk:c.tk,color:c.color,x:c.x,z:c.z,h:c.h,hp:c.hp,fuel:c.fuel,up:c.up||null,gid:c.gid||null,in:pl.car===c,expresswayY:storedDeckHeight(c)}:null};localStorage.setItem(SAVEKEY,JSON.stringify(data));if(manual)toast('Game saved');return true}catch(e){if(manual)toast('Could not save (storage blocked)');return false}}
 function storedDeckHeight(o){const hit=G.cityExpressways?.find(o.x,o.z,o.y+.65);return hit&&Math.abs(hit.y-o.y)<1.8&&hit.y>heightAt(o.x,o.z)+.12?hit.y:null;}
 function readSave(){try{const s=localStorage.getItem(SAVEKEY);if(!s)return null;const d=JSON.parse(s);return d&&d.v===2?d:null}catch(e){return null}}
@@ -5537,7 +5559,7 @@ function applySave(d){
  if(Number.isFinite(d.expresswayY))pl.y=travelGround(pl.x,pl.z,d.expresswayY);
  if(d.car){const c=spawnCar(d.car.tk,d.car.x,d.car.z,d.car.h,'parked',d.car.color);c.up=d.car.up||null;c.gid=d.car.gid||null;if(c.gid)c.keep=true;c.hp=d.car.hp;c.fuel=clamp(d.car.fuel??100,0,100);c.owned=true;G.ownedCar=c;if(Number.isFinite(d.car.expresswayY)){c.y=travelGround(c.x,c.z,d.car.expresswayY);c.place()}if(d.car.in)enterCar(c)}
  camInit=false;camYaw=pl.h+Math.PI;refreshGivers();afterLoadReset();G.hudDirty=true;$('#goal').classList.remove('on');restoreRobberyCooldowns(d.robberyCooldowns);cancelMugging();G.workCooldown=G.time+Math.min(300,d.workCooldown||0);restoreWork(d.work);
- if(d.weather&&['clear','rain','storm','fog'].includes(d.weather.mode)){WX.mode=d.weather.mode;WX.rain=clamp(d.weather.rain||0,0,1);WX.next=Math.max(1,d.weather.next||40)}
+ if(d.weather&&['clear','cloudy','rain','storm','fog'].includes(d.weather.mode)){WX.mode=d.weather.mode;WX.rain=clamp(d.weather.rain||0,0,1);WX.next=Math.max(1,d.weather.next||40);if(window.VCWeather){const S=VCWeather.state;S.rain=WX.rain;S.cloud=clamp(d.weather.cloud??S.cloud,0,1);S.day=d.weather.day|0}}
  const pending=MISSIONS.find(m=>m.id===d.missionId);if(pending){endWork();startMission(pending);toast('Saved mission restarted from the beginning',3500)}
 }
 function newGame(){
@@ -5779,6 +5801,7 @@ G.time=0;G.clock=8;G.state='menu';let autoT=0,skyT=0,envT=0,shadowSnap=new T.Vec
 const WX={mode:'clear',t:0,rain:0,next:40+Math.random()*80};
 const rainDrops=[];
 function initRain(){
+  if(window.VCWeather){VCWeather.init({T,scene,camera,G,WX,SK,skyU,pl,audio,heightAt,WL,toast,$});return} // WEATHER_V2
   const geo=new T.BufferGeometry(),N=800,pos=new Float32Array(N*3);
   for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*120;pos[i*3+1]=Math.random()*40;pos[i*3+2]=(Math.random()-.5)*120}
   geo.setAttribute('position',new T.BufferAttribute(pos,3));
@@ -5786,6 +5809,7 @@ function initRain(){
   G.rainPts=new T.Points(geo,mat);G.rainPts.frustumCulled=false;scene.add(G.rainPts);
 }
 function updateWeather(dt){
+  if(window.VCWeather){VCWeather.update(dt);skyU.flash.value=G.lightning||0;return} // WEATHER_V2
   WX.t+=dt;WX.next-=dt;
   if(WX.next<=0){
     const r=Math.random();
@@ -5833,7 +5857,7 @@ function updateGators(dt){
  }}
 function showPrompt(t){if(t!==lastPrompt){lastPrompt=t;promptEl.textContent=t;promptEl.style.display=t?'block':'none'}}
 function simulate(dt){updateWaypoint();updateBreakin(dt);updateFlightHud();updateAlarms();updateRedLights();
- G.time+=dt;updateEconomy(dt);G.clock=(G.clock+dt*.06)%24;
+ G.time+=dt;updateEconomy(dt);G.clock=(G.clock+dt*.06*(window.VCWeather?VCWeather.clockRate():1))%24; // sunsets last a little longer (WEATHER_V2)
  const play=G.state==='play'&&pl.alive;
  if(!pl.inside){
   // player control
@@ -6680,8 +6704,8 @@ async function boot(){
     <button class="alt" id="phPBack">Back</button>`;
    $('#phPBack').onclick=back;return}
   if(app==='weather'){
-   const label={clear:'Clear skies',rain:'Rain',storm:'Tropical storm',fog:'Coastal fog'}[WX.mode]||WX.mode;
-   panel.innerHTML=`<h4>🌤 WEATHER</h4><div class="ph-msg"><b>${label}</b><br>Rain intensity: ${Math.round(WX.rain*100)}%<br>Next change in ~${Math.ceil(WX.next)}s</div>
+   const label={clear:'Clear skies',cloudy:'Cloudy',rain:'Rain',storm:'Tropical storm',fog:'Coastal fog'}[WX.mode]||WX.mode;
+   panel.innerHTML=`<h4>🌤 WEATHER</h4><div class="ph-msg"><b>${label}</b><br>Cloud cover: ${Math.round((WX.cloud||0)*100)}%<br>Rain intensity: ${Math.round(WX.rain*100)}%<br>Next change in ~${Math.ceil(WX.next)}s${WX.sunset?`<br>${G.clock<12?'Sunrise':'Sunset'} today: ${WX.sunset}`:''}</div>
     <button class="alt" id="phWeBack">Back</button>`;
    $('#phWeBack').onclick=back;return}
   if(app==='save'){
@@ -7090,7 +7114,7 @@ const DEVAPI={
  drive(tk='sports'){if(pl.car)ejectPlayer&&ejectPlayer();const c=DEVAPI.spawn(tk);if(typeof c==='string')return c;enterCar(c);return c},
  teleport(x,z){if(pl.car){const c=pl.car;c.x=x;c.z=z;c.vx=c.vz=0;c.y=heightAt(x,z);c.place()}else{pl.x=x;pl.z=z;pl.y=heightAt(x,z)}camInit=false},
  where:()=>({x:+pl.x.toFixed(1),z:+pl.z.toFixed(1),car:pl.car?pl.car.tk:null}),
- weather(m='clear'){if(!['clear','rain','storm','fog'].includes(m))return'clear | rain | storm | fog';WX.mode=m;WX.next=1e9;const el=$('#weather');if(el){el.style.display=m==='clear'?'none':'block';el.textContent={rain:'🌧 Rain',storm:'⛈ Tropical Storm',fog:'🌫 Fog'}[m]||''}return m},
+ weather(m='clear'){if(!['clear','cloudy','rain','storm','fog'].includes(m))return'clear | cloudy | rain | storm | fog';if(window.VCWeather){VCWeather.set(m);return m}WX.mode=m;WX.next=1e9;const el=$('#weather');if(el){el.style.display=m==='clear'?'none':'block';el.textContent={rain:'🌧 Rain',storm:'⛈ Tropical Storm',fog:'🌫 Fog'}[m]||''}return m},
  time(h=12){G.clock=((+h%24)+24)%24;return G.clock},
  quality(q=3){setQuality(clamp(q|0,0,3));return G.quality},
  perf(on=!DEV.perf){DEV.perf=!!on;DEV.frames=[];DEV.cpu=[];if(DEV.perfEl)DEV.perfEl.hidden=!DEV.perf;return DEV.perf},
