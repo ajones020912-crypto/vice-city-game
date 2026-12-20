@@ -35,6 +35,7 @@ public static class ViceCityBootstrap
         var cam = Camera.main != null ? Camera.main : new GameObject("Main Camera").AddComponent<Camera>();
         cam.tag = "MainCamera";
         var follow = cam.gameObject.AddComponent<FollowCamera>();
+        if (!GameState.Lite) cam.gameObject.AddComponent<PlanarReflection>();   // REFLECTIONS_V1: city in the sea and wet streets
         follow.target = player.transform;
 
         var vehicles = new GameObject("Vehicles").AddComponent<Vehicles>();
