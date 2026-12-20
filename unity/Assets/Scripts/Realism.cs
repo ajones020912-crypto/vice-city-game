@@ -128,6 +128,9 @@ public class Realism : MonoBehaviour
         sun.shadowStrength = .92f;
         QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
         QualitySettings.shadowDistance = 180;
+        // crisper near shadows: 4 cascades weighted toward the camera
+        QualitySettings.shadowCascades = 4;
+        QualitySettings.shadowCascade4Split = new Vector3(.067f, .2f, .467f);
 
         var skyShader = Shader.Find("ViceCity/SkyHDRI");
         if (skyShader)
@@ -170,7 +173,7 @@ public class Realism : MonoBehaviour
         if (cam)
         {
             var tm = cam.GetComponent<Tonemap>();
-            if (tm) { tm.exposure = .82f; tm.bloom = .05f; tm.threshold = 1.2f; tm.grade = 1; tm.vignette = .35f; }
+            if (tm) { tm.exposure = .82f; tm.bloom = .05f; tm.threshold = 1.2f; tm.grade = 1; tm.vignette = .35f; tm.sharpen = .5f; }
             tonemap = tm;
         }
         lit = true;
