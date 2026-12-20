@@ -20,7 +20,7 @@ public class Minimap : MonoBehaviour
     readonly HashSet<string> loading = new HashSet<string>();
     float range = 165;
     Vector2? northAt; GUIStyle northStyle;
-    GUIStyle head, foot, footR;
+    GUIStyle head, foot, footR, evadeStyle;
 
     void Start()
     {
@@ -89,7 +89,7 @@ public class Minimap : MonoBehaviour
 
     static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out var c); return c; }
 
-    RenderTexture rt; Texture2D dot;
+    RenderTexture rt; Texture2D dot, zoneFill, zoneRing;
     static Texture2D Disc(int S, bool hollow)
     {
         var t = new Texture2D(S, S, TextureFormat.RGBA32, false); var px = new Color[S * S]; float c = (S - 1) / 2f, R = S / 2f - 1;
@@ -110,7 +110,7 @@ public class Minimap : MonoBehaviour
             head = new GUIStyle(GUI.skin.label) { fontSize = 10, fontStyle = FontStyle.Bold, padding = new RectOffset() }; head.normal.textColor = C("#a6bac7");
             foot = new GUIStyle(head); foot.normal.textColor = C("#e7f1f6");
             footR = new GUIStyle(head) { alignment = TextAnchor.UpperRight, fontStyle = FontStyle.Normal }; footR.normal.textColor = C("#9db3c1");
-            dot = Disc(32, false);
+            dot = Disc(32, false); zoneFill = Disc(128, false); zoneRing = Disc(128, true);
         }
         float target = inCar ? 230 + Mathf.Min(170, speed * 3.2f) : 165;
         if (fixedRange > 0) range = fixedRange;
@@ -133,6 +133,15 @@ public class Minimap : MonoBehaviour
         {
             if (Event.current.type == EventType.Repaint) { GUI.color = C("#0c1824"); GUI.DrawTexture(R, white); GUI.color = Color.white; }
             GUI.Label(new Rect(R.x + 12, R.y + 9, 150, 14), GameState.wanted > 0 ? "WANTED " + GameState.wanted : "LOCAL MAP", head);
+            // evade bar: yellow inside the search zone, green once you're out of it
+            if (GameState.wanted > 0 && GameState.lastSeen.HasValue && GameState.sightT >= 2.5f && Event.current.type == EventType.Repaint)
+            {
+                float k = Mathf.Clamp01(GameState.sightT / Mathf.Max(1, GameState.evadeNeed)); var bar = new Rect(R.x + 84, R.y + 9, 120, 12);
+                GUI.color = new Color(1, 1, 1, .11f); GUI.DrawTexture(bar, white);
+                GUI.color = GameState.evadeOut ? C("#6be38f") : C("#ffcf5a"); GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * k, bar.height), white);
+                GUI.color = Color.white;
+                GUI.Label(bar, GameState.evadeOut ? "EVADING" : "SEARCH ZONE", evadeStyle ?? (evadeStyle = new GUIStyle(head) { alignment = TextAnchor.MiddleCenter, fontSize = 9, normal = { textColor = Color.white } }));
+            }
         }
         if (Event.current.type != EventType.Repaint) return;
 
@@ -183,6 +192,15 @@ public class Minimap : MonoBehaviour
             else if (q.x < -sz || q.y < -sz || q.x > Wd + sz || q.y > Hd + sz) return;
             Graphics.DrawTexture(new Rect(q.x - sz / 2 - 1.5f, q.y - sz / 2 - 1.5f, sz + 3, sz + 3), dot, new Rect(0, 0, 1, 1), 0, 0, 0, 0, new Color(0, 0, 0, .35f));
             Graphics.DrawTexture(new Rect(q.x - sz / 2, q.y - sz / 2, sz, sz), dot, new Rect(0, 0, 1, 1), 0, 0, 0, 0, c * .5f);
+        }
+        // POLICE_CHASE_V2: the search zone round your last sighting; dashed-looking blink red/blue while they've lost you
+        if (GameState.wanted > 0 && GameState.lastSeen.HasValue)
+        {
+            var zq = Pt(GameState.lastSeen.Value.x, GameState.lastSeen.Value.y); float zr = PoliceChase.Zone(GameState.wanted) * scale;
+            bool zHidden = GameState.sightT >= 2.5f, zBlink = Mathf.FloorToInt(Time.time * 2.5f) % 2 == 0;
+            var zr0 = new Rect(zq.x - zr, zq.y - zr, zr * 2, zr * 2);
+            Graphics.DrawTexture(zr0, zoneFill, new Rect(0, 0, 1, 1), 0, 0, 0, 0, new Color(1, .23f, .3f, zHidden ? .16f : .1f) * .5f);
+            Graphics.DrawTexture(zr0, zoneRing, new Rect(0, 0, 1, 1), 0, 0, 0, 0, (zHidden ? (zBlink ? new Color(1, .35f, .42f, .85f) : new Color(.35f, .55f, 1, .85f)) : new Color(.98f, .53f, .58f, .45f)) * .5f);
         }
         var I = Interiors.Instance;
         if (I != null && I.Ready) foreach (var d in I.doors) { ColorUtility.TryParseHtmlString(d.col, out var dc); Blip(d.x, d.z, dc, 6, false); }

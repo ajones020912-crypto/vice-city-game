@@ -4,6 +4,7 @@ using UnityEngine;
 // Side jobs for cash. Press J in a vehicle:
 //   taxi  -> TAXI: pick up fares at the kerb and drop them off before the meter runs out; streaks pay a bonus
 //   van   -> PARAMEDIC: race patients to the hospital
+//   police -> VIGILANTE: chase down fleeing suspects; wreck them or box them in (PoliceChase.Chase), pay rises per level
 //   other -> COURIER: three deliveries against the clock
 // Street races: drive into a cyan start ring (shown on the map) to race three AI drivers through checkpoints.
 // One ring + beam marks the current goal and shows on the minimap (Target). Game coordinates (Unity x = -game x).
@@ -14,7 +15,8 @@ public class SideJobs : MonoBehaviour
     public Vector2? Target { get; private set; }
     public Color TargetColor { get; private set; } = Color.yellow;
 
-    enum Job { None, Taxi, Paramedic, Courier, Race }
+    enum Job { None, Taxi, Paramedic, Courier, Race, Vigilante }
+    PoliceChase.Chase vChase; int vLvl, vCaught, vCash; float vGap;
     Job job; int stage; float timer, streak; int done, deliveriesLeft;
     Vector2 goal, from; GameObject ring; Material ringMat, beamMat; HumanRig fare; GameObject fareGo;
     string savedTitle, savedText;
@@ -82,6 +84,7 @@ public class SideJobs : MonoBehaviour
     void End(string msg)
     {
         if (!string.IsNullOrEmpty(msg)) GameState.Toast(msg);
+        if (vChase != null) { PoliceChase.Release(vChase); vChase = null; }
         job = Job.None; stage = 0; Target = null; ring.SetActive(false); racing = false;
         if (fareGo) Destroy(fareGo); fare = null;
         foreach (var r in racers) if (r != null && Vehicles.Instance) { r.keep = false; r.driver = null; Vehicles.Instance.Remove(r); }
@@ -109,7 +112,7 @@ public class SideJobs : MonoBehaviour
         {
             if (car != null && GameState.alive && !car.sim.t.boat)
             {
-                string kind = car.tk == "taxi" ? "taxi fares" : car.tk == "van" ? "paramedic runs" : "deliveries";
+                string kind = car.tk == "taxi" ? "taxi fares" : car.tk == "van" ? "paramedic runs" : IsCop(car) ? "vigilante: chase down criminals" : "deliveries";
                 Prompt = "[J] Start " + kind;
                 if (Input.GetKeyDown(KeyCode.J)) StartJob(car, p);
             }
@@ -121,7 +124,7 @@ public class SideJobs : MonoBehaviour
         }
         foreach (var g in startRings) g.SetActive(false);
         if (job != Job.Race && (car == null || !GameState.alive)) { End("Job over — you left the vehicle"); return; }
-        if (job != Job.Race && Input.GetKeyDown(KeyCode.J)) { End("You clocked off"); return; }
+        if (job != Job.Race && Input.GetKeyDown(KeyCode.J)) { End(job == Job.Vigilante ? VigSummary() : "You clocked off"); return; }
         ring.transform.GetChild(0).localRotation *= Quaternion.Euler(0, 60 * dt, 0);
         float d = Vector2.Distance(p, goal), spd = car != null ? car.sim.Speed : 0;
 
@@ -178,11 +181,44 @@ public class SideJobs : MonoBehaviour
                 break;
 
             case Job.Race: RaceUpdate(p, car, dt); break;
+            case Job.Vigilante: VigilanteUpdate(p, car, dt); break;
         }
+    }
+
+    // ---- POLICE_CHASE_V2: Vigilante (same rules as index.html: $250 x level, +$1000 every fifth level)
+    static bool IsCop(CarController c) => c != null && (c.tk == "police" || c.tk == "airportPolice");
+    string VigSummary() => "Vigilante ended: " + vCaught + " criminal" + (vCaught == 1 ? "" : "s") + " stopped, $" + vCash.ToString("N0") + " earned";
+    void VigilanteUpdate(Vector2 p, CarController car, float dt)
+    {
+        if (!IsCop(car) || car.dead) { End(VigSummary()); return; }
+        if (vChase == null)
+        {
+            Target = null; vGap -= dt; if (vGap > 0) return;
+            vChase = PoliceChase.StartChase(80 + vLvl * 10, "Stop the suspect! Wreck their car or box it in.");
+            if (vChase == null) { vGap = 2; return; }
+            if (savedTitle == null) { savedTitle = GameState.objTitle ?? ""; savedText = GameState.objText ?? ""; }
+            GameState.Toast("Dispatch: suspect vehicle fleeing nearby. Level " + vLvl, 2600); return;
+        }
+        if (vChase.car != null) { Target = new Vector2(vChase.car.sim.x, vChase.car.sim.z); TargetColor = new Color(1, .23f, .23f); }
+        var r = PoliceChase.UpdateChase(vChase, dt, p, car, "VIGILANTE · LEVEL " + vLvl);
+        if (r == null) return;
+        if (r == "won")
+        {
+            int pay = 250 * vLvl + (vLvl % 5 == 0 ? 1000 : 0); GameState.cash += pay; vCash += pay; vCaught++;
+            GameState.ShowBanner("SUSPECT STOPPED", "$" + pay.ToString("N0") + (vLvl % 5 == 0 ? "  ·  LEVEL " + vLvl + " BONUS" : ""), new Color(.35f, .63f, 1f), 2200);
+            GameState.AddRep(2); vLvl++; vChase = null; vGap = 4; return;
+        }
+        PoliceChase.Release(vChase); vChase = null; End("Vigilante failed: " + r + ". " + VigSummary());
     }
 
     void StartJob(CarController car, Vector2 p)
     {
+        if (IsCop(car))
+        {
+            if (GameState.wanted > 0) { GameState.Toast("Lose your wanted level first", 2200); return; }
+            job = Job.Vigilante; vLvl = 1; vCaught = 0; vCash = 0; vGap = 1.5f; vChase = null;
+            GameState.ShowBanner("VIGILANTE", "Chase down criminals in your cruiser · J to stop", new Color(.35f, .63f, 1f), 2600); return;
+        }
         job = car.tk == "taxi" ? Job.Taxi : car.tk == "van" ? Job.Paramedic : Job.Courier;
         streak = 0; done = 0;
         if (job == Job.Courier)
