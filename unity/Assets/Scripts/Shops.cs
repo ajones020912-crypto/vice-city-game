@@ -133,6 +133,60 @@ public class Shops : MonoBehaviour
                 a.Add(new Item { n = "Entry", p = 15, d = "Enter The Afterglow music venue", f = () => GameState.Toast("Welcome to The Afterglow") });
                 a.Add(new Item { n = "Dance floor session", p = 0, d = "Join the music and earn a little reputation", btn = "Dance", f = () => { float left = danceAt + 120 - Time.time; if (left > 0) { GameState.Toast("You danced recently. Rep available again in " + Mathf.CeilToInt(left) + "s"); return; } danceAt = Time.time; GameState.AddRep(2); GameState.Toast("Dance session complete · +2 reputation"); } });
                 break;
+            // MORE_INTERIORS_V1 (js/more-interiors.js): bank, hotel, mansion, studio, arcade; plus the police station and hospital rooms
+            case "bank":
+            {
+                int b = BankBalance; string why = Interiors.Instance ? Interiors.Instance.CanHeist() : "Go inside a bank first.";
+                a.Add(new Item { n = "Account balance", p = 0, btn = "$" + b.ToString("N0"), stay = true, d = "Hospital and bail fees come out of your pocket, never your account", f = () => GameState.Toast("Balance: $" + b.ToString("N0")) });
+                a.Add(new Item { n = "Deposit all cash", p = 0, btn = "Deposit", locked = GameState.cash < 1, d = "Put $" + GameState.cash.ToString("N0") + " into your account", f = () => { GameState.Toast("Deposited $" + GameState.cash.ToString("N0")); BankBalance = b + GameState.cash; GameState.cash = 0; } });
+                a.Add(new Item { n = "Withdraw $500", p = 0, btn = "Withdraw", locked = b < 500, d = "Take $500 out", f = () => { BankBalance = b - 500; GameState.cash += 500; } });
+                a.Add(new Item { n = "Withdraw everything", p = 0, btn = "Withdraw", locked = b < 1, d = "Take all $" + b.ToString("N0") + " out", f = () => { GameState.cash += b; BankBalance = 0; } });
+                a.Add(new Item { n = "Rob the bank", p = 0, btn = why != "" ? "Unavailable" : "Start hold-up", locked = why != "", d = why != "" ? why : "Hold the line for 8 seconds · $2,500+ · at least 4 wanted stars", f = () => Interiors.Instance.StartRobbery() });
+                break;
+            }
+            case "hotel":
+                a.Add(new Item { n = "Book a room for the night", p = 80, d = "Sleep until 07:00 · full health · wanted cleared · game saved", f = () => { GameState.hp = 100; GameState.clock = 7; GameState.ClearWanted(); SaveGame.Save(true); GameState.Toast("Good morning from the Ocean Breeze. Game saved."); } });
+                a.Add(new Item { n = "Room service", p = 20, d = "Club sandwich and fresh juice · +40 health", f = () => { Heal(40); GameState.Toast("Room service delivered"); } });
+                a.Add(new Item { n = "Spa and massage", p = 45, d = "Armor +30 and +1 reputation", f = () => { GameState.armor = Mathf.Min(100, GameState.armor + 30); GameState.AddRep(1); GameState.Toast("You feel brand new"); } });
+                a.Add(new Item { n = "Ask the concierge", p = 0, btn = "Ask", stay = true, d = "Local tips", f = () => GameState.Toast(Tips[UnityEngine.Random.Range(0, Tips.Length)], 3400) });
+                break;
+            case "mansion":
+                if (!MansionOwned)
+                {
+                    bool lk = GameState.rep < 25;
+                    a.Add(new Item { n = "Buy Coral Gables Estate", p = 30000, locked = lk, d = lk ? "The owner only sells to someone with 25 reputation" : "Your own mansion: save, sleep, armor and parties", f = () => { MansionOwned = true; GameState.ShowBanner("ESTATE ACQUIRED", "Coral Gables Estate is yours", new Color(.95f, .77f, .43f)); GameState.AddRep(10); } });
+                    a.Add(new Item { n = "Look around", p = 0, btn = "Look", stay = true, d = "Two storeys, a fountain and a balcony over the hall", f = () => GameState.Toast("Butler: Take your time. The estate is $30,000.") });
+                }
+                else
+                {
+                    a.Add(new Item { n = "Save game", p = 0, d = "Write progress to this browser", stay = true, f = () => SaveGame.Save(true) });
+                    a.Add(new Item { n = "Sleep until morning", p = 0, d = "Full health · wanted cleared", f = () => { GameState.hp = 100; GameState.clock = 7; GameState.ClearWanted(); GameState.Toast("You slept like a king. Wanted level cleared."); } });
+                    a.Add(new Item { n = "Gear up from the armory", p = 0, d = "Armor to 100", stay = true, f = () => { GameState.armor = 100; GameState.Toast("Armor topped up"); } });
+                    a.Add(new Item { n = "Throw a pool party", p = 500, d = "+10 reputation · once every 5 minutes", locked = GameState.time - partyAt < 300, f = () => { partyAt = GameState.time; GameState.AddRep(10); GameState.Toast("The whole city came. +10 reputation", 2600); } });
+                }
+                break;
+            case "studio":
+            {
+                bool busy = GameState.time - sessionAt < 120;
+                a.Add(new Item { n = "Book a session", p = 50, locked = busy, d = "Lay down some vocals · +3 reputation · once every 2 minutes", f = () => { sessionAt = GameState.time; GameState.AddRep(3); GameState.Toast("Session in the can · +3 reputation"); } });
+                a.Add(new Item { n = "Cut a single", p = 400, locked = busy, d = "Press it and send it to the radio. It might be a hit (up to $1,500)", f = () => { sessionAt = GameState.time; float r = UnityEngine.Random.value; int pay = r < .25f ? 1500 : r < .6f ? 600 : r < .85f ? 250 : 0; GameState.cash += pay; GameState.AddRep(pay > 0 ? 4 : 1); GameState.Toast(pay >= 1500 ? "Number one! +$1,500" : pay > 0 ? "It charted · +$" + pay : "Nobody played it. Next time.", 2800); } });
+                a.Add(new Item { n = "Listen to the playback", p = 0, btn = "Listen", stay = true, d = "Hear the latest mix in the control room", f = () => GameState.Toast("The engineer turns it up. Sounds like a hit.") });
+                break;
+            }
+            case "arcade":
+                a.Add(new Item { n = "Play a round", p = 2, d = "Win prize tickets worth up to $10", f = () => { int w = UnityEngine.Random.Range(0, 11); GameState.cash += w; GameState.Toast(w > 0 ? "You won " + w * 10 + " tickets · +$" + w : "Game over. Insert coin."); } });
+                a.Add(new Item { n = "Beat the high score", p = 5, locked = GameState.time - scoreAt < 90, d = "+2 reputation if you top the board · once every 90 seconds", f = () => { scoreAt = GameState.time; if (UnityEngine.Random.value < .6f) { GameState.AddRep(2); GameState.Toast("NEW HIGH SCORE · +2 reputation"); } else GameState.Toast("So close. 2nd place."); } });
+                a.Add(new Item { n = "Claw machine", p = 3, d = "Grab a prize: maybe a first-aid kit or armor", f = () => { float r = UnityEngine.Random.value; if (r < .2f) { GameState.medkits++; GameState.Toast("You grabbed a first-aid kit!"); } else if (r < .35f) { GameState.armor = Mathf.Min(100, GameState.armor + 15); GameState.Toast("You grabbed a vest patch · armor +15"); } else GameState.Toast("The claw dropped it."); } });
+                a.Add(new Item { n = "Snack bar", p = 4, d = "Nachos and a slushie · +8 health", f = () => Heal(8) });
+                break;
+            case "police":
+                a.Add(new Item { n = "Talk to the desk officer", p = 0, btn = "Talk", stay = true, d = "Reception is open. Holding cells stay locked.", f = () => GameState.Toast("Desk officer: Reception is open. Holding cells remain secured.") });
+                a.Add(new Item { n = "Pay outstanding fines", p = 250, locked = GameState.wanted == 0 || GameState.wanted > 2, d = GameState.wanted > 2 ? "Too hot for that. Lose the police first." : "Clears 1 or 2 wanted stars", f = () => { GameState.ClearWanted(); GameState.Toast("Fines paid. You're free to go."); } });
+                break;
+            case "hospital":
+                a.Add(new Item { n = "Full medical treatment", p = 150, locked = GameState.hp >= 100, d = "Restore health to 100", f = () => { GameState.hp = 100; GameState.Toast("Treatment complete · health fully restored"); } });
+                a.Add(new Item { n = "First-aid kit", p = 45, d = "Add one first-aid kit to your inventory", f = () => { GameState.medkits++; GameState.Toast("First-aid kit added · " + GameState.medkits + " in inventory"); } });
+                break;
             case "liquor":
                 a.Add(new Item { n = "Bottled water", p = 2, d = "+3 health", f = () => Heal(3) });
                 a.Add(new Item { n = "Energy drink", p = 4, d = "+6 health", f = () => Heal(6) });
@@ -150,6 +204,11 @@ public class Shops : MonoBehaviour
         return a;
     }
     static float danceAt = -1e9f;
+    static float partyAt = -1e9f, sessionAt = -1e9f, scoreAt = -1e9f;
+    static readonly string[] Tips = { "Banks keep the vault open till late, if you are asking.", "The arcade by the bay has a new high score to beat.", "Neon Wave Studios is looking for new voices.", "The estate in Coral Gables is for sale, they say." };
+    // bank account and the estate are kept in their own save slot, like Properties
+    public static int BankBalance { get => PlayerPrefs.GetInt("vc_unity_bank_v1", 0); set { PlayerPrefs.SetInt("vc_unity_bank_v1", Mathf.Max(0, value)); PlayerPrefs.Save(); } }
+    public static bool MansionOwned { get => PlayerPrefs.GetInt("vc_unity_mansion_v1", 0) == 1; set { PlayerPrefs.SetInt("vc_unity_mansion_v1", value ? 1 : 0); PlayerPrefs.Save(); } }
 
     static Color C(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
     static Texture2D Solid(Color c) { var t = new Texture2D(1, 1); t.SetPixel(0, 0, c); t.Apply(); return t; }

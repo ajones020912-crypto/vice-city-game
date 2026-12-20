@@ -126,6 +126,19 @@ public static class HumanModels
     public static Look CopLook() => new Look { skin = P(SKIN), shirt = 0x1b2a4d, pants = 0x141a2a, hair = 0x1d1410, cap = 0x101830, shoe = 0x101010, style = "police", role = "police officer", design = "officer" };
     public static Look GangLook() => new Look { skin = P(SKIN), shirt = 0x6a2fb3, pants = 0x1a1a22, hair = 0x1d1410, cap = 0x6a2fb3, glasses = Random.value < .6f, shoe = 0x101010, style = "gang", role = "gang member", design = "harbor" };
 
+    // the Tidewater cast (StoryMissions.cs), matching the browser game's designs in js/story.js as closely as the ped models allow
+    public static Look StoryLook(string who)
+    {
+        switch (who)
+        {
+            case "Marisol": return new Look { skin = 0xa8704a, shirt = 0xff5fa2, pants = 0xf1ece4, hair = 0x1a0f0a, shoe = 0xf6f6f6, style = "female", longHair = true, glasses = true, role = "crew boss", design = "jogger" };
+            case "Deke": return new Look { skin = 0x6b4226, shirt = 0x34506e, pants = 0x4a4a3c, hair = 0x120c08, shoe = 0x4b3a2a, style = "casual", role = "getaway driver", design = "fisherman" };
+            case "Pim": return new Look { skin = 0xf0c8a0, shirt = 0x2f4a28, pants = 0x2b2f3a, hair = 0x8a3b22, shoe = 0x9be35a, style = "casual", role = "hacker", design = "tourist" };
+            case "Silas Crane": return new Look { skin = 0xe6c2a0, shirt = 0xf4f1ea, pants = 0xf4f1ea, hair = 0xd8d8d8, shoe = 0xd9c6a0, style = "business", glasses = true, role = "syndicate boss", design = "office" };
+        }
+        return null;
+    }
+
     static readonly Dictionary<string, string> PedDesigns = new Dictionary<string, string> { ["beach"] = "tourist", ["female"] = "jogger", ["business"] = "office", ["police"] = "officer", ["gang"] = "harbor" };
     public static string DesignFor(string style) => PedDesigns.TryGetValue(style, out var d) ? d : P(new[] { "tourist", "office", "jogger", "fisherman" });
 
