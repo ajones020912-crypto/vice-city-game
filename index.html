@@ -318,6 +318,7 @@ small{color:#b9cce0}
     <div class="ph-app" data-app="texts"><span class="ico">💬</span>Texts</div>
     <div class="ph-app" data-app="profile"><span class="ico">👤</span>Profile</div>
     <div class="ph-app" data-app="weather"><span class="ico">🌤</span>Weather</div>
+    <div class="ph-app" data-app="waypoint"><span class="ico">📍</span>Waypoint</div>
     <div class="ph-app" data-app="jobs"><span class="ico">💼</span>Jobs</div>
     <div class="ph-app" data-app="camera"><span class="ico">📷</span>Camera</div>
     <div class="ph-app" data-app="gallery"><span class="ico">🖼️</span>Gallery</div>
@@ -7086,6 +7087,18 @@ async function boot(){
    panel.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{G.station=+b.dataset.st;audio.setStation(G.station);showRadioName();phoneOpenApp('radio')});
    $('#phRadBack').onclick=back;return}
   if(app==='jobs'){renderJobsApp(panel,back);return}
+  // PHONE_WAYPOINT_V1: set/clear the waypoint (shown on the minimap + full map) from the phone
+  if(app==='waypoint'){
+   const w=G.waypoint,dist=w?Math.round(Math.hypot(pl.x-w.x,pl.z-w.z)):0;
+   const pins=(G.mapMarks||[]).slice(0,6),gv=givers.filter(q=>q.g.visible).slice(0,3);
+   panel.innerHTML=`<h4>📍 WAYPOINT</h4><div class="ph-msg">${w?`Waypoint set · ${dist} m away. It shows on the minimap and map.`:'No waypoint set. Pick a spot to show it on the minimap.'}</div>
+    <button id="phWpHere">Mark my location</button>`+gv.map((q,i)=>`<button class="alt" data-wg="${i}">Job giver ${i+1}</button>`).join('')+pins.map((m,i)=>`<button class="alt" data-wm="${i}">📍 ${m.name||'Pin'}</button>`).join('')+(w?`<button class="alt" id="phWpClear">Clear waypoint</button>`:'')+`<button class="alt" id="phWpBack">Back</button>`;
+   const set=(x,z,t)=>{setWaypoint({x,z});toast('📍 '+t,1400);phoneOpenApp('waypoint')};
+   $('#phWpHere').onclick=()=>set(pl.x,pl.z,'Waypoint set here');
+   panel.querySelectorAll('[data-wg]').forEach(b=>b.onclick=()=>{const q=gv[+b.dataset.wg];set(q.m.giver[0],q.m.giver[1],'Waypoint set')});
+   panel.querySelectorAll('[data-wm]').forEach(b=>b.onclick=()=>{const m=pins[+b.dataset.wm];set(m.x,m.z,'Waypoint set')});
+   const cl=$('#phWpClear');if(cl)cl.onclick=()=>{setWaypoint(null);toast('📍 Waypoint cleared',1200);phoneOpenApp('waypoint')};
+   $('#phWpBack').onclick=back;return}
   // PHONE_HANDSET_V1: Camera / Gallery / Settings live in js/phone-handset.js; the photo is the frame you're looking at
   if((app==='camera'||app==='gallery'||app==='settings')&&window.VCPhoneCam){
    const o={back,toast:(t,d)=>toast(t,d),capture:cb=>{try{renderFrame();cb(renderer.domElement.toDataURL('image/jpeg',.9))}catch(e){cb(null)}}};
