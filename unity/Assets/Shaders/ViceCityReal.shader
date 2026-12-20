@@ -25,7 +25,7 @@ Shader "ViceCity/Real"
         _Detail ("Detail strength", Range(0,1)) = 1
         _Cull ("Cull", Float) = 2
         _HasTex ("Has base texture", Float) = 0
-        _Surf ("Surface (0 guess, 1 asphalt, 2 plaster, 3 rock/sand, 4 glass, 5 palm fronds)", Float) = 0
+        _Surf ("Surface (0 guess, 1 asphalt, 2 plaster, 3 rock/sand, 4 glass, 5 palm fronds, 0.25 plain scenery)", Float) = 0
     }
     SubShader
     {
@@ -43,6 +43,7 @@ Shader "ViceCity/Real"
         float _Rough, _Metal, _Wet, _Detail, _Surf;
         float _VCWet;   // global, from Weather.cs: 0 dry .. 1 soaked
         float _VCHidePalms;
+        float _VCHideTrees;   // global, set by TreeField once the high-quality oaks, pines and cypresses are planted
         float _VCNight;       // global night amount (Realism day/night cycle)
         float _HasTex;        // material has a base texture (facades): its dark / blue texels are windows   // global, set by PalmField once the realistic palms are planted
 
@@ -64,6 +65,21 @@ Shader "ViceCity/Real"
             bool trunk = max(dA.x, max(dA.y, dA.z)) < 0.012 || max(dB.x, max(dB.y, dB.z)) < 0.012;
             bool frond = _Surf > 4.5 && _Surf < 5.5 && vc.g > 1.4 * vc.r;
             if (_VCHidePalms > 0.5 && (trunk || frond)) v.vertex = float4(0, 0, 0, 1);
+            // hide the old baked oaks, pines and cypresses (TreeField draws new ones in the same spots): their trunks have
+            // exact colours, their crowns fixed blue values with red/green in the old random ranges, the moss one colour
+            if (_VCHideTrees > 0.5)
+            {
+                float3 t1 = abs(vc - float3(0.34, 0.26, 0.18)), t2 = abs(vc - float3(0.30, 0.22, 0.15)), t3 = abs(vc - float3(0.40, 0.34, 0.27)),
+                       t4 = abs(vc - float3(0.36, 0.30, 0.24)), t5 = abs(vc - float3(0.62, 0.68, 0.52));
+                const float e = 0.012;
+                bool plainSurf = _Surf > 0.2 && _Surf < 0.3, palmSurf = _Surf > 4.5 && _Surf < 5.5;
+                bool oldTrunk = plainSurf && (max(t1.x, max(t1.y, t1.z)) < e || max(t2.x, max(t2.y, t2.z)) < e || max(t3.x, max(t3.y, t3.z)) < e
+                             || max(t4.x, max(t4.y, t4.z)) < e) || palmSurf && max(t5.x, max(t5.y, t5.z)) < e;
+                bool oakLeaf = plainSurf && abs(vc.b - 0.14) < e && vc.r > 0.155 && vc.r < 0.285 && vc.g > 0.395 && vc.g < 0.555;
+                bool pineLeaf = plainSurf && abs(vc.b - 0.14) < e && vc.r > 0.095 && vc.r < 0.145 && vc.g > 0.265 && vc.g < 0.355;
+                bool cypLeaf = plainSurf && abs(vc.b - 0.22) < e && vc.r > 0.195 && vc.r < 0.265 && vc.g > 0.335 && vc.g < 0.425;
+                if (oldTrunk || oakLeaf || pineLeaf || cypLeaf) v.vertex = float4(0, 0, 0, 1);
+            }
             float2 uv = v.texcoord.xy;
             o.baseUV = float2(uv.x * _ST.x + uv.y * _Rot.y, uv.x * _Rot.x + uv.y * _ST.y) + _ST.zw;
             float3 wn = normalize(UnityObjectToWorldNormal(v.normal));

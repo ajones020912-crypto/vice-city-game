@@ -2,3 +2,4 @@ sky_rgbm.png / sky.json: "Kloofendal 48d Partly Cloudy (Pure Sky)" by Greg Zaal,
 asphalt_*: Asphalt026C, ambientCG (CC0) https://ambientcg.com/a/Asphalt026C
 concrete_*: Concrete044B, ambientCG (CC0) https://ambientcg.com/a/Concrete044B
 palm.glb / palms.json: procedural palm made for this game (tools/unity-export/palm), placed at the browser game's palm spots.
+trees.glb / trees.json: procedural oaks, pines and bald cypresses from js/hq-trees.js (tools/unity-export/trees), at the browser game's tree spots.
