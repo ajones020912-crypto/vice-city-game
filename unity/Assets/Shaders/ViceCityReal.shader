@@ -1,7 +1,8 @@
 // Realistic world surface: keeps the exported colour/texture of every building, road and tile (glTF base colour
 // x vertex colour) and layers photographic detail on top, projected in world space so it needs no UVs or tangents:
 //   ground (up-facing): asphalt colour/normal/roughness (ambientCG Asphalt026C, CC0), dried and wet patches
-//   walls: concrete micro-detail (ambientCG Concrete044B, CC0); dark/blue-ish facade pixels become glossy glass
+//   walls: concrete micro-detail (ambientCG Concrete044B, CC0); dark/blue-ish facade pixels become glossy glass,
+//          recessed behind relief derived from the facade texture (BUILDING_DETAIL_V1)
 // Lit by Unity's Standard BRDF, so it picks up the HDR sky ambient and the reflection probe.
 Shader "ViceCity/Real"
 {
@@ -38,6 +39,7 @@ Shader "ViceCity/Real"
 
         sampler2D _MainTex, _EmisTex, _GroundCol, _GroundNrm, _GroundRgh, _WallCol, _WallNrm;
         float4 _Color, _ST, _Emis; float4 _Rot;
+        float4 _MainTex_TexelSize;
         float _Rough, _Metal, _Wet, _Detail, _Surf;
         float _VCWet;   // global, from Weather.cs: 0 dry .. 1 soaked
         float _VCHidePalms;
@@ -92,9 +94,22 @@ Shader "ViceCity/Real"
 
         float3 UnpackGL(float4 c) { float3 n; n.xy = c.xy * 2 - 1; n.z = sqrt(saturate(1 - dot(n.xy, n.xy))); return n; }
         float Lum(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+        // BUILDING_DETAIL_V1: facade relief from the facade texture itself (same rule as js/building-detail.js):
+        // window glass (blue-ish or dark texels) sits recessed behind its frames, walls stand proud
+        float FacadeH(float2 uv, float2 dx, float2 dy)
+        {
+            float3 c = tex2Dgrad(_MainTex, uv, dx, dy).rgb;
+            float l = Lum(c);
+            float glass = saturate(max(saturate((c.b - max(c.r, c.g)) * 8) * step(l, 0.45), saturate((0.05 - l) * 25)));
+            return lerp(0.6 + 0.4 * saturate(l * 2.2), 0.05, glass);
+        }
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
+            // derivatives up front (outside any branch) for the facade relief below
+            float2 uvDx = ddx(IN.baseUV), uvDy = ddy(IN.baseUV);
+            float tAlong = dot(IN.worldPos, IN.frame.xyz);
+            float tDx = ddx(tAlong), tDy = ddy(tAlong), yDx = ddx(IN.worldPos.y), yDy = ddy(IN.worldPos.y);
             float4 base = tex2D(_MainTex, IN.baseUV) * _Color * IN.color;
             float3 albedo = base.rgb;
             float3 p = IN.worldPos;
@@ -145,6 +160,22 @@ Shader "ViceCity/Real"
                 float glass = (_Surf > 3.5 && _Surf < 4.5) ? 1 : saturate(max(blue, dark)) * saturate(1 - sat * 1.5 + blue) * (_Surf > 0.5 ? 0 : 1);
                 smooth = lerp(smooth, 0.86, glass);
                 nrm = normalize(lerp(nrm, float3(0, 0, 1), glass));
+                // BUILDING_DETAIL_V1: textured facades get relief: recessed windows with lit and shadowed frames.
+                // The texture's u can run either way along the wall (game x is flipped), so its sign is measured
+                // against the wall tangent from the screen-space derivatives.
+                if (_HasTex > 0.5 && natural < 0.5)
+                {
+                    float2 ts = _MainTex_TexelSize.xy * 1.5;
+                    float hL = FacadeH(IN.baseUV - float2(ts.x, 0), uvDx, uvDy), hR = FacadeH(IN.baseUV + float2(ts.x, 0), uvDx, uvDy);
+                    float hD = FacadeH(IN.baseUV - float2(0, ts.y), uvDx, uvDy), hU = FacadeH(IN.baseUV + float2(0, ts.y), uvDx, uvDy);
+                    float su = (uvDx.x * tDx + uvDy.x * tDy) < 0 ? -1 : 1;
+                    float sv = (uvDx.y * yDx + uvDy.y * yDy) < 0 ? -1 : 1;
+                    // fade the relief out where the texture is minified a lot (far away), so it never shimmers
+                    float texels = max(length(uvDx * _MainTex_TexelSize.zw), length(uvDy * _MainTex_TexelSize.zw));
+                    float k = 2.2 * saturate(2.5 - texels) * _Detail;
+                    float3 fb = normalize(float3(-(hR - hL) * su * k, -(hU - hD) * sv * k, 1));
+                    nrm = normalize(float3(nrm.xy + fb.xy, nrm.z * fb.z));
+                }
                 // night: about half the windows of textured facades light up (one window per 1/4 texture cell)
                 if (_VCNight > 0.01 && _HasTex > 0.5)
                 {

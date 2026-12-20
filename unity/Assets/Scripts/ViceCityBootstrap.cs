@@ -58,6 +58,7 @@ public static class ViceCityBootstrap
         new GameObject("Radio").AddComponent<Radio>();
         new GameObject("AirTraffic").AddComponent<AirTraffic>();
         new GameObject("AvenueTraffic").AddComponent<AvenueTraffic>();
+        new GameObject("BuildingDetail").AddComponent<BuildingDetail>();   // parapets, ledges, balconies, roof gear
         new GameObject("Properties").AddComponent<Properties>();
         new GameObject("Cutscene").AddComponent<Cutscene>();
         new GameObject("Phone").AddComponent<Phone>();
