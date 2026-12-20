@@ -118,6 +118,13 @@ public class Peds : MonoBehaviour
         Init(p, x, z); return p;
     }
 
+    // a ped with a fixed look (story characters in cutscenes)
+    public Ped ActivateLook(float x, float z, HumanModels.Look look)
+    {
+        var p = Get(look, false, false); if (p == null) return null;
+        Init(p, x, z); return p;
+    }
+
     public Ped ActivateCop(float x, float z)
     {
         var p = Get(HumanModels.CopLook(), true, false); if (p == null) return null;

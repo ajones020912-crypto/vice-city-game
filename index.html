@@ -342,6 +342,7 @@ small{color:#b9cce0}
 <script src="js/reflections.js?v=1"></script>
 <script src="js/characters.js"></script>
 <script src="js/reference-characters.js?v=lucia-restored-1"></script>
+<script src="js/story.js?v=1"></script>
 <script src="js/supercar.js"></script>
 <script src="js/sport-suv.js"></script>
 <script src="js/suv-details-live.js?v=2"></script>
@@ -5604,6 +5605,62 @@ function newGame(){
  pl.y=heightAt(pl.x,pl.z);setHumanLook(plH,CHAR.jason);plH.visible=true;G.clock=8;MS.active=null;MS._heatGot=false;
  const c=spawnCar('sports',7.9,34,Math.PI,'parked',CAR_TYPES.sports.colors[0]);c.owned=true;c.fuel=100;G.ownedCar=c;
  camYaw=0;camPitch=.2;camInit=false;refreshGivers();G.hudDirty=true;$('#char').textContent=CHAR.jason.name;resetExtras()}
+// STORY_V1: "Tidewater", the story mode (js/story.js holds the cast, the script, the missions and the cutscene player).
+// Seven missions chained one after another, each opening at a crew member who stands at their hangout. Cutscene steps
+// ({type:'cutscene'}) play in-engine scenes; the rest use the normal mission step types. Shared with the Unity port.
+{const ST=window.VCStory;
+ if(ST){
+  const freeAt=(x,z)=>{for(const c of queryCols(x,z,.3))if(x>c.x0-.3&&x<c.x1+.3&&z>c.z0-.3&&z<c.z1+.3&&c.h>.9)return false;return true};
+  const free=(x,z,dx,dz,max)=>{const g0=heightAt(x,z);for(let s=.5;s<=max;s+=.5){const qx=x+dx*s,qz=z+dz*s;if(!freeAt(qx,qz)||heightAt(qx,qz)>g0+1.2||heightAt(qx,qz)<WL)return s-.5}return max};
+  let frozen=false;
+  ST.attach({T,scene,camera,
+   makeActor:id=>{const h=makeHuman({design:id});h.userData.storyActor=true;return h},
+   anim:(h,dt)=>animHuman(h,dt,{speed:0,weapon:null,baseY:h.position.y}),
+   ground:(x,z,y)=>{const g=heightAt(x,z);return Math.abs(g-y)<2?g:y},
+   player:()=>({x:pl.x,y:pl.y,z:pl.z,h:pl.h,car:!!pl.car}),
+   face:a=>{pl.h=a;plH.rotation.y=a},
+   free,solid:(x,y,z)=>{const g=heightAt(x,z);if(y<g+.15)return true;for(const c of queryCols(x,z,.35))if(x>c.x0-.35&&x<c.x1+.35&&z>c.z0-.35&&z<c.z1+.35&&y<c.h+g+.3)return true;return false},alive:()=>pl.alive&&G.state==='play',
+   youName:()=>(CHAR[pl.char]||CHAR.jason).name.charAt(0)+(CHAR[pl.char]||CHAR.jason).name.slice(1).toLowerCase(),
+   freeze:on=>{frozen=on;for(const q of givers)if(q.m.story){q.g.visible=!on&&q.g.visible;if(q.host)q.host.visible=!on&&q.host.visible}if(!on)refreshGivers();if(on&&G.DLG&&G.DLG.sub)G.DLG.sub.style.display='none';for(const k in keys)keys[k]=false;mouseDown=false;if(pl.car&&on)pl.car.inp.thr=0;if(!on){camInit=false;camYaw=pl.h+Math.PI;G.hudDirty=true}}});
+  const STORY=ST.missions({findWater,shoreZ}),SID=new Set(STORY.map(m=>m.id));
+  MISSIONS.push(...STORY);G.STORY=STORY;
+  const unlocked=m=>!m.prev||!!pl.missions[m.prev];
+  // markers: story givers are pink, only the next chapter shows, and the crew member waits beside it
+  {const o=buildGivers;buildGivers=function(){const r=o.apply(this,arguments);for(const q of givers)if(q.m.story){
+    q.d.material=q.d.material.clone();q.d.material.color.setHex(0xff5fa2);for(const c of q.g.children)if(c!==q.d){c.material=c.material.clone();c.material.color.setHex(0xff5fa2)}
+    const h=makeHuman({design:'story_'+q.m.host});h.userData.storyActor=true;
+    // stand 1.6 m from the marker on the open side, facing it
+    let best=0,bd=-1;for(let k=0;k<8;k++){const a=k*Math.PI/4,f=free(q.m.giver[0],q.m.giver[1],Math.sin(a),Math.cos(a),3);if(f>bd){bd=f;best=a}}
+    const hx=q.m.giver[0]+Math.sin(best)*Math.min(1.6,Math.max(.8,bd-.4)),hz=q.m.giver[1]+Math.cos(best)*Math.min(1.6,Math.max(.8,bd-.4));
+    h.position.set(hx,heightAt(hx,hz),hz);h.rotation.y=Math.atan2(q.m.giver[0]-hx,q.m.giver[1]-hz)+.5;world.add(h);q.host=h}
+   return r}}
+  // after a chapter ends next to the following chapter's marker, that marker waits until you step away and come back
+  let hold=null;
+  {const o=refreshGivers;refreshGivers=function(){const r=o.apply(this,arguments);for(const q of givers)if(q.m.story){if(!unlocked(q.m)||frozen||(hold&&Math.hypot(q.m.giver[0]-hold.x,q.m.giver[1]-hold.z)<12))q.g.visible=false;if(q.host)q.host.visible=q.g.visible}return r}}
+  // cutscene steps
+  {const o=beginStep;beginStep=function(){const s=MS.steps[MS.i],m=MS.active;
+    if(s&&s.type==='cutscene'){ring.visible=false;setObjective('…',m.title.toUpperCase());
+     ST.play(s.scene,MS.i===0?m.title.toUpperCase():'',()=>{if(MS.active===m&&MS.steps[MS.i]===s){MS.i++;beginStep()}});return}
+    return o.apply(this,arguments)}}
+  {const o=updateMission;updateMission=function(dt){const s=MS.active&&MS.steps[MS.i];if(s&&s.type==='cutscene'){if(!ST.active){MS.i++;beginStep()}return}return o.apply(this,arguments)}}
+  {const o=failMission;failMission=function(){ST.abort();return o.apply(this,arguments)}}
+  {const o=completeMission;completeMission=function(){const m=MS.active;if(m&&m.story)hold={x:pl.x,z:pl.z};const r=o.apply(this,arguments);try{if(m&&m.story){const nx=STORY.find(q=>q.prev===m.id);
+     if(nx){const t=ST.NEXT_TEXT[nx.id];setTimeout(()=>{if(G.state==='play')toast('📱 '+ST.CAST[t[0]].name+': '+t[1],6500)},9500)}
+     else setTimeout(()=>showBanner('TIDEWATER','THE END · THANKS FOR PLAYING','#ff5fa2',6000),3800)}}catch(e){}return r}}
+  // the scene owns the camera; the player stands still while it plays
+  {const o=updateCamera;updateCamera=function(dt){if(ST.active&&ST.update(G.rdt||dt))return;return o.apply(this,arguments)}}
+  {const o=simulate;simulate=function(dt){if(frozen){for(const k in keys)keys[k]=false;mouseDown=false}if(hold&&!MS.active&&Math.hypot(pl.x-hold.x,pl.z-hold.z)>14){hold=null;refreshGivers()}const r=o.apply(this,arguments);
+    if(!ST.active)for(const q of givers)if(q.host&&q.host.visible&&Math.abs(q.host.position.x-pl.x)<90&&Math.abs(q.host.position.z-pl.z)<90)animHuman(q.host,dt,{speed:0,weapon:null,baseY:q.host.position.y});return r}}
+  // map: story chapters are pink and named
+  {const o=blips;blips=function(){const b=o.apply(this,arguments);for(const e of b)if(e.s==='◆'){const q=givers.find(g=>g.m.story&&g.m.giver[0]===e.x&&g.m.giver[1]===e.z);if(q){e.c='#ff5fa2';e.label='Story: '+q.m.title}}return b}}
+  // phone: the crew texts you about the next chapter (Jobs app)
+  {const o=renderJobsApp;renderJobsApp=function(panel,back){const r=o.apply(this,arguments);try{const nx=STORY.find(m=>!pl.missions[m.id]&&unlocked(m)),done=STORY.filter(m=>pl.missions[m.id]).length;
+    const t=nx?ST.NEXT_TEXT[nx.id]:null,el=document.createElement('div');el.className='ph-msg';
+    el.innerHTML=t?`<div class="from" style="color:${ST.CAST[t[0]].color}">💬 ${ST.CAST[t[0]].name} · Tidewater ${done}/${STORY.length}</div>${t[1]}<br><b>Next:</b> ${nx.title} (pink marker)`:`<div class="from">💬 Marisol · Tidewater complete</div>The coast is ours. Take some time off. You earned it.`;
+    const h=panel.querySelector('h4');if(h)h.after(el);else panel.prepend(el)}catch(e){}return r}}
+  {const o=applySave;applySave=function(){ST.abort();return o.apply(this,arguments)}}
+  {const o=newGame;newGame=function(){ST.abort();return o.apply(this,arguments)}}
+  G.storyPlay=(k)=>ST.play(k,'')}}
 // ================= DEATH / ARREST =================
 function respawn(spot,msg){fadeTo(1,500);setTimeout(()=>{if(pl.inside){pl.inside=null;world.visible=true;intGroup.visible=false;sun.visible=true;interiorLight.intensity=0;interiorFill.intensity=0;interiorAmb.intensity=0;skyDome.visible=true;scene.background=null}
   if(pl.car)ejectPlayer();pl.x=spot.x;pl.z=spot.z;pl.y=heightAt(pl.x,pl.z);pl.hp=100;pl.alive=true;pl.vx=pl.vz=0;clearWanted();G.busted=false;G.state='play';$('#big').style.display='none';camInit=false;camYaw=Math.PI;fadeTo(0,600);toast(msg,4000);G.hudDirty=true;

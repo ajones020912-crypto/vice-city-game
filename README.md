@@ -32,7 +32,8 @@ A **Unity 6 version** of the game is also in development in the [`unity/`](unity
 - Gas stations for refueling and Scooter Bros vehicle delivery through the in-game phone.
 
 ### Missions, jobs, and races
-- **10 story missions**, from the opening Welcome to the Coast checkpoint through deliveries, vehicle recovery, bayou missions, a Keys race, a smuggling run, a turf challenge, and The Big Score.
+- **Tidewater, the story mode**: seven chained missions with their own cast and in-engine cutscenes (letterbox, camera shots, subtitles and voices). Marisol Vega runs a small crew out of the Blue Pelican Lounge with Deke, her getaway driver, and Pim, her hacker, and they take on Silas Crane's Coral Syndicate. Pink markers start each chapter, with the crew member waiting beside it; the phone's Jobs app shows the next one. Space or click skips a line, Esc skips a scene.
+- **12 standalone missions**, from the opening Welcome to the Coast checkpoint through deliveries, vehicle recovery, bayou missions, a Keys race, a smuggling run, a turf challenge, and The Big Score.
 - A cinematic sunset flyover intro when you start a new game (any key or click skips it).
 - City work board activities: Courier Route, Roadside Mechanic, Lost Cargo Recovery, and the Airport Cargo Contract.
 - Taxi fares, car export orders, and other side activities.
@@ -195,6 +196,7 @@ vice-city-game/
 ├── js/                   Game modules loaded by index.html
 │   ├── characters.js            Player, police, gang and pedestrian character models
 │   ├── reference-characters.js  Jason and Lucia player models
+│   ├── story.js                 Tidewater story mode: cast, script, missions, cutscene player
 │   ├── supercar.js              Low-poly supercar body and its 20 colours
 │   ├── sport-suv.js             Sport SUV model (suv-details-live.js adds its details)
 │   ├── city-expressways.js      Stacked city expressways and ramps

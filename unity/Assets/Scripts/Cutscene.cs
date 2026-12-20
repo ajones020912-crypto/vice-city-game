@@ -44,7 +44,8 @@ public class Cutscene : MonoBehaviour
         actor = null;
         if (!string.IsNullOrEmpty(s.actor) && Peds.Instance != null)
         {
-            actor = Peds.Instance.Activate(-actorPos.x, actorPos.z);
+            var look = HumanModels.StoryLook(s.actor);
+            actor = look != null ? Peds.Instance.ActivateLook(-actorPos.x, actorPos.z, look) : Peds.Instance.Activate(-actorPos.x, actorPos.z);
             if (actor != null)
             {
                 actor.mission = true; actor.state = "idle"; actor.t = 1e9f; actor.tx = actor.x; actor.tz = actor.z; actor.speed = 0;
