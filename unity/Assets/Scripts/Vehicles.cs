@@ -17,7 +17,8 @@ public class Vehicles : MonoBehaviour
 {
     [Serializable] class Parked { public string tk, color; public float x, y, z, h; }
     [Serializable] class CarsFile { public CarType[] types; public Parked[] parked; }
-    [Serializable] class PlanesFile { public CarType[] types; public Parked[] parked; }
+    [Serializable] class Pad { public string name; public float x, y, z; }
+    [Serializable] class PlanesFile { public CarType[] types; public Parked[] parked; public Pad[] pads; }
     readonly Dictionary<string, string> planeModel = new Dictionary<string, string>();   // aircraft type -> ai/planes/<file>
 
     public static Vehicles Instance { get; private set; }
@@ -76,12 +77,16 @@ public class Vehicles : MonoBehaviour
             colors = new[] { "ff8fc7", "5ce1e6", "9be7c4", "f7f7f2", "ffe08a", "c8102e" }, bike = true, bikeStyle = 1, seatH = .85f, seatZ = -.24f };
         types["dirtbike"] = new CarType { key = "dirtbike", name = "Dirt Bike", L = 2.15f, W = .8f, wb = 1.48f, wr = .37f, mass = 110, power = 11.5f, top = 44, grip = 9.5f, steer = .78f, hp = 55,
             colors = new[] { "f26b1d", "1f5fbf", "19a974", "f0b429", "c8102e" }, bike = true, bikeStyle = 2, seatH = 1f, seatZ = -.22f };
+        // jet ski (HELI_JETSKI_V1, the browser game's model, ai/cars/jetski.glb): a small, fast boat ridden with a visible rider
+        types["jetski"] = new CarType { key = "jetski", name = "Jet ski", L = 3.3f, W = 1.25f, wb = 1.8f, wr = .25f, mass = 380, power = 15, top = 31, grip = 1, steer = .95f, hp = 70,
+            colors = new[] { "ff4f9a", "2ec4e8", "f0c44d", "7dd35a", "8a5cf6" }, boat = true, jetski = true, bikeStyle = 3, seatH = .75f, seatZ = -.22f };
         SpawnBoats();
         // aircraft (the browser game's own models and handling; ai/planes, exported by tools/unity-export/run-aircraft.js)
         var pj = await GetText(root + "ai/planes/planes.json");
         if (pj != null)
         {
             var pf = JsonUtility.FromJson<PlanesFile>(pj);
+            if (pf.pads != null) foreach (var pad in pf.pads) { CarSim.Pads.Add(new Vector3(pad.x, pad.y, pad.z)); BuildPad(pad.x, pad.y, pad.z); }
             foreach (var t in pf.types) { t.aircraft = true; types[t.key] = t; planeModel[t.key] = t.key + "_" + t.colors[0]; }
             foreach (var p in pf.parked)
             {
@@ -115,6 +120,17 @@ public class Vehicles : MonoBehaviour
                 var t = types["speedboat"];
                 var b2 = Spawn("speedboat", Convert.ToInt32(t.colors[spots.Count % t.colors.Length], 16), x, CarSim.WaterLevel, z, h, "parked");
                 if (b2 != null) b2.keep = true;
+                // a jet ski moored beside every other speedboat
+                if (spots.Count % 2 == 1)
+                {
+                    float jx = x + Mathf.Cos(h) * 9, jz = z - Mathf.Sin(h) * 9;
+                    if (CarSim.WaterLevel - CarSim.Surface(jx, jz) > 1f)
+                    {
+                        var jt = types["jetski"];
+                        var js = Spawn("jetski", Convert.ToInt32(jt.colors[spots.Count / 2 % jt.colors.Length], 16), jx, CarSim.WaterLevel, jz, h, "parked");
+                        if (js != null) js.keep = true;
+                    }
+                }
             }
     }
 
@@ -212,6 +228,31 @@ public class Vehicles : MonoBehaviour
         return go;
     }
 
+    // a helipad (HELI_JETSKI_V1): a raised concrete disc with a yellow ring, a white H and green edge lights, at the same
+    // place as the browser game's; its top is the helicopter's landing surface (CarSim.Pads)
+    void BuildPad(float x, float top, float z)
+    {
+        var root = new GameObject("Helipad").transform; root.SetParent(transform, false);
+        root.position = new Vector3(-x, top, z);
+        Material M(Color c, float gl = .2f, Color? em = null) { var m = new Material(Shader.Find("Standard")) { color = c }; m.SetFloat("_Glossiness", gl); if (em.HasValue) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", em.Value); } return m; }
+        GameObject Prim(PrimitiveType pt, Material m, Vector3 pos, Vector3 scale, float yaw = 0)
+        {
+            var go = GameObject.CreatePrimitive(pt); Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(root, false); go.transform.localPosition = pos; go.transform.localScale = scale; go.transform.localRotation = Quaternion.Euler(0, yaw, 0);
+            go.GetComponent<Renderer>().sharedMaterial = m; return go;
+        }
+        var concrete = M(new Color(.55f, .57f, .59f)); var yellow = M(new Color(.95f, .76f, .19f)); var white = M(new Color(.95f, .95f, .93f));
+        var slab = Prim(PrimitiveType.Cylinder, concrete, new Vector3(0, -.25f, 0), new Vector3(15.6f, .25f, 15.6f));
+        slab.AddComponent<MeshCollider>().sharedMesh = slab.GetComponent<MeshFilter>().sharedMesh;   // you can walk on it
+        Prim(PrimitiveType.Cylinder, yellow, new Vector3(0, .005f, 0), new Vector3(13.4f, .005f, 13.4f));
+        Prim(PrimitiveType.Cylinder, concrete, new Vector3(0, .01f, 0), new Vector3(12.2f, .005f, 12.2f));
+        Prim(PrimitiveType.Cube, white, new Vector3(-1.6f, .02f, 0), new Vector3(.8f, .01f, 5f));
+        Prim(PrimitiveType.Cube, white, new Vector3(1.6f, .02f, 0), new Vector3(.8f, .01f, 5f));
+        Prim(PrimitiveType.Cube, white, new Vector3(0, .02f, 0), new Vector3(2.4f, .01f, .8f));
+        var lamp = M(new Color(.55f, 1f, .6f), .6f, new Color(.25f, 1f, .4f) * 1.5f);
+        for (int i = 0; i < 12; i++) { float a = i / 12f * Mathf.PI * 2; Prim(PrimitiveType.Sphere, lamp, new Vector3(Mathf.Cos(a) * 7.55f, .05f, Mathf.Sin(a) * 7.55f), Vector3.one * .24f); }
+    }
+
     public void Remove(CarController c)
     {
         cars.Remove(c);
@@ -245,7 +286,13 @@ public class Vehicles : MonoBehaviour
 
         if ((Input.GetKeyDown(KeyCode.E) || TouchControls.EnterDown) && GameState.alive && !(Shops.Instance && Shops.Instance.Consumed) && !(Interiors.Instance && Interiors.Instance.HandleE()))
         {
-            if (PlayerCar != null) { if (PlayerCar.sim.Speed < 12f) Exit(); }
+            if (PlayerCar != null)
+            {
+                var ps = PlayerCar.sim;
+                if (ps.t.heli && ps.airborne) GameState.Toast("Land the helicopter before getting out", 1600);
+                else if (ps.t.heli && ps.onRoof) GameState.Toast("Fly back down to the ground to get out", 1800);
+                else if (ps.Speed < 12f) Exit();
+            }
             else if (NearCar != null) Enter(NearCar);
         }
 
@@ -265,7 +312,7 @@ public class Vehicles : MonoBehaviour
                 {
                     s.hb = 0;
                     s.pitchIn = (Input.GetKey(KeyCode.Space) ? 1 : 0) - (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? 1 : 0);
-                    if (Input.GetKeyDown(KeyCode.F)) { s.flaps = !s.flaps; GameState.Toast(s.flaps ? "Flaps down — slower take-off and landing" : "Flaps up", 1800); }
+                    if (!s.t.heli && Input.GetKeyDown(KeyCode.F)) { s.flaps = !s.flaps; GameState.Toast(s.flaps ? "Flaps down — slower take-off and landing" : "Flaps up", 1800); }
                     if (s.stallT > 0 && Time.time - stallToast > 4) { stallToast = Time.time; GameState.Toast("STALL — push the nose down (Shift) and add power", 2200); }
                 }
             }
@@ -586,7 +633,8 @@ public class Vehicles : MonoBehaviour
         var cc = player.GetComponent<CharacterController>();
         if (cc) cc.enabled = false;
         player.GetComponent<PlayerController>().enabled = false;
-        if (!c.sim.t.bike) foreach (var r in player.GetComponentsInChildren<Renderer>()) r.enabled = false;   // a rider stays visible on a bike
+        if (!c.sim.t.bike && !c.sim.t.jetski) foreach (var r in player.GetComponentsInChildren<Renderer>()) r.enabled = false;   // a rider stays visible on a bike or jet ski
+        if (c.sim.t.heli) GameState.Toast("🚁 Space climb · Shift descend · W/S fly forward/back · A/D turn · E get out after landing", 6000);
         if (follow) follow.Drive(c);
     }
 
