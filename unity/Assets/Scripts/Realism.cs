@@ -41,7 +41,7 @@ public class Realism : MonoBehaviour
     IEnumerator Start()
     {
         if (!On) yield break;
-        real = Shader.Find("ViceCity/Real");
+        real = Shader.Find("ViceCity/Real"); neon = Shader.Find("ViceCity/Neon");
         if (!real) { Debug.LogError("ViceCity/Real shader missing from build"); yield break; }
         yield return Tex("sky_rgbm.png", true, false, t => sky = t);
         yield return Tex("asphalt_col.jpg", false, true, t => gCol = t);
@@ -296,13 +296,29 @@ public class Realism : MonoBehaviour
             for (int i = 0; i < mats.Length; i++)
             {
                 var m = mats[i];
-                if (m == null || m.shader == null || m.shader.name != "glTF/PbrMetallicRoughness") continue;
+                if (m == null || m.shader == null) continue;
+                // NIGHT_LIGHTS_V1: the browser's unlit neon tubes and signs glow in HDR at night
+                if (m.shader.name == "glTF/Unlit" && neon && m.renderQueue <= 2450 && !m.IsKeywordEnabled("_ALPHABLEND_ON") && !m.IsKeywordEnabled("_ALPHATEST_ON") && !m.IsKeywordEnabled("_TEXTURE_TRANSFORM"))
+                {
+                    if (!swapped.TryGetValue(m, out var nn)) swapped[m] = nn = ToNeon(m);
+                    mats[i] = nn; changed = true; continue;
+                }
+                if (m.shader.name != "glTF/PbrMetallicRoughness") continue;
                 if (m.IsKeywordEnabled("_ALPHATEST_ON") || m.IsKeywordEnabled("_ALPHABLEND_ON") || m.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON") || m.renderQueue > 2450) continue;
                 if (!swapped.TryGetValue(m, out var n)) { swapped[m] = n = Convert(m); n.SetFloat("_Surf", surf.TryGetValue(m, out var sc) ? sc : 0); }
                 mats[i] = n; changed = true;
             }
             if (changed) r.sharedMaterials = mats;
         }
+    }
+
+    static Shader neon;
+    static Material ToNeon(Material m)
+    {
+        var n = new Material(neon) { name = m.name + " (neon)" };
+        if (m.HasProperty("baseColorTexture") && m.GetTexture("baseColorTexture")) n.SetTexture("_MainTex", m.GetTexture("baseColorTexture"));
+        if (m.HasProperty("baseColorFactor")) n.SetColor("_Color", m.GetColor("baseColorFactor"));
+        return n;
     }
 
     Material Convert(Material m)
