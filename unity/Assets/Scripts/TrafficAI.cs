@@ -16,6 +16,8 @@ public static class TrafficAI
         public List<RoadNet.Node> path;
         // police (spawnCopCar / the cop branch of controlAI)
         public bool cop, offduty, patrol, direct, unloaded, remove;
+        // POLICE_CHASE_V2: search-zone sweep point; fleeing suspects run red lights and push through gaps
+        public Vector2? sweep; public float sweepT; public bool flee;
     }
 
     // ---- pickTurn
@@ -114,18 +116,21 @@ public static class TrafficAI
             else
             {
                 vmax = Mathf.Clamp((inCar ? pcar.sim.Speed + 6 : 20) + 8, 16, 36);
+                // POLICE_CHASE_V2: they only home in on you while someone can see you; otherwise they sweep the search zone
+                bool seenP = GameState.sightT < 2.5f || !GameState.lastSeen.HasValue;
+                Vector2 goal; if (seenP) { ai.sweep = null; goal = new Vector2(px, pz); } else { goal = PoliceChase.Sweep(ai, c.x, c.z); vmax = Mathf.Min(vmax, 24); }
                 ai.tPlan -= dt;
-                if (ai.tPlan <= 0 && dp > 38)
+                if (ai.tPlan <= 0 && Vector2.Distance(goal, new Vector2(c.x, c.z)) > 38)
                 {
                     ai.tPlan = 2.2f;
                     int k = ai.route.FindIndex(q => q.rs != null);
                     if (k >= 0) { ai.route.RemoveRange(k + 1, ai.route.Count - k - 1); ai.rs = ai.route[k].rs.Copy(); }
-                    var nx = RoadNet.NextCross(ai.rs.road, ai.rs.dir, ai.rs.s); var b = RoadNet.NodeNear(px, pz);
+                    var nx = RoadNet.NextCross(ai.rs.road, ai.rs.dir, ai.rs.s); var b = RoadNet.NodeNear(goal.x, goal.y);
                     var path = nx != null && b != null ? RoadNet.AStar(nx.node, b) : null; if (path != null) ai.path = path;
                 }
                 bool plWet = CarSim.Surface(px, pz) < CarSim.WaterLevel + .15f;
-                if (dp < 45 && !ai.direct && !plWet) ai.direct = true;
-                if (dp > 70 || plWet) ai.direct = false;
+                if (dp < 45 && !ai.direct && !plWet && seenP) ai.direct = true;
+                if (dp > 70 || plWet || !seenP) ai.direct = false;
                 if (ai.direct)
                 {
                     direct = true; tx = px; tz = pz;
@@ -159,7 +164,7 @@ public static class TrafficAI
         if (rt != null && rt.node != null)
         {
             float d = Mathf.Sqrt((rt.x - c.x) * (rt.x - c.x) + (rt.z - c.z) * (rt.z - c.z));
-            bool mustStop = rt.node.sig && (!ai.cop || ai.offduty) && RoadNet.SigRed(rt.node, rt.axis), passedStop = ((rt.x - c.x) * sn + (rt.z - c.z) * cs) < -.5f;
+            bool mustStop = rt.node.sig && (!ai.cop && !ai.flee || ai.offduty) && RoadNet.SigRed(rt.node, rt.axis), passedStop = ((rt.x - c.x) * sn + (rt.z - c.z) * cs) < -.5f;
             if (passedStop || (d < 2.2f && !mustStop)) { ai.route.RemoveAt(0); rt = ai.route.Count > 0 ? ai.route[0] : null; }
             else if (mustStop) vmax = Mathf.Min(vmax, Mathf.Sqrt(Mathf.Max(0, 2 * 4.5f * (d - 1.5f))));
         }
@@ -206,7 +211,7 @@ public static class TrafficAI
         }
         if (Peds.Instance) foreach (var p in Peds.Instance.peds) if (p.active && !p.dead) Chk(p.x, p.z, .3f, .35f);
         if (playerOnFoot) Chk(px, pz, .3f, .35f);
-        if (gap < 99 && !(ai.cop && gap > 6)) vmax = Mathf.Min(vmax, Mathf.Max(0, gap - 3.2f) * 1.5f);
+        if (gap < 99 && !((ai.cop || ai.flee) && gap > 6)) vmax = Mathf.Min(vmax, Mathf.Max(0, gap - 3.2f) * 1.5f);
         // steering (pure pursuit)
         float des = Mathf.Atan2(tx - c.x, tz - c.z), err = Wrap(des - c.h);
         if (ai.rev > 0) { ai.rev -= dt; c.steerIn = -Mathf.Sign(err); if (c.steerIn == 0) c.steerIn = 1; c.thr = -.8f; c.hb = 0; return; }

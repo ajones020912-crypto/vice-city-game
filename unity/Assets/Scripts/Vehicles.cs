@@ -373,6 +373,35 @@ public class Vehicles : MonoBehaviour
         return car;
     }
 
+    // ---- POLICE_CHASE_V2: a fleeing suspect car on a road minD-maxD from the player (PoliceChase.Chase)
+    public CarController SpawnFlee(float minD, float maxD)
+    {
+        var roads = RoadNet.roads; float px = PX, pz = PZ; if (PlayerCar != null) { px = PlayerCar.sim.x; pz = PlayerCar.sim.z; }
+        string[] kinds = { "sports", "sedan", "suv", "rareCoupe" }; int[] cols = { 0x1c1c22, 0xe03030, 0xf2f2f2, 0x2b4bd8 };
+        for (int tries = 0; tries < 40; tries++)
+        {
+            var r = roads[UnityEngine.Random.Range(0, roads.Length)]; if (r.type == "dirt") continue;
+            float cc = r.h ? pz : px, pp = r.h ? px : pz; if (Mathf.Abs(r.c - cc) > maxD) continue;
+            float p = pp + (UnityEngine.Random.value * 2 - 1) * maxD; if (p < r.a + 15 || p > r.b - 15) continue;
+            int dir = UnityEngine.Random.value < .5f ? 1 : -1, lane = r.type == "hwy" ? 1 : 0;
+            var pos = RoadNet.LanePt(r, dir, lane, p); float d = Vector2.Distance(pos, new Vector2(px, pz));
+            if (d < minD || d > maxD || CarSim.Surface(pos.x, pos.y) < CarSim.WaterLevel + .3f) continue;
+            bool busy = false;
+            foreach (var c in cars) if ((c.sim.x - pos.x) * (c.sim.x - pos.x) + (c.sim.z - pos.y) * (c.sim.z - pos.y) < 64) { busy = true; break; }
+            if (busy) continue;
+            string tk = kinds[UnityEngine.Random.Range(0, kinds.Length)]; if (!types.ContainsKey(tk)) continue;
+            float h = r.h ? (dir > 0 ? Mathf.PI / 2 : -Mathf.PI / 2) : (dir > 0 ? 0 : Mathf.PI);
+            var car = Spawn(tk, cols[UnityEngine.Random.Range(0, cols.Length)], pos.x, 0, pos.y, h, "traffic");
+            if (car == null) return null;
+            car.occ = "ai"; car.keep = true; car.suspect = true; car.hp = Mathf.Max(car.hp, 180);
+            car.ai = new TrafficAI.AI { rs = new TrafficAI.RS { road = r, dir = dir, lane = lane, s = p }, vmax = 26, flee = true };
+            car.sim.vx = Mathf.Sin(h) * 10; car.sim.vz = Mathf.Cos(h) * 10; car.sim.hb = 0;
+            TrafficAI.ExtendRoute(car.ai);
+            return car;
+        }
+        return null;
+    }
+
     // ---- spawnCopCar: a police car on a road 110-260 m from the player, two officers inside
     CarController SpawnCopCar(float px, float pz)
     {
