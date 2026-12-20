@@ -20,7 +20,16 @@ for f in out/ai/humans/*.raw.glb out/ai/cars/*.raw.glb; do node cchar.mjs $f ${f
 node run-player.js out && node cchar.mjs out/player.glb out/ai/humans/player.glb && rm out/player.glb
 node run-map.js out && python3 tile-map.py out   # minimap tiles -> out/ai/map/
 python3 finalize.py out
+node run-bdetail.js out/real               # building detail boxes (js/building-detail.js) -> out/real/bdetail.bin
 rm -rf ../../unity/Assets/StreamingAssets/World && cp -r out ../../unity/Assets/StreamingAssets/World
 ```
 
 All the scripts load `http://localhost:8765/_x.html`.
+
+Building details only (parapets, ledges, balconies, roof gear) can be refreshed without a full export, as long as the
+world itself hasn't changed (the script checks the boxes against `World/colliders.json`):
+
+```bash
+python3 -m http.server 8765 &
+node tools/unity-export/run-bdetail.js unity/Assets/StreamingAssets/World/real
+```
