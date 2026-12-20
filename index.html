@@ -319,6 +319,9 @@ small{color:#b9cce0}
     <div class="ph-app" data-app="profile"><span class="ico">👤</span>Profile</div>
     <div class="ph-app" data-app="weather"><span class="ico">🌤</span>Weather</div>
     <div class="ph-app" data-app="jobs"><span class="ico">💼</span>Jobs</div>
+    <div class="ph-app" data-app="camera"><span class="ico">📷</span>Camera</div>
+    <div class="ph-app" data-app="gallery"><span class="ico">🖼️</span>Gallery</div>
+    <div class="ph-app" data-app="settings"><span class="ico">⚙️</span>Settings</div>
     <div class="ph-app" data-app="save"><span class="ico">💾</span>Save</div>
     <div class="ph-app" data-app="close"><span class="ico">✖️</span>Lock</div>
   </div>
@@ -349,6 +352,7 @@ small{color:#b9cce0}
 <script src="js/city-expressways.js?v=5"></script>
 <script src="js/hq-trees.js?v=1"></script>
 <script src="js/grass.js?v=5"></script>
+<script src="js/phone-handset.js?v=1"></script>
 <script src="js/weather.js?v=1"></script>
 <script>// VC_FULL_MAP_ZOOM_4X_V1
 (()=>{'use strict';
@@ -4518,6 +4522,32 @@ function updateCamera(dt){
  if(pl.car&&pl.car.t.aircraft&&pl.car.airborne)camera.rotateZ(-(pl.car.bank||0)*.3); // lean into banks
  camera.fov=lerp(camera.fov,fov,Math.min(1,dt*3));camera.updateProjectionMatrix();
 }
+// PHONE_FP_V1: with the phone out (P) the camera eases into the character's eyes and the HTML phone is drawn held in
+// their hand (js/phone-handset.js). On foot the body is hidden; in a vehicle the view is the driver's seat; aircraft keep
+// the chase camera. Drag on the world (either mouse button) to look around, e.g. to frame a photo. Settings can turn it off.
+let phoneFPk=0,phoneFPhid=false,phoneFPwas=false,phoneFPdrag=false;
+const fpEye=new T.Vector3(),fpLook=new T.Vector3(),fpM=new T.Matrix4(),fpQ=new T.Quaternion();
+function phoneFP(dt){
+ const open=!!G.phoneOpen&&G.state==='play';
+ if(open&&!phoneFPwas&&window.VCPhoneHands){const cc=CHAR[pl.char]||CHAR.jason;VCPhoneHands.setLook(cc.skin,pl.shirt)}
+ phoneFPwas=open;
+ const on=open&&!(pl.car&&pl.car.t.aircraft)&&!(window.VCPhoneHands&&!VCPhoneHands.fpEnabled());
+ phoneFPk=clamp(phoneFPk+(on?dt/.38:-dt/.3),0,1);
+ const hide=phoneFPk>.35&&!pl.car&&pl.alive;
+ if(hide!==phoneFPhid){phoneFPhid=hide;if(!pl.car)plH.visible=!hide}
+ if(phoneFPk<=0)return;
+ const k=phoneFPk*phoneFPk*(3-2*phoneFPk),cp=Math.cos(camPitch),fx=-Math.sin(camYaw)*cp,fz=-Math.cos(camYaw)*cp,fy=-Math.sin(camPitch)*.9;
+ if(pl.car){const c=pl.car;fpEye.set(c.x+Math.sin(c.h)*.3,c.y+1.2,c.z+Math.cos(c.h)*.3)}
+ else fpEye.set(pl.x+fx*.12,pl.y+(pl.inside?1.58:1.62)+Math.sin((G.time||0)*1.7)*.008,pl.z+fz*.12);
+ fpLook.set(fpEye.x+fx,fpEye.y+fy,fpEye.z+fz);
+ fpM.lookAt(fpEye,fpLook,camera.up);fpQ.setFromRotationMatrix(fpM);
+ camera.position.lerp(fpEye,k);camera.quaternion.slerp(fpQ,k);
+ if(k>.5){camera.fov=lerp(camera.fov,66,Math.min(1,dt*4));camera.updateProjectionMatrix()}
+}
+{const _updateCamera=updateCamera;updateCamera=function(dt){_updateCamera(dt);phoneFP(dt)}}
+renderer.domElement.addEventListener('mousedown',e=>{if(G.phoneOpen&&G.state==='play')phoneFPdrag=true});
+addEventListener('mouseup',()=>{phoneFPdrag=false});
+addEventListener('mousemove',e=>{if(phoneFPdrag&&G.phoneOpen&&e.buttons){camYaw-=e.movementX*.0035;camPitch=clamp(camPitch-e.movementY*.0028,-.35,.8)}});
 
 
 // ================= AUDIO =================
@@ -5779,7 +5809,7 @@ function onKey(k,e){
   else if(G.state==='play')requestGameMouseLock();
   return}
 
- if(k==='escape'){if(G.phoneOpen){closePhone();return}if(G.state==='play'&&!mouseLocked)pauseGame(true);return}
+ if(k==='escape'){if(G.phoneOpen){closePhoneExt();return}if(G.state==='play'&&!mouseLocked)pauseGame(true);return}
  if(G.state!=='play')return;
  if(k==='u'){if(mouseLocked)releaseGameMouse();else requestGameMouseLock();return} // U: release / recapture the mouse
  if(k==='e'){
@@ -6749,6 +6779,10 @@ async function boot(){
    panel.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{G.station=+b.dataset.st;audio.setStation(G.station);showRadioName();phoneOpenApp('radio')});
    $('#phRadBack').onclick=back;return}
   if(app==='jobs'){renderJobsApp(panel,back);return}
+  // PHONE_HANDSET_V1: Camera / Gallery / Settings live in js/phone-handset.js; the photo is the frame you're looking at
+  if((app==='camera'||app==='gallery'||app==='settings')&&window.VCPhoneCam){
+   const o={back,toast:(t,d)=>toast(t,d),capture:cb=>{try{renderFrame();cb(renderer.domElement.toDataURL('image/jpeg',.9))}catch(e){cb(null)}}};
+   VCPhoneCam[app](panel,o);return}
   if(app==='scooter'){
    panel.innerHTML=`<h4>🛵 SCOOTER BROS</h4><div class="ph-msg">Call your personal vehicle. $40 delivery fee. Full tank top-up included.</div>
     <button id="phScootGo">Request delivery — $40</button><button class="alt" id="phScootBack">Back</button>`;
