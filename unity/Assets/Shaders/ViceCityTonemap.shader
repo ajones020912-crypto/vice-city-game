@@ -45,7 +45,7 @@ Shader "Hidden/ViceCity/Tonemap"
             #include "UnityCG.cginc"
 
             sampler2D _BloomTex;
-            float _Exposure, _Bloom, _Grade, _Vignette;
+            float _Exposure, _Bloom, _Grade, _Vignette, _Sharpen;
 
             float3 RRTAndODTFit(float3 v)
             {
@@ -59,6 +59,19 @@ Shader "Hidden/ViceCity/Tonemap"
                 float4 src = tex2D(_MainTex, i.uv);
                 float3 bl = tex2D(_BloomTex, i.uv).rgb;
                 if (any(isnan(src.rgb)) || any(isinf(src.rgb))) src.rgb = 0;
+                if (_Sharpen > 0)
+                {
+                    // contrast-adaptive sharpening (as in the browser game's High/Ultra post): crisper detail after MSAA
+                    float2 t = _MainTex_TexelSize.xy;
+                    float3 n1 = min(tex2D(_MainTex, i.uv + float2(t.x, 0)).rgb, 16), n2 = min(tex2D(_MainTex, i.uv - float2(t.x, 0)).rgb, 16);
+                    float3 n3 = min(tex2D(_MainTex, i.uv + float2(0, t.y)).rgb, 16), n4 = min(tex2D(_MainTex, i.uv - float2(0, t.y)).rgb, 16);
+                    float3 s0 = min(src.rgb, 16);
+                    float3 mn = min(s0, min(min(n1, n2), min(n3, n4))), mx = max(s0, max(max(n1, n2), max(n3, n4)));
+                    float3 amp = sqrt(saturate(min(mn, 2 - mx) / max(mx, 1e-3)));
+                    float3 w = -amp * _Sharpen * 0.2;
+                    float3 sh = max((s0 + (n1 + n2 + n3 + n4) * w) / (1 + 4 * w), 0);
+                    if (!any(isnan(sh))) src.rgb = sh;
+                }
                 if (any(isnan(bl)) || any(isinf(bl))) bl = 0;
                 float3 c = (min(src.rgb, 16) + bl * _Bloom) * (_Exposure / 0.6);
                 const float3x3 inM = float3x3(0.59719, 0.35458, 0.04823,
