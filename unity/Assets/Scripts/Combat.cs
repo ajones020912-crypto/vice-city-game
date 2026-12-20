@@ -153,7 +153,7 @@ public class Combat : MonoBehaviour
             else if (r.kind == "car")
             {
                 Vehicles.Instance.DamageCar(r.car, w.dmg * .45f, "shot");
-                if (r.car.mode == "cop") GameState.AddCrime(1); else if (r.car.occ != null && r.car.occ != "player") GameState.AddCrime(.8f);
+                if (r.car.mode == "cop") GameState.AddCrime(1); else if (r.car.occ != null && r.car.occ != "player" && !r.car.suspect) GameState.AddCrime(.8f);
                 for (int k = 0; k < 3; k++) FX.Emit(hp.x, hp.y, hp.z, (Random.value - .5f) * 4, Random.value * 3, (Random.value - .5f) * 4, .3f, .15f, .05f, FX.SPK, FX.FIRE2, 9, 1);
             }
             else if (r.kind == "world")
@@ -208,14 +208,25 @@ public class Combat : MonoBehaviour
         if (!seen && Peds.Instance)
             foreach (var p in Peds.Instance.peds)
                 if (p.active && p.cop && !p.dead && Mathf.Sqrt((p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz)) < 60 && PoliceLineOfSight(p.x, p.y + 1.6f, p.z)) { seen = true; break; }
-        if (seen) GameState.sightT = 0; else GameState.sightT += dt;
+        if (seen || !GameState.lastSeen.HasValue) GameState.lastSeen = new Vector2(px, pz);
+        if (seen) { GameState.sightT = 0; GameState.evadeOut = false; }
+        else
+        {
+            // POLICE_CHASE_V2: hiding outside the search zone round your last sighting shakes them 2.2x faster
+            bool outZ = Vector2.Distance(new Vector2(px, pz), GameState.lastSeen.Value) > PoliceChase.Zone(GameState.wanted);
+            if (outZ && !GameState.evadeOut && GameState.sightT > 2.5f) GameState.Toast("Out of the search zone. Stay hidden!", 1600);
+            GameState.evadeOut = outZ;
+            float was = GameState.sightT; GameState.sightT += dt * (outZ ? 2.2f : 1);
+            if (was < 2.5f && GameState.sightT >= 2.5f) GameState.Toast("The cops lost sight of you. Get out of the red search zone!", 2600);
+        }
+        GameState.evadeNeed = 14;
         if (GameState.sightT > 14)
         {
             GameState.sightT = 8;
             float cr = GameState.crime;
             GameState.crime = Mathf.Max(0, cr - (cr >= 22 ? 8 : cr >= 14 ? 6 : 4));
             int w = GameState.StarsFor(GameState.crime);
-            if (w < GameState.wanted) { GameState.wanted = w; GameState.Toast(w > 0 ? "Wanted level dropped: " + new string('★', w) : "You lost the cops!"); }
+            if (w < GameState.wanted) { GameState.wanted = w; if (w == 0) GameState.lastSeen = null; GameState.Toast(w > 0 ? "Wanted level dropped: " + new string('★', w) : "You lost the cops!"); }
         }
     }
 

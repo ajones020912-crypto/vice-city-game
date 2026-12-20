@@ -20,6 +20,9 @@ public static class GameState
 
     public static int cash = 500, rep = 0, wanted = 0;
     public static float hp = 100, armor = 0, crime = 0, profScore = 0, lastHit = 99, sightT = 0;
+    // POLICE_CHASE_V2: where the police last saw you (centre of the search zone), whether you're outside it, and how
+    // long out of sight it takes to drop a star
+    public static Vector2? lastSeen; public static bool evadeOut; public static float evadeNeed = 14;
     public static string weapon = "fists", charName = "JASON", profile = "Professional";
     public static bool alive = true, busted;
     public static float shake;         // G.shake: camera shake 0-1
@@ -112,10 +115,10 @@ public static class GameState
         if (p > 0) { profScore += p * .8f; UpdateProfile(); }
         if (wanted > before && before == 0) Talk.Bark("me_wanted", "player", "You");
         if (wanted > before) Toast("Wanted level: " + new string('★', wanted) + (wanted >= 6 ? "  MANHUNT!" : ""));
-        sightT = 0;
+        sightT = 0; lastSeen = null;   // Combat puts it back on you next frame
     }
 
-    public static void ClearWanted() { if (wanted > 0) Talk.Bark("me_escape", "player", "You"); crime = 0; wanted = 0; sightT = 0; }
+    public static void ClearWanted() { if (wanted > 0) Talk.Bark("me_escape", "player", "You"); crime = 0; wanted = 0; sightT = 0; lastSeen = null; }
 
     public static void UpdateProfile()
     {
