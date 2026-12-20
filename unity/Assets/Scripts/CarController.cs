@@ -16,6 +16,7 @@ public class CarController : MonoBehaviour
     // damage (damageCar / explodeCar): hp from the car type, burning for 22 s after it explodes, wreck removed after 30 s
     public float hp = 100, fire, wreckT, smokeT;
     public bool dead, parkedCop;
+    public bool suspect;              // a fleeing suspect (PoliceChase.Chase): shooting or ramming it isn't a crime
     public int cops;                  // officers inside a police car, unloaded when it stops near you
     Light siren;
 

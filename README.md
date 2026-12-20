@@ -1,41 +1,50 @@
 # Vice City 3D
 
-Vice City 3D is a browser-based, open-world driving and adventure game set in a fictional neon coastal city. Explore the city, take on missions and side jobs, race rival drivers, fly aircraft, and build up your character's cash and reputation.
+Vice City 3D is a browser-based, open-world driving and adventure game set in a fictional, Miami-inspired neon coastal city on a South Florida–shaped map. Explore the city, take on missions and side jobs, race rival drivers, fly everything from prop planes to airliners and a fighter jet, and build up your character's cash and reputation.
 
 **Play the game:** https://vice-city-game-3tn7.onrender.com/
 
-The game is built with [Three.js](https://threejs.org/) and currently runs as a single-player browser game. Desktop Chrome is recommended.
+The game is built with [Three.js](https://threejs.org/) and runs in the browser. It has a full single-player game and a shared-world online multiplayer mode (in testing). Desktop Chrome is recommended.
+
+A **Unity 6 version** of the game is also in development in the [`unity/`](unity/README.md) folder (see [Unity version](#unity-version-work-in-progress) below).
 
 ---
 
 ## What's in the game
 
 ### Explore the city
-- Eight districts to explore: Vice City downtown, Port Calusa docks, Palmetto Grove suburbs, Grassrun Bayou, Mount Orrin, Kestrel Keys, the North Outskirts, and the East Highway.
-- A downtown park with winding paths, a reflecting pond and fountain, a pavilion, benches, trees, and flower beds.
-- An airport with a runway, taxiways, airport buildings, a lightweight low-poly prop plane, and a small jet.
-- City traffic, pedestrians, parked vehicles, streetlights, traffic signals, and marked zebra crosswalks at city intersections.
+- A large South Florida–style map. Areas include Vice City downtown, Meridian Beach, Port Calusa, Palmetto Grove, Grassrun Bayou, Mount Orrin and the Orrin Wilds, Lake Calusa, Coral Ridge, the Okee Glades, Port Vice City, the Kestrel Keys and offshore islands, and the Florida Keys.
+- **Key Lento**, a large inhabited island in the Keys, reached by the **Overseas Highway**.
+- Drivable stacked **city expressways** with on- and off-ramps, and numbered highway exits.
+- A beachfront boardwalk, a downtown park with a pond and fountain, and a luxury marina.
+- Two airports: **Vice City International Airport (VCIA)** and **Leonida West Regional Airport**, with runways, taxiways, terminals and parked airliners. City buildings are kept low under the approach paths.
+- **Salton Memorial Island** air force base with a runway, hangars, a control tower, a radar dome and parked fighter jets.
+- Dense Miami-style traffic, pedestrians, parked vehicles, streetlights, traffic signals, speed-limit signs and zebra crosswalks. Pedestrians sometimes get into fights with each other.
 - A day-and-night cycle, changing weather, rain, fog, storms, and wet-looking roads.
 
 ### Vehicles
-- Road traffic and parked-car spawns currently use the low-poly supercar 100% of the time (temporary test setting). It has 20 possible paint colors. Previous setting to restore: 10% of sports-car spawns become supercars.
+- Road cars include sedans, SUVs, sports cars, taxis, vans, police cruisers and the occasional rare supercar (20 paint colors). Traffic uses a Miami mix, and about a third of cars come in Miami Vice pastel colors.
 - Watercraft include speedboats and airboats.
-- Aircraft include a prop plane and a small jet.
+- Aircraft include a prop plane, a small jet, a Boeing 737-800, an Airbus A321neo, an Airbus A330-300, a Boeing 747-400, the Concorde, and a flyable **fighter jet** with a nose cannon (hold the left mouse button to fire).
+- Car alarms, break-ins, crash effects and vehicle damage.
 - Enter and exit vehicles, change camera views, use headlights, and visit garages.
 - Sunshine Autos dealership, personal vehicle storage, and Pay 'n' Spray vehicle customization and upgrades.
 - Gas stations for refueling and Scooter Bros vehicle delivery through the in-game phone.
 
 ### Missions, jobs, and races
 - **10 story missions**, from the opening Welcome to the Coast checkpoint through deliveries, vehicle recovery, bayou missions, a Keys race, a smuggling run, a turf challenge, and The Big Score.
-- City work board activities: Courier Route, Roadside Mechanic, and Lost Cargo Recovery.
+- A cinematic sunset flyover intro when you start a new game (any key or click skips it).
+- City work board activities: Courier Route, Roadside Mechanic, Lost Cargo Recovery, and the Airport Cargo Contract.
 - Taxi fares, car export orders, and other side activities.
 - Four street races: Downtown Circuit, Interstate Sprint, Bayou Dirt Rally, and Coastal Clash.
 - Race checkpoints, rival drivers, timed finishes, and medal targets. Coastal Clash has a five-minute cooldown after a completed race.
-- Shops, properties, safehouses, and hidden stashes to discover.
+- Shops, restaurants, liquor stores, properties, safehouses, and hidden stashes to discover.
+- Liquor stores sell drinks you can carry (press **I** to open your bag). Drinking has visual effects, and police who see you driving drunk will pull you over.
 
 ### Police and wanted system
 - A wanted-level system that attracts police attention as your criminal activity increases.
-- Police vehicles and officers pursue the player, with stronger responses at higher wanted levels.
+- Police vehicles and officers pursue the player, with stronger responses at higher wanted levels, including a police helicopter. Flying any aircraft at a 5-star wanted level scrambles fighter jets from Salton Memorial.
+- Police notice traffic offences such as running red lights and drunk driving.
 - Lose police attention by escaping, breaking line of sight, changing your appearance, switching characters, or using a Pay 'n' Spray.
 
 ### Characters and progression
@@ -48,6 +57,12 @@ The game is built with [Three.js](https://threejs.org/) and currently runs as a 
 - Switch between fists, pistol, SMG, shotgun, and rifle.
 - Aim and use the focus ability during encounters.
 - The game includes fictional combat and police-chase gameplay.
+
+### Multiplayer (in testing)
+- Choose **MULTIPLAYER → JOIN WORLD** on the title screen. Everyone joins the same shared city, with no codes needed.
+- See other players' characters and vehicles, with name tags, health and wanted stars.
+- Press **Enter** to chat.
+- Multiplayer only works when the game is opened from the Node server (see [Run locally](#run-locally) and [Deploy the server on Render](#deploy-the-server-on-render)). The static Render site does not run the server, so the button there reports that no server was found.
 
 ### In-game phone
 Open the phone with **P**. Its apps include:
@@ -78,6 +93,7 @@ An original score plays alongside the radio, synthesized live in the browser by 
 - Press **U** to unlock the cursor without pausing the game. Press **U** again or click back into the game to capture the mouse.
 - **Ultra graphics** (press **Q** or use the pause menu): screen-space reflections on the roads (stronger in rain), live street reflections in car paint and glass, ambient occlusion, stronger bloom and sharper shadows. Meant for strong computers.
 - The game runs at up to **30 FPS**.
+- A hidden, single-player **Dev Mode** in the pause menu (unlocked with a developer code) adds testing tools such as free flight.
 - Use the pause menu and in-game phone for additional options.
 
 ---
@@ -94,6 +110,7 @@ An original score plays alongside the radio, synthesized live in the browser by 
 | **R** | Jobs, races, mod garage, rob store |
 | **K** | City work board |
 | **B** | Nonlethal hold-up |
+| **I** | Open your bag (drinks) |
 | **Shift** | Run |
 | **Space** | Jump / handbrake |
 | **F** | Focus mode |
@@ -109,14 +126,15 @@ An original score plays alongside the radio, synthesized live in the browser by 
 | **N** | Soundtrack on / off |
 | **CONTROLS button** | Open / close the control guide |
 | **U** | Release / recapture the mouse without pausing |
+| **Enter** | Chat (multiplayer) |
 
 ---
 
 ## Multiplayer status
 
-**Online multiplayer is not currently playable.** The game is currently single-player, and the Multiplayer option remains disabled.
+**Online multiplayer is enabled and in testing.** The **MULTIPLAYER** button on the title screen opens a lobby that joins a single shared world. It is still a work in progress, so expect rough edges.
 
-The repository contains an Express + Socket.IO server prototype in `server.js`, including online-player and health-check endpoints. The game still needs its shared-world connection and lobby integration before multiplayer can be enabled. To host the server, use a Render **Web Service**, not a Static Site.
+The server is `server.js` (Express + Socket.IO). It handles player state, nearby-player updates, chat, basic anti-cheat and health-check endpoints. The multiplayer client is built into `index.html`. Multiplayer needs the Node server, so host it on a Render **Web Service**, not a Static Site. See [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) for details and settings.
 
 ---
 
@@ -131,7 +149,7 @@ npm start
 
 Then open http://localhost:3000.
 
-For single-player, you can also open `index.html` directly in a browser. The Node server is not required for the standalone single-player version.
+For single-player, you can also open `index.html` directly in a browser (or serve the folder with any static web server). The Node server is only needed for multiplayer.
 
 ---
 
@@ -146,7 +164,23 @@ To run the Node server, create a **Web Service** connected to this repository.
 | Start command | `npm start` |
 | Health check path | `/healthz` |
 
-The currently linked game page is hosted separately as a static site. A static site does not run the Socket.IO server.
+The currently linked game page is hosted separately as a static site. A static site does not run the Socket.IO server, so multiplayer only works on the Web Service.
+
+---
+
+## Unity version (work in progress)
+
+The [`unity/`](unity/README.md) folder holds a **Unity 6** (6000.0.23f1) version of the game, built for WebGL by a GitHub Actions workflow on every push to `main`. The finished build is published to the `unity-webgl` branch, which a separate Render static site serves. The browser game above is unchanged and stays live.
+
+The Unity version loads the browser game's real world, exported by the scripts in `tools/unity-export/`. So far it has:
+- Driving with car physics, traffic, pedestrians and drivable expressways.
+- Realistic characters for Jason, Lucia, pedestrians, police and gangs, with motion-capture walking, jogging and sprinting.
+- Realistic cars, palms and lighting (HDR sky, bloom), and a day/night cycle.
+- Weapons, police, wanted levels, car damage, blood effects, and WASTED/BUSTED.
+- Interiors, shops, missions and saving.
+- The browser game's HUD, a redesigned minimap and a full-screen map on **M**.
+
+See [unity/README.md](unity/README.md) for setup and build steps.
 
 ---
 
@@ -162,13 +196,20 @@ vice-city-game/
 │   ├── characters.js            Player, police, gang and pedestrian character models
 │   ├── reference-characters.js  Jason and Lucia player models
 │   ├── supercar.js              Low-poly supercar body and its 20 colours
+│   ├── sport-suv.js             Sport SUV model (suv-details-live.js adds its details)
+│   ├── city-expressways.js      Stacked city expressways and ramps
+│   ├── liquor-stores.js         Liquor stores, drinks and alcohol effects
+│   ├── gun-animation.js         Weapon animations (with punch-visual-fix.js, one-hand-hit.js)
 │   ├── soundtrack.js            Original procedural soundtrack and music switching
-│   └── mp.js                    Multiplayer client
+│   ├── police-interiors.js      Police station interiors (not loaded yet)
+│   └── mp.js                    Older standalone multiplayer client (the game now has its own built in)
 ├── assets/               Images (logo)
 ├── docs/
 │   └── MULTIPLAYER.md    Multiplayer server and client guide
 ├── tools/
-│   └── graphics-test.html  Standalone graphics test page
+│   ├── graphics-test.html  Standalone graphics test page
+│   └── unity-export/       Exports the browser game's world for the Unity version
+├── unity/                Unity 6 version of the game (work in progress)
 ├── scripts/              Patch scripts used by the update workflows
 ├── status/               Progress files written by the update workflows
 └── .github/workflows/    Game update and maintenance workflows
@@ -181,7 +222,8 @@ vice-city-game/
 - **Three.js r128** — 3D rendering, city, vehicles, lighting, and effects.
 - **Procedural Three.js geometry** — lightweight aircraft and vehicle models generated directly by the game.
 - **Web Audio API** — vehicle sounds, sirens, effects, and generated radio audio.
-- **Express + Socket.IO** — server prototype for future online multiplayer.
+- **Express + Socket.IO** — shared-world online multiplayer server.
+- **Unity 6 (WebGL)** — the in-progress Unity version.
 - **localStorage** — browser-based save data.
 
 ## Saving
