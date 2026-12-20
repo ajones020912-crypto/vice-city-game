@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 public class GrassField : MonoBehaviour
 {
     const float Cell = 16, Texel = 4;
-    const float TuftsPerM2 = 14;                                     // built per cell; Ultra draws all of them
+    const float TuftsPerM2 = 20;                                     // built per cell; Ultra draws all of them
     static readonly float[] FarByQuality = { 0, 36, 58, 80 }, FracByQuality = { 0, .45f, .75f, 1 };
 
     class Info { public byte tint; public byte[] code; }             // code: 16 bytes (or 1 when uniform)
@@ -63,7 +63,7 @@ public class GrassField : MonoBehaviour
 
     // Seven blades of 9 vertices / 7 triangles each (4 segments), 1 m tall, fanned round the tuft's root.
     // uv.x: position across the blade (-.5...5), uv.y: height fraction 0..1, uv2: the blade's lean (x) and phase (y).
-    // far = true: the far tuft used beyond 40% of the radius, 4 blades of 5 vertices (a quarter of the vertices).
+    // far = true: the far tuft used beyond 30% of the radius, 4 blades of 5 vertices (a quarter of the vertices).
     static Mesh MakeTuft(bool far)
     {
         float[] B = far ? new[] { -.5f, 0, .5f, 0, -.38f, .5f, .38f, .5f, 0, 1 }
@@ -119,12 +119,12 @@ public class GrassField : MonoBehaviour
                 float gx = cx * Cell + (i + (float)rnd.NextDouble()) * Texel, gz = cz * Cell + (j + (float)rnd.NextDouble()) * Texel;
                 float r2 = (float)rnd.NextDouble(), r3 = (float)rnd.NextDouble(), r4 = (float)rnd.NextDouble(), r5 = (float)rnd.NextDouble(), r1 = (float)rnd.NextDouble();
                 float patch = Mathf.PerlinNoise(gx * .09f + 500, gz * .09f + 500), clump = Mathf.PerlinNoise(gx * .55f + 31, gz * .55f + 17);
-                float keep = lawn ? .98f : Mathf.Clamp01(.93f + patch * .06f + clump * .03f);   // an unbroken carpet
+                float keep = lawn ? .99f : Mathf.Clamp01(.96f + patch * .03f + clump * .02f);   // an unbroken carpet
                 if (r1 > keep) continue;
                 float h, w;
                 if (lawn) { h = .12f + r2 * .12f; w = .6f + r3 * .3f; }
                 else if (swamp) { h = .45f + r2 * .65f + patch * .3f; w = .6f + r3 * .5f; }
-                else { h = (.2f + r2 * .3f) * (.75f + patch * .4f + clump * .15f); w = .8f + r3 * .6f; }
+                else { h = (.2f + r2 * .3f) * (.75f + patch * .4f + clump * .15f); w = .9f + r3 * .7f; }
                 // game -> Unity: x mirrored
                 float ux = -gx, uz = gz;
                 float y = world.GroundHeight(ux, uz) + lift0 - .02f;
@@ -199,7 +199,7 @@ public class GrassField : MonoBehaviour
             if (b.n == 0 || !GeometryUtility.TestPlanesAABB(planes, b.bounds)) continue;
             // thinner further out, where the blades are shrinking into the ground anyway
             float lod = frac * (1 - .72f * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(far * .2f, far, d)));
-            var mesh = d < far * .4f ? tuft : tuftFar;
+            var mesh = d < far * .3f ? tuft : tuftFar;
             int want = Mathf.Max(1, Mathf.RoundToInt(b.n * lod));
             foreach (var ch in b.chunks)
             {

@@ -7,7 +7,7 @@
 (function(root){
  'use strict';
  const CELL=16,MASK=16,STEP=CELL/MASK;            // 1 m placement mask per cell
- const MAX_DENSITY=14;                              // tufts (7 blades each) per m² built into each cell (Ultra draws all of them)
+ const MAX_DENSITY=20;                              // tufts (7 blades each) per m² built into each cell (Ultra draws all of them)
  const QUALITY=[null,{far:36,frac:.45},{far:58,frac:.75},{far:80,frac:1}];
  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
  const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
@@ -102,7 +102,7 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1
   const tuft=[[0,0,0,1],[.55,.2,1.9,.82],[-.45,.4,3.6,.9],[.15,-.55,4.9,.7],[-.35,-.3,1.1,.62],[.4,-.35,2.7,.76],[-.1,.6,5.6,.86]];
   return tuftGeometry(T,B,BI,9,tuft);
  }
- // GRASS_V4: the far tuft, used beyond 40% of the grass radius: 4 blades of 5 vertices (a quarter of the vertices).
+ // GRASS_V4: the far tuft, used beyond 30% of the grass radius: 4 blades of 5 vertices (a quarter of the vertices).
  function farBladeGeometry(T){
   const B=[-.5,0,.5,0,-.38,.5,.38,.5,0,1],BI=[0,1,2,2,1,3,2,3,4];
   return tuftGeometry(T,B,BI,5,[[0,0,0,1],[.55,.2,1.9,.85],[-.45,.4,3.6,.9],[.15,-.55,4.9,.75]]);
@@ -156,13 +156,13 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1
     const x=x0+lx,z=z0+lz;
     // natural patchiness: thick clumps and thinner bits
     const patch=vnoise(x*.09,z*.09),clump=vnoise(x*.55+31,z*.55+17);
-    const keep=m.kind===1?.98:clamp(.93+patch*.06+clump*.03,0,1);   // GRASS_V3: an unbroken carpet, only slightly patchy
+    const keep=m.kind===1?.99:clamp(.96+patch*.03+clump*.02,0,1);   // GRASS_V3: an unbroken carpet, only slightly patchy
     if(r1>keep)continue;
     const y=m.kind===1?m.y:heightAt(x,z);
     let h,w;
     if(m.kind===1){h=.12+r2*.12;w=.03+r3*.015}                              // mown lawn
     else if(m.kind===2){h=.45+r2*.65+patch*.3;w=.03+r3*.025}                 // tall sawgrass in the swamps
-    else{h=(.2+r2*.3)*(.75+patch*.4+clump*.15);w=.04+r3*.03}               // wild grass
+    else{h=(.2+r2*.3)*(.75+patch*.4+clump*.15);w=.045+r3*.035}               // wild grass
     // colour: the ground's own green, varied per blade, with some sun-dried tips
     const lift=m.kind===1?.98+r4*.32:.68+r4*.3,dry=m.kind===1?r5*.12:Math.max(0,r5-.55)*.9*(1-patch*.5);
     const cr=m.r*lift,cg=m.g*lift,cb=m.b*lift;
@@ -204,7 +204,7 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1
     if(!c){queue.push([d,cx,cz]);continue}
     c.lastUsed=frame;
     if(c.mesh){// thinner further out, where blades are shrinking into the ground anyway
-     const lod=q.frac*(1-.72*smooth(q.far*.2,q.far,d)),g=d<q.far*.4?c.gNear:c.gFar;
+     const lod=q.frac*(1-.72*smooth(q.far*.2,q.far,d)),g=d<q.far*.3?c.gNear:c.gFar;
      if(c.mesh.geometry!==g)c.mesh.geometry=g;g.instanceCount=Math.max(1,Math.round(c.n*lod));c.mesh.visible=true;drawn+=g.instanceCount}}
    stats.drawn=drawn;
    // build the nearest missing cells, a couple per frame so there is no hitch
