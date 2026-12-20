@@ -13,11 +13,20 @@ public static class ViceCityBootstrap
         if (Object.FindFirstObjectByType<PlayerController>() != null) return; // already built (e.g. scene reload)
         foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) Object.Destroy(l.gameObject); // default scene light
         LoadingScreen.Show();
+        GameState.Lite = GameState.DetectLite();
+        if (GameState.Lite)
+        {
+            Realism.On = false;                                     // no PBR swap, HDR sky, ground/wall textures, palm meshes
+            GameState.quality = 0;                                  // fewest cars and people
+            QualitySettings.shadows = ShadowQuality.Disable; QualitySettings.pixelLightCount = 1; QualitySettings.lodBias = .6f;
+            Application.targetFrameRate = 30;
+        }
 
         // Player: controller + placeholder capsule until the exported character model loads
         var player = GameObject.CreatePrimitive(PrimitiveType.Capsule);
         player.name = "Player";
         Object.Destroy(player.GetComponent<Collider>());
+        player.AddComponent<MemLog>();
         var cc = player.AddComponent<CharacterController>();
         cc.height = 2f; cc.radius = .35f; cc.stepOffset = .45f;
         player.AddComponent<PlayerController>();
@@ -26,6 +35,7 @@ public static class ViceCityBootstrap
         var cam = Camera.main != null ? Camera.main : new GameObject("Main Camera").AddComponent<Camera>();
         cam.tag = "MainCamera";
         var follow = cam.gameObject.AddComponent<FollowCamera>();
+        if (!GameState.Lite) cam.gameObject.AddComponent<PlanarReflection>();   // REFLECTIONS_V1: city in the sea and wet streets
         follow.target = player.transform;
 
         var vehicles = new GameObject("Vehicles").AddComponent<Vehicles>();
@@ -41,7 +51,23 @@ public static class ViceCityBootstrap
         vehicles.gameObject.AddComponent<FX>();
         new GameObject("Realism").AddComponent<Realism>();
         if (Realism.On) new GameObject("Palms").AddComponent<PalmField>();
+        if (Realism.On) new GameObject("Trees").AddComponent<TreeField>();
+        new GameObject("Grass").AddComponent<GrassField>();
         new GameObject("Expressways").AddComponent<Expressways>();
+        new GameObject("Weather").AddComponent<Weather>();
+        new GameObject("PoliceChase").AddComponent<PoliceChase>();
+        new GameObject("SideJobs").AddComponent<SideJobs>();
+        new GameObject("Radio").AddComponent<Radio>();
+        new GameObject("AirTraffic").AddComponent<AirTraffic>();
+        new GameObject("AvenueTraffic").AddComponent<AvenueTraffic>();
+        new GameObject("BuildingDetail").AddComponent<BuildingDetail>();   // parapets, ledges, balconies, roof gear
+        new GameObject("NightLights").AddComponent<NightLights>();         // halos, roofline neon, streetlight lights
+        new GameObject("Properties").AddComponent<Properties>();
+        new GameObject("Cutscene").AddComponent<Cutscene>();
+        new GameObject("Phone").AddComponent<Phone>();
+        new GameObject("TouchControls").AddComponent<TouchControls>();
+        new GameObject("Terminal").AddComponent<Terminal>();
+        new GameObject("Multiplayer").AddComponent<Multiplayer>();   // the page sends to this object by name
         var interiors = new GameObject("Interiors").AddComponent<Interiors>();
         interiors.player = player.transform; interiors.follow = follow;
         interiors.gameObject.AddComponent<Shops>();
@@ -49,6 +75,7 @@ public static class ViceCityBootstrap
         if (Object.FindFirstObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
         var world = new GameObject("World").AddComponent<WorldLoader>();
+        if (GameState.Lite) { world.loadRadius = 1000f; world.unloadRadius = 1400f; }   // keep fewer world tiles in memory
         world.player = player.transform;
         world.cam = cam;
     }

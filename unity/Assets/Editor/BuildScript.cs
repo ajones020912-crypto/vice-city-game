@@ -32,11 +32,33 @@ public static class BuildScript
         // full-window page carrying the browser game's HTML HUD (Assets/WebGLTemplates/ViceCity)
         PlayerSettings.WebGL.template = "PROJECT:ViceCity";
 
+        // Phones (Safari above all) give pages a small call stack. Unity's default exception handling routes every
+        // call that can throw through a JavaScript trampoline (invoke_*), which multiplies stack use and crashed
+        // on iPhone with "Maximum call stack size exceeded". Use the browser's native WebAssembly exceptions where
+        // this Unity version offers them, only explicitly thrown exceptions otherwise, and keep function names in
+        // the wasm so a crash report says where it happened. Set by reflection: the names vary across versions.
+        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
+        SetWebGL("wasm2023", true);
+        SetWebGL("debugSymbolMode", "Embedded");
+        // Memory: start with a small heap and grow on demand instead of reserving ~600 MB at page load
+        // (phones refuse or kill pages that grab that much up front); allow growth up to 2 GB on desktop.
+        SetWebGL("initialMemorySize", 64);
+        SetWebGL("memoryGrowthMode", "Geometric");
+        SetWebGL("maximumMemorySize", 2048);
+        SetWebGL("geometricMemoryGrowthStep", 0.2f);
+        SetWebGL("geometricMemoryGrowthCap", 96);
+
         // The starter scene is built entirely in code, so the build can't see which engine parts it uses:
         // keep the engine code (colliders that CreatePrimitive adds) and always include the default shader.
         PlayerSettings.stripEngineCode = false;
         PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.WebGL, ManagedStrippingLevel.Minimal);
         AlwaysIncludeShader("Standard");
+        // keep imported mesh data on the CPU (glTFast frees it by default): cars dent by moving their vertices
+        {
+            var wt = UnityEditor.Build.NamedBuildTarget.WebGL;
+            var defs = PlayerSettings.GetScriptingDefineSymbols(wt);
+            if (!defs.Contains("GLTFAST_KEEP_MESH_DATA")) PlayerSettings.SetScriptingDefineSymbols(wt, string.IsNullOrEmpty(defs) ? "GLTFAST_KEEP_MESH_DATA" : defs + ";GLTFAST_KEEP_MESH_DATA");
+        }
 
         // Match the browser game's rendering: linear lighting (three.js linear workflow + sRGB output), WebGL 2
         PlayerSettings.colorSpace = ColorSpace.Linear;
@@ -54,7 +76,12 @@ public static class BuildScript
         AlwaysIncludeShader("ViceCity/Real");
         AlwaysIncludeShader("ViceCity/SkyHDRI");
         AlwaysIncludeShader("ViceCity/Foliage");
+        AlwaysIncludeShader("ViceCity/Grass");
         AlwaysIncludeShader("ViceCity/Decal");
+        AlwaysIncludeShader("ViceCity/Rain");
+        AlwaysIncludeShader("ViceCity/Bolt");
+        AlwaysIncludeShader("ViceCity/Neon");   // NIGHT_LIGHTS_V1
+        AlwaysIncludeShader("ViceCity/Glow");
         MakeGltfVariantMaterials();
 
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
@@ -111,8 +138,24 @@ public static class BuildScript
                 AssetDatabase.CreateAsset(m, $"{dir}/foliage_{f}.mat");
             }
         else Debug.LogError("ViceCity/Foliage shader not found");
+        // GrassField draws instanced too: keep the grass shader's instancing variants the same way
+        var grass = Shader.Find("ViceCity/Grass");
+        if (grass != null) AssetDatabase.CreateAsset(new Material(grass) { enableInstancing = true }, $"{dir}/grass.mat");
+        else Debug.LogError("ViceCity/Grass shader not found");
         AssetDatabase.SaveAssets();
         Debug.Log($"Created {n} glTF variant materials");
+    }
+
+    static void SetWebGL(string prop, object value)
+    {
+        var p = typeof(PlayerSettings.WebGL).GetProperty(prop, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        if (p == null || !p.CanWrite) { UnityEngine.Debug.Log("[Build] PlayerSettings.WebGL." + prop + " not available"); return; }
+        try
+        {
+            object v = value is string sv && p.PropertyType.IsEnum ? System.Enum.Parse(p.PropertyType, sv) : System.Convert.ChangeType(value, p.PropertyType);
+            p.SetValue(null, v); UnityEngine.Debug.Log("[Build] PlayerSettings.WebGL." + prop + " = " + v);
+        }
+        catch (System.Exception e) { UnityEngine.Debug.Log("[Build] could not set " + prop + ": " + e.Message); }
     }
 
     static void AlwaysIncludeShader(string name)

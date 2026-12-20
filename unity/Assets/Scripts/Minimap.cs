@@ -6,7 +6,7 @@ using UnityEngine.Networking;
 // The local map: turns with the camera (the full map stays north-up, north = game -x), zooms out with speed, the
 // player arrow near the middle. Drawn into a render texture so the rotated map clips cleanly to its frame. The map
 // picture (land / water from the terrain, buildings, roads, gold highways; tools/unity-export/run-map.js) is
-// exported as 1024 px tiles (World/ai/map/<row>_<col>.png, 1.46 m per pixel) over a coarse whole-world
+// exported as 1024 px tiles (World/ai/map/<row>_<col>.png, 0.73 m per pixel) over a coarse whole-world
 // image (mapfar.png); tiles near the player are loaded on demand.
 public class Minimap : MonoBehaviour
 {
@@ -20,7 +20,7 @@ public class Minimap : MonoBehaviour
     readonly HashSet<string> loading = new HashSet<string>();
     float range = 165;
     Vector2? northAt; GUIStyle northStyle;
-    GUIStyle head, foot, footR;
+    GUIStyle head, foot, footR, evadeStyle;
 
     void Start()
     {
@@ -51,7 +51,7 @@ public class Minimap : MonoBehaviour
         using (var r = UnityWebRequestTexture.GetTexture(Application.streamingAssetsPath + "/World/ai/map/" + key + ".png", true))
         {
             yield return r.SendWebRequest();
-            if (r.result == UnityWebRequest.Result.Success) { var t = DownloadHandlerTexture.GetContent(r); t.wrapMode = TextureWrapMode.Clamp; t.filterMode = FilterMode.Bilinear; tiles[key] = t; }
+            if (r.result == UnityWebRequest.Result.Success) { var t = DownloadHandlerTexture.GetContent(r); t.wrapMode = TextureWrapMode.Clamp; t.filterMode = FilterMode.Trilinear; t.anisoLevel = 4; tiles[key] = t; }
         }
         loading.Remove(key);
     }
@@ -89,7 +89,7 @@ public class Minimap : MonoBehaviour
 
     static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out var c); return c; }
 
-    RenderTexture rt; Texture2D dot;
+    RenderTexture rt; Texture2D dot, zoneFill, zoneRing;
     static Texture2D Disc(int S, bool hollow)
     {
         var t = new Texture2D(S, S, TextureFormat.RGBA32, false); var px = new Color[S * S]; float c = (S - 1) / 2f, R = S / 2f - 1;
@@ -110,7 +110,7 @@ public class Minimap : MonoBehaviour
             head = new GUIStyle(GUI.skin.label) { fontSize = 10, fontStyle = FontStyle.Bold, padding = new RectOffset() }; head.normal.textColor = C("#a6bac7");
             foot = new GUIStyle(head); foot.normal.textColor = C("#e7f1f6");
             footR = new GUIStyle(head) { alignment = TextAnchor.UpperRight, fontStyle = FontStyle.Normal }; footR.normal.textColor = C("#9db3c1");
-            dot = Disc(32, false);
+            dot = Disc(32, false); zoneFill = Disc(128, false); zoneRing = Disc(128, true);
         }
         float target = inCar ? 230 + Mathf.Min(170, speed * 3.2f) : 165;
         if (fixedRange > 0) range = fixedRange;
@@ -133,16 +133,26 @@ public class Minimap : MonoBehaviour
         {
             if (Event.current.type == EventType.Repaint) { GUI.color = C("#0c1824"); GUI.DrawTexture(R, white); GUI.color = Color.white; }
             GUI.Label(new Rect(R.x + 12, R.y + 9, 150, 14), GameState.wanted > 0 ? "WANTED " + GameState.wanted : "LOCAL MAP", head);
+            // evade bar: yellow inside the search zone, green once you're out of it
+            if (GameState.wanted > 0 && GameState.lastSeen.HasValue && GameState.sightT >= 2.5f && Event.current.type == EventType.Repaint)
+            {
+                float k = Mathf.Clamp01(GameState.sightT / Mathf.Max(1, GameState.evadeNeed)); var bar = new Rect(R.x + 84, R.y + 9, 120, 12);
+                GUI.color = new Color(1, 1, 1, .11f); GUI.DrawTexture(bar, white);
+                GUI.color = GameState.evadeOut ? C("#6be38f") : C("#ffcf5a"); GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * k, bar.height), white);
+                GUI.color = Color.white;
+                GUI.Label(bar, GameState.evadeOut ? "EVADING" : "SEARCH ZONE", evadeStyle ?? (evadeStyle = new GUIStyle(head) { alignment = TextAnchor.MiddleCenter, fontSize = 9, normal = { textColor = Color.white } }));
+            }
         }
         if (Event.current.type != EventType.Repaint) return;
 
         // the map is drawn into a render texture (rotation + clean clipping), then shown in the frame
         float dpr = Mathf.Max(1, GUI.matrix.m00);
-        int tw = Mathf.CeilToInt(Wd * dpr), th = Mathf.CeilToInt(Hd * dpr);
+        // rendered at 1.5x and filtered down: sharper roads and text-free edges when the map turns
+        int tw = Mathf.CeilToInt(Wd * dpr * 1.5f), th = Mathf.CeilToInt(Hd * dpr * 1.5f);
         if (rt == null || rt.width != tw || rt.height != th)
         {
             if (rt) rt.Release();
-            rt = new RenderTexture(tw, th, 0, RenderTextureFormat.ARGB32) { name = "Minimap", filterMode = FilterMode.Bilinear };
+            rt = new RenderTexture(tw, th, 0, RenderTextureFormat.ARGB32) { name = "Minimap", filterMode = FilterMode.Bilinear, useMipMap = true, autoGenerateMips = true };
         }
         var prevRT = RenderTexture.active; var prevGui = GUI.matrix;
         GUI.matrix = Matrix4x4.identity;   // the HUD's screen scaling would otherwise apply inside the texture too
@@ -183,6 +193,15 @@ public class Minimap : MonoBehaviour
             Graphics.DrawTexture(new Rect(q.x - sz / 2 - 1.5f, q.y - sz / 2 - 1.5f, sz + 3, sz + 3), dot, new Rect(0, 0, 1, 1), 0, 0, 0, 0, new Color(0, 0, 0, .35f));
             Graphics.DrawTexture(new Rect(q.x - sz / 2, q.y - sz / 2, sz, sz), dot, new Rect(0, 0, 1, 1), 0, 0, 0, 0, c * .5f);
         }
+        // POLICE_CHASE_V2: the search zone round your last sighting; dashed-looking blink red/blue while they've lost you
+        if (GameState.wanted > 0 && GameState.lastSeen.HasValue)
+        {
+            var zq = Pt(GameState.lastSeen.Value.x, GameState.lastSeen.Value.y); float zr = PoliceChase.Zone(GameState.wanted) * scale;
+            bool zHidden = GameState.sightT >= 2.5f, zBlink = Mathf.FloorToInt(Time.time * 2.5f) % 2 == 0;
+            var zr0 = new Rect(zq.x - zr, zq.y - zr, zr * 2, zr * 2);
+            Graphics.DrawTexture(zr0, zoneFill, new Rect(0, 0, 1, 1), 0, 0, 0, 0, new Color(1, .23f, .3f, zHidden ? .16f : .1f) * .5f);
+            Graphics.DrawTexture(zr0, zoneRing, new Rect(0, 0, 1, 1), 0, 0, 0, 0, (zHidden ? (zBlink ? new Color(1, .35f, .42f, .85f) : new Color(.35f, .55f, 1, .85f)) : new Color(.98f, .53f, .58f, .45f)) * .5f);
+        }
         var I = Interiors.Instance;
         if (I != null && I.Ready) foreach (var d in I.doors) { ColorUtility.TryParseHtmlString(d.col, out var dc); Blip(d.x, d.z, dc, 6, false); }
         var Ms = Missions.Instance;
@@ -191,6 +210,14 @@ public class Minimap : MonoBehaviour
             foreach (var g in Ms.GiverSpots) Blip(g.x, g.y, C("#ffe17a"), 10, false);
             if (Ms.Target.HasValue) Blip(Ms.Target.Value.x, Ms.Target.Value.y, C("#ff4f9a"), 11, true);
         }
+        var J = SideJobs.Instance;
+        if (J != null)
+        {
+            foreach (var r in J.RaceStarts) Blip(r.x, r.y, C("#4ff2ff"), 9, false);
+            if (J.Target.HasValue) Blip(J.Target.Value.x, J.Target.Value.y, J.TargetColor, 11, true);
+        }
+        if (Phone.Waypoint.HasValue) Blip(Phone.Waypoint.Value.x, Phone.Waypoint.Value.y, C("#c77dff"), 11, true);
+        if (Properties.Instance != null) foreach (var b in Properties.Instance.Blips()) Blip(b.pos.x, b.pos.y, b.owned ? C("#ff73bf") : C("#5cff8f"), 8, false);
         // north marker on the rim
         if (rotate)
         {
@@ -223,11 +250,11 @@ public class Minimap : MonoBehaviour
             GUI.Label(new Rect(R.x + 12, R.y + 201, 170, 14), RoadNet.ZoneName(ax, az), foot);
         }
         // unload tiles that are far away
-        if (tiles.Count > 12 && info != null)
+        if (tiles.Count > (GameState.Lite ? 9 : 28) && info != null)
         {
             var nf = info.near; int T = (int)nf.tile; float colC = (nf.z1 - az) / nf.res / T, rowC = (ax - nf.x0) / nf.res / T;
             string drop = null;
-            foreach (var k in tiles.Keys) { var p = k.Split('_'); if (Mathf.Abs(int.Parse(p[0]) + .5f - rowC) > 2.5f || Mathf.Abs(int.Parse(p[1]) + .5f - colC) > 2.5f) { drop = k; break; } }
+            foreach (var k in tiles.Keys) { var p = k.Split('_'); if (Mathf.Abs(int.Parse(p[0]) + .5f - rowC) > 3.5f || Mathf.Abs(int.Parse(p[1]) + .5f - colC) > 3.5f) { drop = k; break; } }
             if (drop != null) { Destroy(tiles[drop]); tiles.Remove(drop); }
         }
     }

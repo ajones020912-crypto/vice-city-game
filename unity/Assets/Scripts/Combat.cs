@@ -48,7 +48,7 @@ public class Combat : MonoBehaviour
                 var w = GameState.WeaponOrder[k];
                 if (GameState.owned.Contains(w)) GameState.weapon = w; else GameState.Toast("You do not own that weapon");
             }
-        float wheel = Input.mouseScrollDelta.y;
+        float wheel = Input.mouseScrollDelta.y + (TouchControls.WeaponDown ? -1 : 0);
         if (onFoot && alive && Mathf.Abs(wheel) > .01f)
         {
             var order = new System.Collections.Generic.List<string>();
@@ -61,7 +61,7 @@ public class Combat : MonoBehaviour
             }
         }
 
-        bool lmb = Input.GetMouseButton(0), gun = GameState.weapon != "fists";
+        bool lmb = Input.GetMouseButton(0) || TouchControls.Fire, gun = GameState.weapon != "fists";
         bool aiming = gun && onFoot && alive && (lmb || Input.GetMouseButton(1));
         aim = aiming ? 1 : Mathf.Max(0, aim - dt * 4);
         if (alive && onFoot && locked && wasLocked && lmb && !Vehicles.InsideInterior) { if (gun) Fire(); else Punch(); }
@@ -136,6 +136,13 @@ public class Combat : MonoBehaviour
             float sp = w.spread;
             var d = new Vector3(camD.x + (Random.value - .5f) * sp * 2, camD.y + (Random.value - .5f) * sp * 2, camD.z + (Random.value - .5f) * sp * 2).normalized;
             var r = CastRay(o, d, 110, true);
+            // online players along the shot (closer than whatever else it hit)
+            if (Multiplayer.Online && Multiplayer.Instance && Multiplayer.Instance.RayPeer(o, d, r.t, out float pt, out string pid, out var php))
+            {
+                FX.Tracer(muzzle, php); Gore.Shot(php, d, false, .8f);
+                Multiplayer.Instance.ReportHit(pid, w.dmg * .6f, "gun");
+                continue;
+            }
             var hp = o + d * r.t;
             FX.Tracer(muzzle, hp);
             if (r.kind == "ped")
@@ -146,7 +153,7 @@ public class Combat : MonoBehaviour
             else if (r.kind == "car")
             {
                 Vehicles.Instance.DamageCar(r.car, w.dmg * .45f, "shot");
-                if (r.car.mode == "cop") GameState.AddCrime(1); else if (r.car.occ != null && r.car.occ != "player") GameState.AddCrime(.8f);
+                if (r.car.mode == "cop") GameState.AddCrime(1); else if (r.car.occ != null && r.car.occ != "player" && !r.car.suspect) GameState.AddCrime(.8f);
                 for (int k = 0; k < 3; k++) FX.Emit(hp.x, hp.y, hp.z, (Random.value - .5f) * 4, Random.value * 3, (Random.value - .5f) * 4, .3f, .15f, .05f, FX.SPK, FX.FIRE2, 9, 1);
             }
             else if (r.kind == "world")
@@ -201,14 +208,25 @@ public class Combat : MonoBehaviour
         if (!seen && Peds.Instance)
             foreach (var p in Peds.Instance.peds)
                 if (p.active && p.cop && !p.dead && Mathf.Sqrt((p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz)) < 60 && PoliceLineOfSight(p.x, p.y + 1.6f, p.z)) { seen = true; break; }
-        if (seen) GameState.sightT = 0; else GameState.sightT += dt;
+        if (seen || !GameState.lastSeen.HasValue) GameState.lastSeen = new Vector2(px, pz);
+        if (seen) { GameState.sightT = 0; GameState.evadeOut = false; }
+        else
+        {
+            // POLICE_CHASE_V2: hiding outside the search zone round your last sighting shakes them 2.2x faster
+            bool outZ = Vector2.Distance(new Vector2(px, pz), GameState.lastSeen.Value) > PoliceChase.Zone(GameState.wanted);
+            if (outZ && !GameState.evadeOut && GameState.sightT > 2.5f) GameState.Toast("Out of the search zone. Stay hidden!", 1600);
+            GameState.evadeOut = outZ;
+            float was = GameState.sightT; GameState.sightT += dt * (outZ ? 2.2f : 1);
+            if (was < 2.5f && GameState.sightT >= 2.5f) GameState.Toast("The cops lost sight of you. Get out of the red search zone!", 2600);
+        }
+        GameState.evadeNeed = 14;
         if (GameState.sightT > 14)
         {
             GameState.sightT = 8;
             float cr = GameState.crime;
             GameState.crime = Mathf.Max(0, cr - (cr >= 22 ? 8 : cr >= 14 ? 6 : 4));
             int w = GameState.StarsFor(GameState.crime);
-            if (w < GameState.wanted) { GameState.wanted = w; GameState.Toast(w > 0 ? "Wanted level dropped: " + new string('★', w) : "You lost the cops!"); }
+            if (w < GameState.wanted) { GameState.wanted = w; if (w == 0) GameState.lastSeen = null; GameState.Toast(w > 0 ? "Wanted level dropped: " + new string('★', w) : "You lost the cops!"); }
         }
     }
 
@@ -269,4 +287,32 @@ public class Combat : MonoBehaviour
     }
     public void DevClock(float hour) { GameState.clock = Mathf.Repeat(hour, 24f); }   // test hook: jump to an hour
     public void DevWanted(int stars) { GameState.AddCrime(Mathf.Max(.1f, new[] { 0, 1, 4, 8, 14, 22, 30 }[Mathf.Clamp(stars, 0, 6)] - GameState.crime)); }
+    // test hooks for screenshots: outfit "hat,glasses,hairHex", cash, and a vehicle spawned in front and entered
+    public void DevOutfit(string s)
+    {
+        var a = s.Split(','); GameState.hat = int.Parse(a[0]); if (a.Length > 1) GameState.glasses = int.Parse(a[1]);
+        if (a.Length > 2) GameState.hair = System.Convert.ToInt32(a[2], 16); GameState.ClothesChanged?.Invoke();
+    }
+    public void DevCash(int n) { GameState.cash += n; }
+    // test hook: SendMessage("Vehicles", "DevTalk", "gang") makes the dialogue bridge speak one line of that kind
+    public void DevTalk(string kind) { Talk.Bark(kind, "dev", null); }
+    public void DevRide(string tk)
+    {
+        var V = Vehicles.Instance; if (V == null || !player) return;
+        float h = PH, x = PX + Mathf.Sin(h) * 3, z = PZ + Mathf.Cos(h) * 3;
+        var c = V.Spawn(tk, 0xc8102e, x, 0, z, h, "parked"); if (c != null) V.Enter(c);
+    }
+    // test hook: SendMessage("Vehicles", "DevTp", "x,z,headingDeg") in game coordinates
+    public void DevTp(string s)
+    {
+        var a = s.Split(',');
+        if (a.Length < 2 || !player || WorldLoader.Instance == null) return;
+        float x = float.Parse(a[0], System.Globalization.CultureInfo.InvariantCulture), z = float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture);
+        float h = a.Length > 2 ? float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture) : 0;
+        var cc = player.GetComponent<CharacterController>();
+        if (cc) cc.enabled = false;
+        player.position = new Vector3(-x, WorldLoader.Instance.GroundHeight(-x, z) + 1.05f, z);
+        player.rotation = Quaternion.Euler(0, -h, 0);
+        if (cc) cc.enabled = true;
+    }
 }

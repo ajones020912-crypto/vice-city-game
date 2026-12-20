@@ -12,6 +12,7 @@ public class HumanRig : MonoBehaviour
     readonly Transform[] sh = new Transform[2], el = new Transform[2], hp = new Transform[2], kn = new Transform[2];
     readonly Dictionary<string, Transform> guns = new Dictionary<string, Transform>();
     readonly Dictionary<string, List<Material>> mats = new Dictionary<string, List<Material>>();
+    public Transform Head => headP;
     public bool lead;          // jasonC / luciaC lean punch
     public string design = "";
     public bool realistic;     // Rocketbox model: rest pose differs, so hips / spine heights are applied as offsets
@@ -117,7 +118,9 @@ public class HumanRig : MonoBehaviour
         for (int i = 0; i < mBones.Length; i++)
         {
             var t = mBones[i]; if (!t) continue;
-            var q = Quaternion.Slerp(qi[i], Quaternion.Slerp(qa[i], qb[i], gaitW), locoW);
+            // the sprint clip flings the arms wide: at a sprint the arms keep mostly the jog's tucked swing
+            float wq = mArm[i] && A == S.jog ? Mathf.Min(gaitW, .3f) : gaitW;
+            var q = Quaternion.Slerp(qi[i], Quaternion.Slerp(qa[i], qb[i], wq), locoW);
             if (armW > 0 && mArm[i]) q = Quaternion.Slerp(q, mProc[i] ? t.localRotation : Quaternion.identity, armW);
             var proc = mProc[i] ? t.localRotation : Quaternion.identity;
             t.localRotation = mWeight >= 1 ? q : Quaternion.Slerp(proc, q, mWeight);
@@ -166,30 +169,30 @@ public class HumanRig : MonoBehaviour
         }
         dead = 0; eRoot = downTilt != 0 ? new Vector3(downTilt, 0, 0) : Vector3.zero; rootY = downTilt != 0 ? .15f : 0f;
 
-        float hipAmp = (.34f + .28f * runW) * moveW;
-        float legL = s1 * hipAmp, legR = -s1 * hipAmp;
-        float kneeAmp = (.48f + .42f * runW) * moveW;
-        float kneeL = Mathf.Max(0, c1) * kneeAmp, kneeR = Mathf.Max(0, -c1) * kneeAmp;
+        float hipAmp = (.34f + .42f * runW) * moveW, fwdK = 1 + .3f * runW, backK = 1 - .25f * runW;   // run: reach forward, fold the knee
+        float legL = s1 * hipAmp * (s1 < 0 ? fwdK : backK), legR = -s1 * hipAmp * (-s1 < 0 ? fwdK : backK);
+        float kneeAmp = (.48f + 1.05f * runW) * moveW;
+        float kneeL = Mathf.Max(0, c1) * kneeAmp + .12f * runW, kneeR = Mathf.Max(0, -c1) * kneeAmp + .12f * runW;
         float plantL = Mathf.Max(0, -c1) * moveW * .025f, plantR = Mathf.Max(0, c1) * moveW * .025f;
         eHp[0] = new Vector3(LerpA(0, legL, 18, dt), 0, 0); eHp[1] = new Vector3(LerpA(1, legR, 18, dt), 0, 0);
         eKn[0].x = LerpA(2, kneeL + plantL * 2, 16, dt); eKn[1].x = LerpA(3, kneeR + plantR * 2, 16, dt);
 
         float idleBreath = Mathf.Sin(ph * .85f) * .006f * (1 - moveW);
-        float gaitBounce = Mathf.Abs(Mathf.Sin(ph * 2)) * (.012f + .014f * runW) * moveW;
+        float gaitBounce = Mathf.Abs(Mathf.Sin(ph * 2)) * (.012f + .03f * runW) * moveW - .03f * runW;
         hipsY = LerpA(4, .93f + idleBreath + gaitBounce, 24, dt);
         eHips = Vector3.zero;
 
-        float lean = .02f + runW * .16f + moveW * .03f;
+        float lean = .02f + runW * .24f + moveW * .03f;
         eSpine = new Vector3(LerpA(5, lean + Mathf.Sin(ph * .9f) * .01f * (1 - moveW * .5f), 12, dt), LerpA(7, -s1 * .07f * moveW, 10, dt), LerpA(6, s1 * .03f * moveW, 12, dt));
         spineY = .08f;
         eHead = new Vector3(LerpA(8, Mathf.Sin(ph * .85f + .6f) * .02f * (1 - moveW * .7f), 10, dt), eHead.y, LerpA(9, -c1 * .02f * moveW, 10, dt));
 
-        float armAmp = (.48f + .62f * runW) * moveW;
+        float armAmp = (.48f + .3f * runW) * moveW;
         float aL = -sArm * armAmp, aR = sArm * armAmp, idleSway = Mathf.Sin(ph * .8f) * .035f * (1 - moveW);
         float shx0 = LerpA(10, aL + idleSway, 18, dt), shx1 = LerpA(11, aR - idleSway, 18, dt);
-        float elbowL = -(.08f + .18f * moveW + .30f * runW + Mathf.Max(0, sArm) * .10f);
-        float elbowR = -(.08f + .18f * moveW + .30f * runW + Mathf.Max(0, -sArm) * .10f);
-        eSh[0] = new Vector3(shx0, 0, .035f + .025f * moveW); eSh[1] = new Vector3(shx1, 0, -.035f - .025f * moveW);
+        float elbowL = -(.08f + .18f * moveW + 1.05f * runW + Mathf.Max(0, sArm) * (.10f + .25f * runW));
+        float elbowR = -(.08f + .18f * moveW + 1.05f * runW + Mathf.Max(0, -sArm) * (.10f + .25f * runW));
+        eSh[0] = new Vector3(shx0 - .12f * runW, 0, .035f + .025f * moveW + .06f * runW); eSh[1] = new Vector3(shx1 - .12f * runW, 0, -.035f - .025f * moveW - .06f * runW);
         eEl[0].x = LerpA(12, elbowL, 16, dt); eEl[1].x = LerpA(13, elbowR, 16, dt);
 
         foreach (var kv in guns) { bool on = kv.Key == weapon; if (kv.Value.gameObject.activeSelf != on) kv.Value.gameObject.SetActive(on); }
@@ -238,6 +241,26 @@ public class HumanRig : MonoBehaviour
         eSh[arm] = new Vector3(Blend(eSh[arm].x, q[1]), Blend(eSh[arm].y, 0), Blend(eSh[arm].z, -sign * .10f)); eEl[arm].x = Blend(eEl[arm].x, q[2]);
         eSh[guard].x = Blend(eSh[guard].x, -.85f); eSh[guard].z = Blend(eSh[guard].z, sign * .13f); eEl[guard].x = Blend(eEl[guard].x, -1.40f);
         eSpine.y += sign * q[3] * w; eHips.y += sign * q[4] * w; eSpine.x += q[5] * w; eHead.x -= q[5] * w * .35f;
+    }
+
+    // seated on a motorbike (Vehicles: sport 0, scooter 1, dirt 2): thighs forward, feet on the pegs or the floor,
+    // hands on the bars; the procedural pose replaces the motion capture while riding
+    public void Ride(float dt, int style, float lean)
+    {
+        if (!hips) return;
+        dead = 0; punchActive = false;
+        float thigh = style == 1 ? -1.42f : style == 0 ? -1.15f : -1.25f, knee = style == 1 ? 1.45f : style == 0 ? 1.85f : 1.6f;
+        float back = style == 0 ? .55f : style == 2 ? .28f : .06f, arm = style == 0 ? -1.05f : style == 2 ? -1.15f : -1.0f;
+        eRoot = Vector3.zero; rootY = 0; hipsY = .93f; spineY = .08f;
+        eHips = new Vector3(0, 0, 0);
+        eHp[0] = new Vector3(thigh, 0, .14f); eHp[1] = new Vector3(thigh, 0, -.14f);
+        eKn[0].x = knee; eKn[1].x = knee;
+        eSpine = new Vector3(back, 0, lean * .35f);
+        eHead = new Vector3(-back * .7f, 0, -lean * .3f);
+        eSh[0] = new Vector3(arm, 0, .3f); eSh[1] = new Vector3(arm, 0, -.3f);
+        eEl[0].x = -.45f; eEl[1].x = -.45f;
+        Apply();
+        if (mocap != null) ApplyMocap(dt, 0, true, false);
     }
 
     static Quaternion Q(Vector3 e) =>

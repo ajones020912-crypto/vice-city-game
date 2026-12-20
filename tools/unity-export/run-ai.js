@@ -22,6 +22,8 @@ const net=await p.evaluate(()=>{const G=window.__vc,X=G.__exp,R=X.roads,N=X.node
  const shore=[];for(let x=-8000;x<=8000;x+=20)shore.push(r2(X.shoreZ(x)));
  return {roads,nodes,heads,regions:X.REGIONS.map(r=>({n:r[0],x0:r[1],z0:r[2],x1:r[3],z1:r[4]})),shore:{x0:-8000,dx:20,z:shore},lim:X.LIM,cyc:X.CYC}});
 fs.writeFileSync(path.join(OUT,'roads.json'),JSON.stringify(net));console.log('roads',net.roads.length,'nodes',net.nodes.length,'heads',net.heads.length);
+// avenues.json: the downtown diagonals, roundabout and bayfront drive (AvenueTraffic.cs drives them)
+const av=await p.evaluate(()=>window.__vc.__exp.dt2);if(av)fs.writeFileSync(path.join(OUT,'avenues.json'),JSON.stringify(av));console.log('avenues',!!av);
 const exportGlb=async(fnSrc,arg)=>p.evaluate(async([src,arg])=>{const fn=eval(src);const g=fn(arg);const sc=new THREE.Scene();sc.add(g);sc.updateMatrixWorld(true);
  const buf=await new Promise(res=>new THREE.GLTFExporter().parse(sc,res,{binary:true,maxTextureSize:1024,onlyVisible:false}));
  const u8=new Uint8Array(buf);let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)},[fnSrc,arg]);

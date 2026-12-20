@@ -17,6 +17,8 @@ public class Vehicles : MonoBehaviour
 {
     [Serializable] class Parked { public string tk, color; public float x, y, z, h; }
     [Serializable] class CarsFile { public CarType[] types; public Parked[] parked; }
+    [Serializable] class PlanesFile { public CarType[] types; public Parked[] parked; }
+    readonly Dictionary<string, string> planeModel = new Dictionary<string, string>();   // aircraft type -> ai/planes/<file>
 
     public static Vehicles Instance { get; private set; }
     public static bool InsideInterior;
@@ -25,6 +27,7 @@ public class Vehicles : MonoBehaviour
     public FollowCamera follow;
 
     public readonly List<CarController> cars = new List<CarController>();
+    float stallToast = -9;
     public CarController PlayerCar { get; private set; }
     public CarController NearCar { get; private set; }
 
@@ -34,6 +37,7 @@ public class Vehicles : MonoBehaviour
     string root;
     float popT, carHitT;
     bool ready;
+    public bool Ready => ready;
 
     static readonly int[] PASTEL = { 0xff8fc7, 0x5ce1e6, 0x9be7c4, 0xc5a3ff, 0xffc49b, 0xff6f61, 0xf7f7f2, 0x7fd1ff, 0xffe08a };
 
@@ -62,16 +66,83 @@ public class Vehicles : MonoBehaviour
         var roads = await GetText(root + "ai/roads.json");
         if (roads != null) RoadNet.Load(roads); else Debug.LogError("roads.json missing");
         foreach (var p in file.parked) Spawn(p.tk, Convert.ToInt32(p.color, 16), p.x, p.y, p.z, p.h, "parked");
+        // speedboats (an original model): moored where deep water meets the shore near the city
+        types["speedboat"] = new CarType { key = "speedboat", name = "Speedboat", L = 6.2f, W = 2.3f, wb = 3f, wr = .3f, mass = 1300, power = 10, top = 27, grip = 1, steer = .7f, hp = 140,
+            colors = new[] { "1f5fbf", "d93a3a", "f2f2f2", "1a8f7a", "f0b429" }, boat = true };
+        // motorbikes (original models, tools/unity-export/car/bike.py): parked around town, ridden with a visible rider
+        types["sportbike"] = new CarType { key = "sportbike", name = "Sport Bike", L = 2.1f, W = .8f, wb = 1.42f, wr = .31f, mass = 220, power = 14, top = 62, grip = 10.5f, steer = .72f, hp = 70,
+            colors = new[] { "c8102e", "1f5fbf", "f2f2f2", "111111", "f0b429", "19a974" }, bike = true, bikeStyle = 0, seatH = .87f, seatZ = -.27f };
+        types["scooter"] = new CarType { key = "scooter", name = "Scooter", L = 1.8f, W = .7f, wb = 1.3f, wr = .22f, mass = 120, power = 7, top = 27, grip = 9, steer = .8f, hp = 50,
+            colors = new[] { "ff8fc7", "5ce1e6", "9be7c4", "f7f7f2", "ffe08a", "c8102e" }, bike = true, bikeStyle = 1, seatH = .85f, seatZ = -.24f };
+        types["dirtbike"] = new CarType { key = "dirtbike", name = "Dirt Bike", L = 2.15f, W = .8f, wb = 1.48f, wr = .37f, mass = 110, power = 11.5f, top = 44, grip = 9.5f, steer = .78f, hp = 55,
+            colors = new[] { "f26b1d", "1f5fbf", "19a974", "f0b429", "c8102e" }, bike = true, bikeStyle = 2, seatH = 1f, seatZ = -.22f };
+        SpawnBoats();
+        // aircraft (the browser game's own models and handling; ai/planes, exported by tools/unity-export/run-aircraft.js)
+        var pj = await GetText(root + "ai/planes/planes.json");
+        if (pj != null)
+        {
+            var pf = JsonUtility.FromJson<PlanesFile>(pj);
+            foreach (var t in pf.types) { t.aircraft = true; types[t.key] = t; planeModel[t.key] = t.key + "_" + t.colors[0]; }
+            foreach (var p in pf.parked)
+            {
+                if (!types.ContainsKey(p.tk)) continue;
+                planeModel[p.tk + "_" + p.color] = p.tk + "_" + p.color;
+                var pl = Spawn(p.tk, Convert.ToInt32(p.color, 16), p.x, p.y, p.z, p.h, "parked");
+                if (pl != null) { pl.keep = true; pl.planeLivery = p.tk + "_" + p.color; }
+            }
+        }
         ready = true;
     }
 
+    void SpawnBoats()
+    {
+        if (CarSim.Surface == null) return;
+        var spots = new List<Vector2>();
+        float cx = player ? -player.position.x : 0, cz = player ? player.position.z : 0;
+        for (float r = 120; r < 2400 && spots.Count < 8; r += 40)
+            for (int k = 0; k < 48 && spots.Count < 8; k++)
+            {
+                float a = k * Mathf.PI * 2 / 48 + r * .01f, x = cx + Mathf.Cos(a) * r, z = cz + Mathf.Sin(a) * r;
+                if (CarSim.WaterLevel - CarSim.Surface(x, z) < 1.6f) continue;
+                // a mooring: deep water here with dry land within 12 m
+                Vector2 land = Vector2.zero; bool found = false;
+                for (int j = 0; j < 12 && !found; j++) { float b = j * Mathf.PI / 6; float lx = x + Mathf.Cos(b) * 12, lz = z + Mathf.Sin(b) * 12; if (CarSim.Surface(lx, lz) > CarSim.WaterLevel + .3f) { land = new Vector2(lx, lz); found = true; } }
+                if (!found) continue;
+                bool close = false; foreach (var q in spots) if ((q - new Vector2(x, z)).sqrMagnitude < 220 * 220) close = true;
+                if (close) continue;
+                spots.Add(new Vector2(x, z));
+                float h = Mathf.Atan2(x - land.x, z - land.y);   // bow away from the shore
+                var t = types["speedboat"];
+                var b2 = Spawn("speedboat", Convert.ToInt32(t.colors[spots.Count % t.colors.Length], 16), x, CarSim.WaterLevel, z, h, "parked");
+                if (b2 != null) b2.keep = true;
+            }
+    }
+
+    // nearest dry ground to (x, z) within ~20 m, for stepping off a boat
+    public static bool Shore(float x, float z, out Vector2 land)
+    {
+        for (float r = 2; r <= 20; r += 2)
+            for (int j = 0; j < 16; j++)
+            {
+                float b = j * Mathf.PI / 8, lx = x + Mathf.Cos(b) * r, lz = z + Mathf.Sin(b) * r;
+                if (CarSim.Surface(lx, lz) > CarSim.WaterLevel + .25f)
+                {
+                    bool bad = false; foreach (var col in WorldColliders.Query(lx, lz, 1f)) if (WorldColliders.CircleBox(lx, lz, .45f, col, out _, out _, out _)) bad = true;
+                    if (!bad) { land = new Vector2(lx, lz); return true; }
+                }
+            }
+        land = Vector2.zero; return false;
+    }
+
     // realistic models (Realism on): car type -> StreamingAssets/World/real/cars/<file>.glb (see its CREDITS.txt)
-    static readonly Dictionary<string, string> RealCars = new Dictionary<string, string> { ["sports"] = "sports_real", ["rareCoupe"] = "sports_real",
-        ["sedan"] = "sedan_gen", ["taxi"] = "taxi_gen", ["suv"] = "suv_gen" };
+    static readonly Dictionary<string, string> RealCars = new Dictionary<string, string> { ["sports"] = "supercar_gen", ["rareCoupe"] = "supercar_gen",
+        ["sedan"] = "sedan_gen", ["taxi"] = "taxi_gen", ["suv"] = "suv_gen", ["speedboat"] = "speedboat_gen",
+        ["sportbike"] = "sportbike_gen", ["scooter"] = "scooterbike_gen", ["dirtbike"] = "dirtbike_gen" };
 
     Task<GltfImport> Model(string tk)
     {
-        string file = Realism.On && RealCars.TryGetValue(tk, out var rf) ? "real/cars/" + rf : "ai/cars/" + tk;
+        string file = planeModel.TryGetValue(tk, out var pm) ? "ai/planes/" + pm
+            : (Realism.On || tk == "speedboat" || tk == "sportbike" || tk == "scooter" || tk == "dirtbike") && RealCars.TryGetValue(tk, out var rf) ? "real/cars/" + rf : "ai/cars/" + tk;
         if (!models.TryGetValue(file, out var task)) models[file] = task = LoadModel(file, tk);
         return task;
     }
@@ -102,15 +173,30 @@ public class Vehicles : MonoBehaviour
 
     async void AttachModel(CarController cc)
     {
-        var model = await Model(cc.tk);
+        var model = await Model(cc.planeLivery ?? cc.tk);
         if (model == null || cc == null) return;
         var holder = new GameObject("Model").transform;
         holder.SetParent(cc.transform, false);
         if (await model.InstantiateMainSceneAsync(holder) && cc != null)
         {
             cc.BindModel(holder);
-            if (Realism.On) cc.FitWheels(await WheelTemplate());
+            if (Realism.On && !cc.sim.t.bike) cc.FitWheels(await WheelTemplate());
         }
+    }
+
+    // a car model with no physics, for other online players (Multiplayer.cs); null when the type has no model here
+    public async System.Threading.Tasks.Task<GameObject> Ghost(string tk, int color, Transform parent)
+    {
+        if (!types.ContainsKey(tk)) return null;
+        var model = await Model(tk);
+        if (model == null || parent == null) return null;
+        var holder = new GameObject("Ghost " + tk).transform; holder.SetParent(parent, false);
+        if (!await model.InstantiateMainSceneAsync(holder) || parent == null) { if (holder) Destroy(holder.gameObject); return null; }
+        var paint = GameState.Hex(color);
+        foreach (var r in holder.GetComponentsInChildren<Renderer>())
+            foreach (var m in r.materials)
+                if (m.name.StartsWith("paint")) { if (m.HasProperty("baseColorFactor")) m.SetColor("baseColorFactor", paint); if (m.HasProperty("_Color")) m.SetColor("_Color", paint); }
+        return holder.gameObject;
     }
 
     // one hidden copy of real/cars/wheel.glb, cloned onto every car (CarController.FitWheels)
@@ -152,11 +238,12 @@ public class Vehicles : MonoBehaviour
             {
                 if (c.dead) continue;
                 float d = Mathf.Sqrt((c.sim.x - px) * (c.sim.x - px) + (c.sim.z - pz) * (c.sim.z - pz));
+                if (c.sim.t.aircraft) d -= c.sim.t.L * .3f;
                 if (d < best) { best = d; NearCar = c; }
             }
         }
 
-        if (Input.GetKeyDown(KeyCode.E) && GameState.alive && !(Shops.Instance && Shops.Instance.Consumed) && !(Interiors.Instance && Interiors.Instance.HandleE()))
+        if ((Input.GetKeyDown(KeyCode.E) || TouchControls.EnterDown) && GameState.alive && !(Shops.Instance && Shops.Instance.Consumed) && !(Interiors.Instance && Interiors.Instance.HandleE()))
         {
             if (PlayerCar != null) { if (PlayerCar.sim.Speed < 12f) Exit(); }
             else if (NearCar != null) Enter(NearCar);
@@ -170,15 +257,26 @@ public class Vehicles : MonoBehaviour
             var s = c.sim;
             if (c == PlayerCar && GameState.alive)
             {
-                s.thr = (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1 : 0) - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1 : 0);
-                s.steerIn = (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0) - (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0);
-                s.hb = Input.GetKey(KeyCode.Space) ? 1 : 0;
+                s.thr = Mathf.Clamp((Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1 : 0) - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1 : 0) + TouchControls.Move.y * 1.3f, -1, 1);
+                s.steerIn = Mathf.Clamp((Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0) - (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0) - TouchControls.Move.x * 1.2f, -1, 1);
+                s.hb = Input.GetKey(KeyCode.Space) || TouchControls.Brake ? 1 : 0;
+                if (s.t.bike) BikeInput(c, s, Time.deltaTime);
+                if (s.t.aircraft)
+                {
+                    s.hb = 0;
+                    s.pitchIn = (Input.GetKey(KeyCode.Space) ? 1 : 0) - (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? 1 : 0);
+                    if (Input.GetKeyDown(KeyCode.F)) { s.flaps = !s.flaps; GameState.Toast(s.flaps ? "Flaps down — slower take-off and landing" : "Flaps up", 1800); }
+                    if (s.stallT > 0 && Time.time - stallToast > 4) { stallToast = Time.time; GameState.Toast("STALL — push the nose down (Shift) and add power", 2200); }
+                }
             }
+            else if (c.driver != null) c.driver(c, dt);
             else if (c.ai != null && !c.dead) TrafficAI.Control(c, dt, px, pz, onFoot);
             else { s.thr = 0; s.steerIn = 0; if (c.occ == null) s.hb = s.Speed < 8f ? 1 : 0; }
-            if (c == PlayerCar || c.ai != null || s.Speed > .05f || s.thr != 0)
+            if (c == PlayerCar || c.ai != null || c.driver != null || s.Speed > .05f || s.thr != 0)
             {
                 s.Step(dt);
+                if (s.hit > 1f) c.Crumple(s.hit, s.hitX, s.hitZ, s.hitNx, s.hitNz, true);
+                if (s.t.aircraft && s.crashed && !c.dead) ExplodeCar(c, "crash");
                 if (s.hit > 2.5f) CarImpact(c, s.hit);
             }
             CarEffects(c, dt);
@@ -193,6 +291,7 @@ public class Vehicles : MonoBehaviour
             {
                 var a = cars[i]; var b = cars[j];
                 float imp = CarSim.Collide(a.sim, b.sim);
+                if (imp > 1) { a.Crumple(imp, CarSim.CX, CarSim.CZ, CarSim.CNx, CarSim.CNz, true); b.Crumple(imp, CarSim.CX, CarSim.CZ, -CarSim.CNx, -CarSim.CNz, true); }
                 if (imp > 3)
                 {
                     float ma = a.sim.t.mass, mb = b.sim.t.mass;
@@ -262,6 +361,47 @@ public class Vehicles : MonoBehaviour
                 }
     }
 
+    // a police car parked across the road for a roadblock (PoliceChase), lights on, nobody inside
+    public CarController SpawnRoadblockCar(float x, float z, float h)
+    {
+        if (!types.ContainsKey("police")) return null;
+        float y = CarSim.Surface != null ? CarSim.Surface(x, z) : 0;
+        var car = Spawn("police", Convert.ToInt32(types["police"].colors[0], 16), x, y, z, h, "cop");
+        if (car == null) return null;
+        car.parkedCop = true; car.keep = true; car.occ = null; car.cops = 0;
+        car.ai = new TrafficAI.AI { cop = true };
+        return car;
+    }
+
+    // ---- POLICE_CHASE_V2: a fleeing suspect car on a road minD-maxD from the player (PoliceChase.Chase)
+    public CarController SpawnFlee(float minD, float maxD)
+    {
+        var roads = RoadNet.roads; float px = PX, pz = PZ; if (PlayerCar != null) { px = PlayerCar.sim.x; pz = PlayerCar.sim.z; }
+        string[] kinds = { "sports", "sedan", "suv", "rareCoupe" }; int[] cols = { 0x1c1c22, 0xe03030, 0xf2f2f2, 0x2b4bd8 };
+        for (int tries = 0; tries < 40; tries++)
+        {
+            var r = roads[UnityEngine.Random.Range(0, roads.Length)]; if (r.type == "dirt") continue;
+            float cc = r.h ? pz : px, pp = r.h ? px : pz; if (Mathf.Abs(r.c - cc) > maxD) continue;
+            float p = pp + (UnityEngine.Random.value * 2 - 1) * maxD; if (p < r.a + 15 || p > r.b - 15) continue;
+            int dir = UnityEngine.Random.value < .5f ? 1 : -1, lane = r.type == "hwy" ? 1 : 0;
+            var pos = RoadNet.LanePt(r, dir, lane, p); float d = Vector2.Distance(pos, new Vector2(px, pz));
+            if (d < minD || d > maxD || CarSim.Surface(pos.x, pos.y) < CarSim.WaterLevel + .3f) continue;
+            bool busy = false;
+            foreach (var c in cars) if ((c.sim.x - pos.x) * (c.sim.x - pos.x) + (c.sim.z - pos.y) * (c.sim.z - pos.y) < 64) { busy = true; break; }
+            if (busy) continue;
+            string tk = kinds[UnityEngine.Random.Range(0, kinds.Length)]; if (!types.ContainsKey(tk)) continue;
+            float h = r.h ? (dir > 0 ? Mathf.PI / 2 : -Mathf.PI / 2) : (dir > 0 ? 0 : Mathf.PI);
+            var car = Spawn(tk, cols[UnityEngine.Random.Range(0, cols.Length)], pos.x, 0, pos.y, h, "traffic");
+            if (car == null) return null;
+            car.occ = "ai"; car.keep = true; car.suspect = true; car.hp = Mathf.Max(car.hp, 180);
+            car.ai = new TrafficAI.AI { rs = new TrafficAI.RS { road = r, dir = dir, lane = lane, s = p }, vmax = 26, flee = true };
+            car.sim.vx = Mathf.Sin(h) * 10; car.sim.vz = Mathf.Cos(h) * 10; car.sim.hb = 0;
+            TrafficAI.ExtendRoute(car.ai);
+            return car;
+        }
+        return null;
+    }
+
     // ---- spawnCopCar: a police car on a road 110-260 m from the player, two officers inside
     CarController SpawnCopCar(float px, float pz)
     {
@@ -302,7 +442,7 @@ public class Vehicles : MonoBehaviour
 
     public void Repair(CarController c)
     {
-        c.hp = types.TryGetValue(c.tk, out var t) && t.hp > 0 ? t.hp : 100; c.fire = 0; c.smokeT = 0;
+        c.hp = types.TryGetValue(c.tk, out var t) && t.hp > 0 ? t.hp : 100; c.fire = 0; c.smokeT = 0; c.Unbend(); c.sim.tyreMul = 1;
     }
     public void Respray(CarController c)
     {
@@ -392,6 +532,7 @@ public class Vehicles : MonoBehaviour
             if (busy) continue;
             float w = UnityEngine.Random.value;
             string tk = w < .30f ? "sedan" : w < .52f ? "suv" : w < .68f ? "sports" : w < .72f ? "rareCoupe" : w < .84f ? "taxi" : w < .92f ? "van" : "sedan";
+            if (parked && UnityEngine.Random.value < .16f) { float b = UnityEngine.Random.value; tk = b < .4f ? "scooter" : b < .75f ? "sportbike" : "dirtbike"; }
             if (!types.TryGetValue(tk, out var t)) continue;
             int color = tk != "taxi" && tk != "rareCoupe" && UnityEngine.Random.value < .33f ? PASTEL[UnityEngine.Random.Range(0, PASTEL.Length)]
                 : Convert.ToInt32(t.colors[UnityEngine.Random.Range(0, t.colors.Length)], 16);
@@ -410,7 +551,22 @@ public class Vehicles : MonoBehaviour
         return null;
     }
 
-    void Enter(CarController c)
+    // motorbikes: hold Shift while accelerating to pull a wheelie (steering goes light); long wheelies pay a little
+    float wheelieT;
+    void BikeInput(CarController c, CarSim s, float dt)
+    {
+        bool want = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) || TouchControls.Sprint) && s.thr > 0 && s.vf > 2 && s.vf < 34 && s.hb == 0;
+        c.wheelie = Mathf.MoveTowards(c.wheelie, want ? 1 : 0, dt * (want ? 1.5f : 2.6f));
+        s.steerIn *= 1 - .65f * c.wheelie;
+        if (c.wheelie > .6f) wheelieT += dt;
+        else if (wheelieT > 0)
+        {
+            if (wheelieT > 2f) { int pay = Mathf.RoundToInt(wheelieT * 12); GameState.cash += pay; GameState.Toast($"Wheelie! {wheelieT:0.0} s  +${pay}", 2200); }
+            wheelieT = 0;
+        }
+    }
+
+    public void Enter(CarController c)
     {
         if (c.dead) return;
         if (c.occ != null && c.occ != "player")
@@ -430,7 +586,7 @@ public class Vehicles : MonoBehaviour
         var cc = player.GetComponent<CharacterController>();
         if (cc) cc.enabled = false;
         player.GetComponent<PlayerController>().enabled = false;
-        foreach (var r in player.GetComponentsInChildren<Renderer>()) r.enabled = false;
+        if (!c.sim.t.bike) foreach (var r in player.GetComponentsInChildren<Renderer>()) r.enabled = false;   // a rider stays visible on a bike
         if (follow) follow.Drive(c);
     }
 
@@ -448,6 +604,7 @@ public class Vehicles : MonoBehaviour
             foreach (var col in WorldColliders.Query(x, z, 1f)) if (WorldColliders.CircleBox(x, z, .45f, col, out _, out _, out _)) bad = true;
             if (!bad) { gx = x; gz = z; break; }
         }
+        if (s.t.boat && Shore(s.x, s.z, out var land)) { gx = land.x; gz = land.y; }
         float gy = CarSim.Surface(gx, gz);
         player.position = new Vector3(-gx, gy + 1.05f, gz);
         player.rotation = Quaternion.Euler(0, -s.h * Mathf.Rad2Deg, 0);

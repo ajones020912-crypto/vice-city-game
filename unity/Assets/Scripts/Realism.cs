@@ -41,7 +41,7 @@ public class Realism : MonoBehaviour
     IEnumerator Start()
     {
         if (!On) yield break;
-        real = Shader.Find("ViceCity/Real");
+        real = Shader.Find("ViceCity/Real"); neon = Shader.Find("ViceCity/Neon");
         if (!real) { Debug.LogError("ViceCity/Real shader missing from build"); yield break; }
         yield return Tex("sky_rgbm.png", true, false, t => sky = t);
         yield return Tex("asphalt_col.jpg", false, true, t => gCol = t);
@@ -128,6 +128,9 @@ public class Realism : MonoBehaviour
         sun.shadowStrength = .92f;
         QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
         QualitySettings.shadowDistance = 180;
+        // crisper near shadows: 4 cascades weighted toward the camera
+        QualitySettings.shadowCascades = 4;
+        QualitySettings.shadowCascade4Split = new Vector3(.067f, .2f, .467f);
 
         var skyShader = Shader.Find("ViceCity/SkyHDRI");
         if (skyShader)
@@ -170,7 +173,7 @@ public class Realism : MonoBehaviour
         if (cam)
         {
             var tm = cam.GetComponent<Tonemap>();
-            if (tm) { tm.exposure = .82f; tm.bloom = .05f; tm.threshold = 1.2f; tm.grade = 1; tm.vignette = .35f; }
+            if (tm) { tm.exposure = .82f; tm.bloom = .05f; tm.threshold = 1.2f; tm.grade = 1; tm.vignette = .35f; tm.sharpen = .5f; }
             tonemap = tm;
         }
         lit = true;
@@ -206,8 +209,8 @@ public class Realism : MonoBehaviour
         if (e > -.04f)
         {
             light.transform.rotation = Quaternion.LookRotation(-sunDir);
-            light.intensity = SunI * sunF;
-            light.color = Color.Lerp(new Color(1f, .52f, .28f), new Color(1f, .95f, .87f), Smooth(.03f, .4f, e));
+            light.intensity = SunI * sunF * (1 - .78f * Weather.Cloud);
+            light.color = Color.Lerp(Color.Lerp(new Color(1f, .52f, .28f), Weather.CloudLit, .5f), new Color(1f, .95f, .87f), Smooth(.03f, .4f, e));   // the day's sunset tint (Weather.cs)
         }
         else
         {
@@ -215,7 +218,7 @@ public class Realism : MonoBehaviour
             light.intensity = .28f * night;
             light.color = new Color(.62f, .72f, 1f);
         }
-        light.shadowStrength = Mathf.Lerp(.55f, .92f, dayF);
+        light.shadowStrength = Mathf.Lerp(.55f, .92f, dayF) * (1 - .7f * Weather.Cloud);
 
         // ambient: the sky's light scaled down and tinted orange at dusk, blue at night (refreshed a few times a second)
         shT -= Time.deltaTime;
@@ -223,13 +226,15 @@ public class Realism : MonoBehaviour
         {
             shT = .25f;
             var tint = Color.Lerp(new Color(.42f, .52f, 1f), Color.white, dayF);
-            tint *= Color.Lerp(Color.white, new Color(1.15f, .78f, .62f), dusk);
-            float k = Mathf.Lerp(.075f, 1f, dayF);
+            tint *= Color.Lerp(Color.white, Color.Lerp(new Color(1.15f, .78f, .62f), Weather.DuskA * 1.15f, .4f), Mathf.Clamp01(dusk * Weather.GlowK));
+            float k = Mathf.Lerp(.075f, 1f, dayF) * (1 - .38f * Weather.Cloud);
+            tint = Color.Lerp(tint, new Color(.85f, .9f, 1f), Weather.Cloud * .6f);
             var sh = baseSH;
             for (int c = 0; c < 3; c++) for (int i = 0; i < 9; i++) sh[c, i] = baseSH[c, i] * tint[c] * k;
             RenderSettings.ambientProbe = sh;
             var nightFog = new Color(.012f, .018f, .036f);
-            RenderSettings.fogColor = Color.Lerp(nightFog, baseFog * Color.Lerp(Color.white, new Color(1.25f, .72f, .55f), dusk), dayF);
+            var dayFog = Color.Lerp(baseFog * Color.Lerp(Color.white, new Color(1.25f, .72f, .55f), dusk), new Color(.42f, .45f, .5f), Mathf.Max(Weather.Cloud * .7f, Weather.Fog));
+            RenderSettings.fogColor = Color.Lerp(nightFog, dayFog, dayF);
             RenderSettings.reflectionIntensity = Mathf.Lerp(.25f, 1f, dayF);
             Shader.SetGlobalFloat("_VCNight", night);
             if (WorldLoader.WaterMat) WorldLoader.WaterMat.SetFloat("_Night", Mathf.Clamp01(night * 1.1f));
@@ -250,8 +255,8 @@ public class Realism : MonoBehaviour
         if (tonemap)
         {
             tonemap.exposure = Mathf.Lerp(1.7f, .82f, dayF);
-            tonemap.bloom = Mathf.Lerp(.16f, .05f, dayF);
-            tonemap.threshold = Mathf.Lerp(.75f, 1.2f, dayF);
+            tonemap.bloom = Mathf.Lerp(.09f, .04f, dayF);
+            tonemap.threshold = Mathf.Lerp(1.05f, 1.3f, dayF);
         }
     }
 
@@ -271,7 +276,11 @@ public class Realism : MonoBehaviour
                     var gm = g.materials[i]; var pb = gm.pbrMetallicRoughness;
                     // the browser game's double-sided "palm" material (palm fronds): 5, so PalmField can hide them
                     bool palm = gm.doubleSided && pb != null && Mathf.Abs(pb.metallicFactor - .02f) < 1e-4f && Mathf.Abs(pb.roughnessFactor - .6f) < 1e-4f && (pb.baseColorTexture == null || pb.baseColorTexture.index < 0);
-                    surf[m] = palm ? 5 : SurfCode(gm.extras?.citySurface);
+                    // the single-sided untextured "plain" scenery material (where the old oaks, pines and cypresses were baked):
+                    // 0.25, which every other check treats like 0 (guess), so TreeField can hide those trees and nothing else
+                    bool plain = !gm.doubleSided && pb != null && Mathf.Abs(pb.metallicFactor - .02f) < 1e-4f && Mathf.Abs(pb.roughnessFactor - .82f) < 1e-4f && (pb.baseColorTexture == null || pb.baseColorTexture.index < 0);
+                    float code = SurfCode(gm.extras?.citySurface);
+                    surf[m] = palm ? 5 : plain && code == 0 ? .25f : code;
                 }
         }
         catch (Exception e) { Debug.LogWarning("Realism surfaces: " + e.Message); }
@@ -287,13 +296,29 @@ public class Realism : MonoBehaviour
             for (int i = 0; i < mats.Length; i++)
             {
                 var m = mats[i];
-                if (m == null || m.shader == null || m.shader.name != "glTF/PbrMetallicRoughness") continue;
+                if (m == null || m.shader == null) continue;
+                // NIGHT_LIGHTS_V1: the browser's unlit neon tubes and signs glow in HDR at night
+                if (m.shader.name == "glTF/Unlit" && neon && m.renderQueue <= 2450 && !m.IsKeywordEnabled("_ALPHABLEND_ON") && !m.IsKeywordEnabled("_ALPHATEST_ON") && !m.IsKeywordEnabled("_TEXTURE_TRANSFORM"))
+                {
+                    if (!swapped.TryGetValue(m, out var nn)) swapped[m] = nn = ToNeon(m);
+                    mats[i] = nn; changed = true; continue;
+                }
+                if (m.shader.name != "glTF/PbrMetallicRoughness") continue;
                 if (m.IsKeywordEnabled("_ALPHATEST_ON") || m.IsKeywordEnabled("_ALPHABLEND_ON") || m.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON") || m.renderQueue > 2450) continue;
                 if (!swapped.TryGetValue(m, out var n)) { swapped[m] = n = Convert(m); n.SetFloat("_Surf", surf.TryGetValue(m, out var sc) ? sc : 0); }
                 mats[i] = n; changed = true;
             }
             if (changed) r.sharedMaterials = mats;
         }
+    }
+
+    static Shader neon;
+    static Material ToNeon(Material m)
+    {
+        var n = new Material(neon) { name = m.name + " (neon)" };
+        if (m.HasProperty("baseColorTexture") && m.GetTexture("baseColorTexture")) n.SetTexture("_MainTex", m.GetTexture("baseColorTexture"));
+        if (m.HasProperty("baseColorFactor")) n.SetColor("_Color", m.GetColor("baseColorFactor"));
+        return n;
     }
 
     Material Convert(Material m)

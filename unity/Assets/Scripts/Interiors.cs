@@ -18,7 +18,7 @@ public class Interiors : MonoBehaviour
 {
     [Serializable] public class Door { public float x, z, rx, rz; public string kind, name, col; }
     [Serializable] public class Room { public string kind, name; public float cx, cz, ex, ez, kx, kz; public float[] cols; }
-    [Serializable] public class Step { public string text, type, need, tk; public float[] pos, near; public float r, h; public bool car, needCar, boat, weapon; public int color, n; }
+    [Serializable] public class Step { public string text, type, need, tk; public float[] pos, near; public float r, h; public bool car, needCar, boat, weapon; public int color, n; public float time; public string lose; }
     [Serializable] public class Mission { public string id, title, done; public bool auto; public int req, reward, rep, rel; public float time; public float[] giver; public Step[] steps; }
     [Serializable] class File { public Door[] doors; public Room[] rooms; public Mission[] missions; }
 

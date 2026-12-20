@@ -18,7 +18,7 @@ public class Missions : MonoBehaviour
 
     public Interiors.Mission Active { get; private set; }
     int i; float t; bool heatGot; int gk; float robT0;
-    CarController car; Peds.Ped target;
+    CarController car; Peds.Ped target; PoliceChase.Chase chase;
     bool started;
 
     public Vector2? Target { get; private set; }     // minimap blip for the current checkpoint / target
@@ -48,10 +48,12 @@ public class Missions : MonoBehaviour
         var y = Col(0xffe17a);
         var beamM = new Material(fx) { color = new Color(y.r, y.g, y.b, .22f) }; var octM = new Material(lamp) { color = y };
         var beam = Interiors.Beam(1.1f, 12, 14); var oct = Interiors.Octahedron(.6f);
-        foreach (var m in Interiors.Instance.missions)
+        var all = new List<Interiors.Mission>(Interiors.Instance.missions); all.AddRange(StoryMissions.All);
+        foreach (var cm in ChaseMissions) if (!all.Exists(q => q.id == cm.id)) all.Add(cm);
+        foreach (var m in all)
         {
             if (m.giver == null || m.giver.Length < 2) continue;
-            if (HasBoat(m)) continue;   // boats arrive with the next update
+            if (HasBoat(m) && !StoryMissions.IsStory(m)) continue;   // the browser game's boat missions aren't ported yet
             var g = new GameObject("Giver " + m.id); g.transform.SetParent(transform, false);
             g.transform.position = new Vector3(-m.giver[0], H(m.giver[0], m.giver[1]), m.giver[1]);
             Child(g.transform, "Beam", beam, beamM, 0);
@@ -91,7 +93,23 @@ public class Missions : MonoBehaviour
         var m = new Mesh(); m.SetVertices(v); m.SetNormals(n); m.SetTriangles(t, 0); m.RecalculateBounds(); return m;
     }
 
-    public void Refresh() { foreach (var q in givers) q.g.SetActive(!GameState.missionsDone.Contains(q.m.id) && GameState.rep >= q.m.req); }
+    // POLICE_CHASE_V2: the browser game's two chase missions (index.html m10/m11). "alarm3" on a go step raises
+    // three stars when you reach it; "chase" spawns a fleeing suspect (PoliceChase.Chase).
+    static readonly Interiors.Mission[] ChaseMissions =
+    {
+        new Interiors.Mission { id = "m10", title = "Getaway Driver", req = 30, giver = new[] { 70.4f, -178f }, reward = 3000, rep = 20, steps = new[] {
+            new Interiors.Step { type = "getcar", text = "Get in the getaway car parked down the street.", tk = "sedan", color = 0x23252b, pos = new[] { 64.75f, -205f }, h = Mathf.PI },
+            new Interiors.Step { type = "go", text = "Pick up the crew outside Coral Savings Bank.", pos = new[] { 120f, -210f }, r = 7, car = true, needCar = true, need = "alarm3" },
+            new Interiors.Step { type = "heatrun", text = "Lose the cops.", lose = "Lose the cops! Break their line of sight and get out of the red search zone. Watch for roadblocks." },
+            new Interiors.Step { type = "go", text = "Drop the crew at the lock-up in Palmetto Grove.", pos = new[] { 97f, 590f }, r = 8, car = true, needCar = true } },
+            done = "Clean getaway. The crew owes you one." },
+        new Interiors.Mission { id = "m11", title = "Hot Pursuit", req = 40, giver = new[] { 70.4f, -108f }, reward = 2500, rep = 18, steps = new[] {
+            new Interiors.Step { type = "go", text = "Detective Ruiz needs a fast driver. Get to the stakeout point.", pos = new[] { 0f, -90f }, r = 10, car = true },
+            new Interiors.Step { type = "chase", text = "Stop the suspect! Wreck their car or box it in until it stops.", time = 150 } },
+            done = "Suspect in custody. Ruiz says the department could use you. Try J in a police car." },
+    };
+
+    public void Refresh() { foreach (var q in givers) q.g.SetActive(!GameState.missionsDone.Contains(q.m.id) && GameState.rep >= q.m.req && StoryMissions.Unlocked(q.m.id)); }
 
     void Objective(string text, string title) { GameState.objText = text; GameState.objTitle = title ?? "OBJECTIVE"; GameState.objHideAt = -1; }
 
@@ -134,7 +152,18 @@ public class Missions : MonoBehaviour
                     }
                 break;
             case "rob": robT0 = GameState.time; break;
+            case "cutscene":
+            {
+                var m0 = Active; int step = i;
+                StoryMissions.Scenes.TryGetValue(s.need ?? "", out var sc);
+                Cutscene.Play(sc, () => { if (Active == m0 && i == step) { i++; BeginStep(); } });
+                break;
+            }
             case "heatrun": heatGot = false; break;
+            case "chase":
+                chase = PoliceChase.StartChase(s.time > 0 ? s.time : 150, s.text);
+                if (chase == null) { Fail("the suspect slipped away"); return; }
+                break;
             default:
                 ring.SetActive(true);
                 ring.transform.position = new Vector3(-s.pos[0], Mathf.Max(-.3f, H(s.pos[0], s.pos[1])), s.pos[1]);
@@ -160,6 +189,7 @@ public class Missions : MonoBehaviour
     {
         if (car) { car.keep = Vehicles.Instance.OwnedCar == car; car = null; }
         if (target != null) { target.mission = false; target = null; }
+        if (chase != null) { PoliceChase.Release(chase); chase = null; }
     }
 
     public void Fail(string why)
@@ -168,6 +198,7 @@ public class Missions : MonoBehaviour
         GameState.Toast("Mission failed: " + why, 4500);
         if (why != "wasted" && why != "busted" && why != "game loaded") GameState.ShowBanner("MISSION FAILED", why, Col(0xff3b4e));
         ring.SetActive(false); Target = null;
+        if (Cutscene.Instance) Cutscene.Instance.Abort();
         Release(); Active = null;
         GameState.objText = "Mission failed: " + why; GameState.objTitle = "MISSION FAILED"; GameState.objHideAt = Time.time + 7;
     }
@@ -179,7 +210,7 @@ public class Missions : MonoBehaviour
         {
             started = true;
             if (SaveGame.Load() && Vehicles.Instance && Vehicles.Instance.follow) { Vehicles.Instance.follow.Walk(player.eulerAngles.y); GameState.Toast("Save loaded", 2500); }
-            Build(); var m0 = System.Array.Find(Interiors.Instance.missions, q => q.auto); if (m0 != null && !GameState.missionsDone.Contains(m0.id)) Start1(m0); }
+            Build(); }   // the old auto-started welcome run is gone: the player starts free-roaming
         float dt = Time.deltaTime, px = PX, pz = PZ;
         foreach (var q in givers) if (q.g.activeSelf) { q.d.Rotate(0, dt * 115, 0, Space.Self); q.d.localPosition = new Vector3(0, 2.4f + Mathf.Sin(Time.time * 3) * .2f, 0); }
         if (ring.activeSelf) torus.Rotate(0, dt * 40, 0, Space.World);
@@ -200,7 +231,7 @@ public class Missions : MonoBehaviour
             GameState.objText = s.text + "  [" + Mathf.CeilToInt(t) + "s]";
         }
         else if (s.car && pc == null) GameState.objText = "Get in a vehicle! " + s.text;
-        else if (s.type != "gangclear" && !(s.type == "heatrun" && heatGot)) GameState.objText = s.text;
+        else if (s.type != "gangclear" && s.type != "chase" && !(s.type == "heatrun" && heatGot)) GameState.objText = s.text;
 
         switch (s.type)
         {
@@ -227,14 +258,32 @@ public class Missions : MonoBehaviour
             case "rob":
                 if (GameState.lastRobT > robT0) { i++; BeginStep(); }
                 break;
+            case "cutscene": break;
+            case "chase":
+            {
+                if (chase != null && chase.car != null) Target = new Vector2(chase.car.sim.x, chase.car.sim.z);
+                var r = PoliceChase.UpdateChase(chase, dt, new Vector2(px, pz), pc, m.title.ToUpperInvariant());
+                if (r == "won") { chase = null; i++; BeginStep(); }
+                else if (r != null) Fail(r);
+                break;
+            }
             case "heatrun":
-                if (!heatGot && GameState.wanted >= 2) { heatGot = true; GameState.objText = "Lose the cops! Change clothes (shop) or respray your car."; }
+                if (!heatGot && GameState.wanted >= 2) { heatGot = true; GameState.objText = string.IsNullOrEmpty(s.lose) ? "Lose the cops! Change clothes (shop) or respray your car." : s.lose; }
                 if (heatGot && GameState.wanted == 0) { i++; BeginStep(); }
                 break;
             default:
             {
                 float dx = px - s.pos[0], dz = pz - s.pos[1];
-                if (dx * dx + dz * dz < s.r * s.r && (!s.car || pc != null) && (!s.needCar || (pc != null && pc == car))) { i++; BeginStep(); }
+                if (dx * dx + dz * dz < s.r * s.r && (!s.car || pc != null) && (!s.boat || (pc != null && pc.sim.t.boat)) && (!s.needCar || (pc != null && pc == car)))
+                {
+                    if (s.need == "alarm3")
+                    {
+                        GameState.AddCrime(Mathf.Max(.1f, 8 - GameState.crime));
+                        GameState.ShowBanner("SILENT ALARM", "The crew is in. Drive!", Col(0xff3b4e), 2200);
+                        GameState.Toast("Three of the crew jump in with the bags. The bank alarm is going off!", 3200);
+                    }
+                    i++; BeginStep();
+                }
                 else if (s.needCar && (car == null || car.dead)) Fail("the car was destroyed");
                 break;
             }
