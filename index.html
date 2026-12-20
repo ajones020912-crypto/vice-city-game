@@ -355,6 +355,7 @@ small{color:#b9cce0}
 <script src="js/city-expressways.js?v=5"></script>
 <script src="js/hq-trees.js?v=1"></script>
 <script src="js/grass.js?v=5"></script>
+<script src="js/radio-songs.js?v=1"></script>
 <script src="js/phone-handset.js?v=1"></script>
 <script src="js/weather.js?v=1"></script>
 <script>// VC_FULL_MAP_ZOOM_4X_V1
@@ -4688,6 +4689,16 @@ STATIONS.splice(0,STATIONS.length,...[
   if(st&&st.live){synthTick.call(this,false);if(livePlaying!==want){livePlaying=want;for(const a of liveEls.values()){a.muted=true;a.volume=0}const a=liveEl(st);a.muted=false;a.volume=.55;if(a.ended||a.error)a.src=st.url;if(a.paused)a.play().catch(()=>{})}return}
   if(livePlaying>=0){livePlaying=-1;for(const a of liveEls.values()){a.muted=true;a.volume=0}}
   return synthTick.call(this,on)};
+ // RADIO_SONGS_V1: the original stations (js/radio-songs.js) are full songs in rotation, composed in code. They take
+ // the place of the four looping synth stations at the front of the dial and play through the radio bus, so pausing
+ // and the DJ's ducking work the same as before.
+ if(window.VCRadioSongs){STATIONS.splice(0,4,...VCRadioSongs.STATIONS.map((x,k)=>({name:x.name,genre:x.genre,color:x.color,song:k,ms:1000,play(){}})));
+  const liveTick=A.radioTick;let songOn=-1,songP=null;
+  A.radioTick=function(on){const want=(on&&ctx&&stIdx>=0&&stIdx<STATIONS.length)?stIdx:-1,st=want>=0?STATIONS[want]:null;
+   if(st&&st.song!=null){liveTick.call(this,false);if(songOn!==st.song){songOn=st.song;songP=songP||new VCRadioSongs.Player(ctx,radioBus);songP.tune(st.song)}return}
+   if(songOn>=0){songOn=-1;if(songP)songP.stop();VCRadioSongs.hideCard()}
+   return liveTick.call(this,on)};
+  A.nowPlaying=()=>songOn>=0&&songP?songP.now():null}
 
  
 // COMBAT_AUDIO_V3
@@ -6088,7 +6099,7 @@ function showBanner(t,s,col='#ffd23a',ms=3600){
 let radioTO=null;
 // RADIO_COVERS_V1: album-style covers (js/radio-covers.js), three at a time with the station you're on in the middle
 const RADIO_COLS=['#ff4fa3','#3fe0ff','#ffb347','#7dffc8','#c77dff','#ff7849','#ffd23f','#5ce1e6','#ff6f91','#9aa7ff'];
-function radioEntry(i){if(i<0)return{n:'Radio off',g:''};const s=audio.ST[i];return{n:s.name,g:s.genre||'',c:RADIO_COLS[i%RADIO_COLS.length]}}
+function radioEntry(i){if(i<0)return{n:'Radio off',g:''};const s=audio.ST[i];return{n:s.name,g:s.genre||'',c:s.color||RADIO_COLS[i%RADIO_COLS.length]}}
 // RADIO_DJ_V1: the DJ (js/radio-dj.js) only talks while a station is really playing in a vehicle; synth stations duck via the radio bus
 window.VC_DJ_AUDIBLE=()=>!!pl.car&&G.state==='play'&&pl.alive&&G.station>=0;
 window.VC_DJ_DUCK=f=>{try{audio.duckRadio(f)}catch(e){}};

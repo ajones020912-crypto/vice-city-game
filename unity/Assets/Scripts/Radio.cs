@@ -3,8 +3,9 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 
 // Car radio. In the browser build the dial starts with real internet radio from SomaFM (listener-supported stations
-// that license their own music; the browser's <audio> element plays the stream through RadioBridge.jslib), then three
-// original stations whose music is composed and synthesized here (chord progressions, bass, pads, arps or keys, drums).
+// that license their own music; the browser's <audio> element plays the stream through RadioBridge.jslib), then six
+// original stations. In the browser build those are the same full song rotations as the browser game (js/radio-songs.js,
+// composed in code, played by the page with a now-playing card); in the editor a loop is composed and synthesized here.
 // Country stations from the Radio Browser directory follow SomaFM on the dial.
 // Q changes station while you drive or steer a boat; a live station that can't be reached is skipped. Silent on foot.
 public class Radio : MonoBehaviour
@@ -16,8 +17,14 @@ public class Radio : MonoBehaviour
     [DllImport("__Internal")] static extern void VC_RadioVolume(float vol);
     [DllImport("__Internal")] static extern void VC_RadioWheel(string json);
     [DllImport("__Internal")] static extern void VC_RadioNow(string json);
+    [DllImport("__Internal")] static extern void VC_SongPlay(int station, float vol);
+    [DllImport("__Internal")] static extern void VC_SongStop();
+    [DllImport("__Internal")] static extern void VC_SongVolume(float vol);
     const bool LiveOK = true;
 #else
+    static void VC_SongPlay(int station, float vol) { }
+    static void VC_SongStop() { }
+    static void VC_SongVolume(float vol) { }
     static void VC_RadioWheel(string json) { }
     static void VC_RadioNow(string json) { }
     static void VC_RadioPlay(string url, float vol) { }
@@ -94,12 +101,18 @@ public class Radio : MonoBehaviour
     int dial;            // 0..live-1 live stations, then generated ones, then off
     bool liveOn; float liveVol = -1;
     class Station { public string name, genre, color; public int bpm, root; public bool minor; public int[] progA, progB; public string style; public AudioClip clip; }
+    // names, genres and colours match js/radio-songs.js (station i there = Stations[i] here); the style / key fields are
+    // only for the editor's fallback loop
     static readonly Station[] Stations =
     {
-        new Station { name = "Neon Tide 88.4", genre = "Synthwave · in-game", color = "#4fe8ff", style = "synth", bpm = 104, root = 45, minor = true, progA = new[] { 0, 5, 2, 6 }, progB = new[] { 5, 3, 0, 4 } },
-        new Station { name = "Palmline House 101.9", genre = "House · in-game", color = "#ff7a59", style = "house", bpm = 122, root = 48, minor = true, progA = new[] { 0, 0, 5, 6 }, progB = new[] { 3, 4, 0, 6 } },
-        new Station { name = "Harbor Lo-Fi 94.2", genre = "Lo-fi beats · in-game", color = "#8fb8ff", style = "lofi", bpm = 82, root = 50, minor = false, progA = new[] { 1, 4, 0, 5 }, progB = new[] { 3, 2, 1, 4 } },
+        new Station { name = "NEON FM 89.7", genre = "Synthwave", color = "#ff4fa3", style = "synth", bpm = 104, root = 45, minor = true, progA = new[] { 0, 5, 2, 6 }, progB = new[] { 5, 2, 6, 4 } },
+        new Station { name = "PALM BEAT 98", genre = "Reggaeton", color = "#ffd23f", style = "house", bpm = 94, root = 45, minor = true, progA = new[] { 0, 5, 2, 6 }, progB = new[] { 3, 0, 6, 4 } },
+        new Station { name = "BASS COAST 105", genre = "Miami Bass", color = "#3fe0ff", style = "house", bpm = 128, root = 40, minor = true, progA = new[] { 0, 0, 5, 6 }, progB = new[] { 0, 3, 5, 6 } },
+        new Station { name = "GULF LO-FI 92", genre = "Chillhop", color = "#7dffc8", style = "lofi", bpm = 82, root = 50, minor = false, progA = new[] { 1, 4, 0, 5 }, progB = new[] { 3, 2, 1, 4 } },
+        new Station { name = "CALLE SOL 101", genre = "Salsa", color = "#ff7849", style = "house", bpm = 96, root = 45, minor = true, progA = new[] { 0, 3, 4, 0 }, progB = new[] { 0, 3, 4, 4 } },
+        new Station { name = "MIRRORBALL 106", genre = "Disco & Funk", color = "#c77dff", style = "house", bpm = 120, root = 40, minor = true, progA = new[] { 0, 3, 0, 3 }, progB = new[] { 5, 4, 0, 3 } },
     };
+    bool songOn; float songVol = -1;
     AudioSource src; bool wasIn;
     const int RATE = 22050;
 
@@ -180,6 +193,7 @@ public class Radio : MonoBehaviour
         float vol = .55f * (1 - .25f * Weather.Rain);
         if (inVeh) src.volume = Mathf.Lerp(src.volume, vol, Time.deltaTime * 2);
         if (liveOn && Mathf.Abs(vol - liveVol) > .02f) { liveVol = vol; VC_RadioVolume(vol); }
+        if (songOn && Mathf.Abs(vol - songVol) > .02f) { songVol = vol; VC_SongVolume(vol); }
     }
 
     void CloseWheel()
@@ -190,7 +204,7 @@ public class Radio : MonoBehaviour
 
     int Next(int d) { for (int i = 0; i < DialSize; i++) { d = (d + 1) % DialSize; if (d >= LiveCount || !LiveStations[d].failed) return d; } return DialSize - 1; }
 
-    void Silence() { src.Stop(); if (liveOn) { VC_RadioStop(); liveOn = false; } }
+    void Silence() { src.Stop(); if (liveOn) { VC_RadioStop(); liveOn = false; } if (songOn) { VC_SongStop(); songOn = false; } }
 
     void Tune()
     {
@@ -205,6 +219,7 @@ public class Radio : MonoBehaviour
         }
         int g = dial - LiveCount;
         if (g >= Stations.Length) return;                   // off
+        if (LiveOK) { songVol = .55f * (1 - .25f * Weather.Rain); VC_SongPlay(g, songVol); songOn = true; return; }   // browser build: the page plays the song rotation
         var s = Stations[g];
         if (s.clip == null) s.clip = Compose(s);
         src.clip = s.clip;
