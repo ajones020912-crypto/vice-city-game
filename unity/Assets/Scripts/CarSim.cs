@@ -11,6 +11,7 @@ public class CarType
     public float L, W, wb, wr, mass, power, top, grip, steer, hp;
     public string[] colors;
     public bool boat, aircraft, bike;
+    public bool heli, jetski;      // HELI_JETSKI_V1: the helicopter (an aircraft) and the jet ski (a boat)
     public int bikeStyle;          // motorbikes: 0 sport, 1 scooter, 2 dirt (rider pose)
     public float seatH, seatZ;     // motorbikes: seat height and its offset along the bike (Unity z, + forward)
     public FlyCfg fly;
@@ -65,6 +66,7 @@ public class CarSim
         y = Mathf.Lerp(y, targetY, Mathf.Min(1, dt * 4));
         bobPitch = Mathf.Lerp(bobPitch, -Mathf.Clamp(vf / t.top, 0, 1) * .12f + Mathf.Sin(tm * 1.7f + z * .07f) * sea * .3f, dt * 3);
         bobRoll = Mathf.Lerp(bobRoll, -yr * .12f + Mathf.Sin(tm * 1.1f + x * .06f) * sea * .25f, dt * 3);
+        if (t.jetski) { bobRoll = Mathf.Lerp(bobRoll, Mathf.Clamp(-yr * .55f * Mathf.Clamp01(Mathf.Abs(vf) / 10), -.6f, .6f), dt * 5); bobPitch -= .04f * Mathf.Clamp01(Mathf.Abs(vf) / 15) * dt * 3; }
         wheelRot = 0; braking = false;
         hit = 0; float r = t.W / 2f;
         Circles();
@@ -180,10 +182,112 @@ public class CarSim
         airspeed *= .3f; if (!crashed) { airborne = false; y = Surface(x, z) + AirOff; gam = 0; bank = 0; ap = 0; }
     }
 
+    // ---- helicopter (port of the browser game's stepHeli, HELI_JETSKI_V1): the rotor spools up while someone is at the
+    // controls; pitchIn (Space / Shift) climbs and descends and letting go holds the height; thr (W/S) tilts the nose to
+    // fly forward and back; steerIn (A/D) turns. It sets down gently on the ground, a helipad or a flat roof (slow,
+    // level, sinking slowly, with a landing assist near the ground); a hard landing, a fast hit on a wall or the water
+    // wrecks it.
+    public float rpm; public bool onRoof;
+    public static readonly System.Collections.Generic.List<Vector3> Pads = new System.Collections.Generic.List<Vector3>();   // game space (x, top y, z)
+    const float RotorR = 5.3f;
+
+    public float HeliGround(float px, float pz, float py, out bool roof)
+    {
+        float g = Mathf.Max(Surface(px, pz), Expressways.Ground(px, pz, py)); roof = false;
+        foreach (var p in Pads) if ((px - p.x) * (px - p.x) + (pz - p.z) * (pz - p.z) < 7.6f * 7.6f && py >= p.y - .9f) g = Mathf.Max(g, p.y);
+        foreach (var col in WorldColliders.Query(px, pz, .5f))
+        {
+            if (px < col.x0 || px > col.x1 || pz < col.z0 || pz > col.z1 || col.x1 - col.x0 < 2.5f || col.z1 - col.z0 < 2.5f) continue;
+            float top = Surface(px, pz) + col.h;
+            if (top > g && py >= top - .9f) { g = top; roof = true; }
+        }
+        return g;
+    }
+
+    void HeliStep(float dt)
+    {
+        float g = 9.8f;
+        float up = playerDriven ? pitchIn : 0, fw = playerDriven ? thr : 0, turn = playerDriven ? steerIn : 0;
+        rpm += Mathf.Clamp((playerDriven ? 1 : 0) - rpm, -.22f * dt, .32f * dt); throttle = rpm;
+        float power = Mathf.Clamp01((rpm - .75f) / .25f);
+        float sn = Mathf.Sin(h), cs = Mathf.Cos(h);
+        vf = vx * sn + vz * cs; vl = vx * cs - vz * sn;
+        hit = 0;
+        float g0 = HeliGround(x, z, y, out bool roof0);
+        if (!airborne)
+        {
+            y = g0; onRoof = roof0; vf *= Mathf.Exp(-4 * dt); vl *= Mathf.Exp(-4 * dt); vyAir = 0; yr = 0;
+            ap += (0 - ap) * Mathf.Min(1, dt * 4); bank += (0 - bank) * Mathf.Min(1, dt * 4);
+            if (up > 0 && power >= 1) { airborne = true; vyAir = 1.5f; y += .05f; }
+        }
+        else
+        {
+            float spd = Mathf.Sqrt(vf * vf + vl * vl);
+            ap += (-fw * .3f - ap) * Mathf.Min(1, dt * 2.2f);
+            yr += (turn * 1.15f - yr) * Mathf.Min(1, dt * 3); h += yr * dt * power;
+            bank += (-turn * .12f - yr * Mathf.Clamp01(spd / 30) * .28f - bank) * Mathf.Min(1, dt * 3);
+            vf += (Mathf.Sin(-ap) * g * 4.4f * power - vf * .32f) * dt; vl *= Mathf.Exp(-1.8f * dt);
+            float tvy = up > 0 ? 9 : up < 0 ? -7 : 0;
+            vyAir += (power * tvy - (1 - power) * g * 2 - vyAir) * Mathf.Min(1, dt * (power > .5f ? 2.2f : .8f));
+            float agl = y - HeliGround(x, z, y, out _);
+            if (power > .5f && agl < 10 && vyAir < 0) vyAir = Mathf.Max(vyAir, -(1.4f + Mathf.Max(0, agl) * .55f));
+            if (y > 650 && vyAir > 0) vyAir *= .8f;
+        }
+        sn = Mathf.Sin(h); cs = Mathf.Cos(h);
+        vx = vf * sn + vl * cs; vz = vf * cs - vl * sn; airspeed = Mathf.Sqrt(vx * vx + vz * vz);
+        x += vx * dt; z += vz * dt; if (airborne) y += vyAir * dt;
+        x = Mathf.Clamp(x, -WorldHalf + 150, WorldHalf - 150); z = Mathf.Clamp(z, -WorldHalf + 150, WorldHalf - 150);
+        if (!airborne) return;
+        HeliHitWorld(); if (crashed) return;
+        float g1 = HeliGround(x, z, y, out bool roof1);
+        bool wet = Surface(x, z) < WaterLevel - .2f && !roof1;
+        float floor = wet ? WaterLevel : g1;
+        if (y > floor) return;
+        float sink = -vyAir, hs = airspeed;
+        if (!wet && sink < 5 && hs < 13 && Mathf.Abs(bank) < .4f && Mathf.Abs(ap) < .38f)
+        {
+            if (sink > 3) { hit = (sink - 3) * 2.5f; hitX = x; hitZ = z; hitNx = 0; hitNz = 0; }
+            airborne = false; y = g1; vyAir = 0; onRoof = roof1;
+        }
+        else
+        {
+            float impact = Mathf.Max(sink * 2.2f, 10) + hs * .9f;
+            y = floor; hit = Mathf.Max(hit, impact * .4f); hitX = x; hitZ = z; hitNx = -sn; hitNz = -cs; crashImpact = impact;
+            if (wet || impact > 25) crashed = true;
+            else { airborne = false; vyAir = 0; vx *= .3f; vz *= .3f; }
+        }
+    }
+
+    // the rotor tips, nose and tail against buildings: a slow bump pushes it off, a fast one wrecks it
+    void HeliHitWorld()
+    {
+        float sn = Mathf.Sin(h), cs = Mathf.Cos(h), R = RotorR * .92f;
+        float[,] pts = { { 0, 2.8f, 1.3f }, { 0, -7, 2.3f }, { R, 0, 3.2f }, { -R, 0, 3.2f }, { 0, R, 3.2f }, { 0, -R, 3.2f } };
+        for (int i = 0; i < 6; i++)
+        {
+            float lat = pts[i, 0], fw = pts[i, 1], dy = pts[i, 2];
+            float px = x + sn * fw + cs * lat, pz = z + cs * fw - sn * lat, py = y + dy;
+            foreach (var col in WorldColliders.Query(px, pz, .6f))
+            {
+                if (px < col.x0 - .2f || px > col.x1 + .2f || pz < col.z0 - .2f || pz > col.z1 + .2f) continue;
+                float top = Surface(px, pz) + col.h;
+                if (py > top || y >= top - .9f) continue;
+                float nx = -sn, nz = -cs, pen = 0;
+                if (WorldColliders.CircleBox(px, pz, .3f, col, out float cnx, out float cnz, out float cpen)) { nx = cnx; nz = cnz; pen = cpen; }
+                float into = Mathf.Max(0, -(vx * nx + vz * nz));
+                x += nx * (pen + .15f); z += nz * (pen + .15f);
+                if (into > 7) { hit = into * 1.4f * .4f; hitX = px; hitZ = pz; hitNx = nx; hitNz = nz; crashImpact = into * 1.4f; if (into * 1.4f > 25) crashed = true; vyAir = Mathf.Min(vyAir, -2); }
+                float vn = vx * nx + vz * nz; if (vn < 0) { vx -= 1.5f * vn * nx; vz -= 1.5f * vn * nz; }
+                return;
+            }
+        }
+    }
+
     public void Step(float dt)
     {
         if (Surface == null) return;
         if (t.boat) { BoatStep(dt); return; }
+        if (t.aircraft && t.heli && !crashed) { HeliStep(dt); return; }
         if (t.aircraft) { if (!crashed) AirStep(dt); else { airspeed = Mathf.Max(0, airspeed - 12 * dt); vx *= .95f; vz *= .95f; y = Mathf.Max(Surface(x, z) + .3f, y - 9 * dt); x += vx * dt; z += vz * dt; } return; }
         float oldX = x, oldZ = z;
         float sn = Mathf.Sin(h), cs = Mathf.Cos(h);

@@ -214,6 +214,40 @@
     "len": 31.9,
     "flare": 1.8
    }
+  },
+  {
+   "key": "helicopter",
+   "name": "Helicopter",
+   "L": 12.6,
+   "W": 10.6,
+   "wb": 3,
+   "wr": 0.2,
+   "mass": 1500,
+   "power": 1,
+   "top": 46,
+   "grip": 2,
+   "steer": 1,
+   "hp": 200,
+   "colors": [
+    "f2f2ee",
+    "d93a3a",
+    "1f5fbf",
+    "20252d",
+    "f0b429"
+   ],
+   "heli": true,
+   "fly": {
+    "acc": 0,
+    "vs": 0,
+    "vr": 0,
+    "roll": 2,
+    "pitch": 1,
+    "maxBank": 0.45,
+    "retract": false,
+    "half": 5.3,
+    "len": 2.8,
+    "flare": 1
+   }
   }
  ],
  "parked": [
@@ -280,6 +314,38 @@
    "y": 1.53,
    "z": 2955,
    "h": 1.5707963267948966
+  },
+  {
+   "tk": "helicopter",
+   "color": "f2f2ee",
+   "x": 880,
+   "y": 0.72,
+   "z": 975,
+   "h": 0
+  },
+  {
+   "tk": "helicopter",
+   "color": "d93a3a",
+   "x": 125,
+   "y": 0.45,
+   "z": 205,
+   "h": 0
+  },
+  {
+   "tk": "helicopter",
+   "color": "1f5fbf",
+   "x": -860,
+   "y": 0.45,
+   "z": -1977.0669542898258,
+   "h": 0
+  },
+  {
+   "tk": "helicopter",
+   "color": "20252d",
+   "x": 1880.7440304284871,
+   "y": 0.45,
+   "z": -889.3829046935815,
+   "h": -2.7791011935602015
   }
  ],
  "runways": [
@@ -688,6 +754,32 @@
    "z0": -1274,
    "z1": -1226,
    "y": 0.32
+  }
+ ],
+ "pads": [
+  {
+   "name": "Vice City International Airport",
+   "x": 880,
+   "y": 0.72,
+   "z": 975
+  },
+  {
+   "name": "Vice City Medical Center",
+   "x": 125,
+   "y": 0.45,
+   "z": 205
+  },
+  {
+   "name": "Vice Beach",
+   "x": -860,
+   "y": 0.45,
+   "z": -1977.0669542898258
+  },
+  {
+   "name": "Calusa Cove Yacht Club",
+   "x": 1880.7440304284871,
+   "y": 0.45,
+   "z": -889.3829046935815
   }
  ]
 }

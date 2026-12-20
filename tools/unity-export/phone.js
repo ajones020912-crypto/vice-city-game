@@ -4,6 +4,8 @@
  * Weather, Jobs, Save and Lock, plus GPS, Taxi and Property for the Unity version's extras.
  * Phone.cs sends the game state (window.vcPhone) while the phone is open; apps answer with
  * unityInstance.SendMessage('Phone', 'Cmd', 'name[:arg]').
+ * phone-handset.js (the browser game's js/phone-handset.js) draws it held in the character's hand in first person and
+ * provides Camera, Gallery and Settings; a photo is taken by Phone.cs ('photo'), which answers with window.vcPhonePhoto.
  */
 (function () {
   'use strict';
@@ -44,8 +46,10 @@
 @media (max-height:620px){#phone{transform:translateY(-50%) scale(.85);transform-origin:right center}}`;
   const APPS = [['map', '🗺️', 'Map'], ['radio', '📻', 'Radio'], ['vicefeed', '📱', 'ViceFeed'], ['scooter', '🛵', 'Scooter Bros'], ['waink', '🔍', 'WAINK'],
     ['texts', '💬', 'Texts'], ['profile', '👤', 'Profile'], ['weather', '🌤', 'Weather'], ['jobs', '💼', 'Jobs'], ['gps', '📍', 'GPS'], ['taxi', '🚕', 'Taxi'],
-    ['property', '🏢', 'Property'], ['save', '💾', 'Save'], ['close', '✖️', 'Lock']];
-  let S = null, root, home, panel, app = null, feed = null;
+    ['property', '🏢', 'Property'], ['camera', '📷', 'Camera'], ['gallery', '🖼️', 'Gallery'], ['settings', '⚙️', 'Settings'], ['save', '💾', 'Save'], ['close', '✖️', 'Lock']];
+  let S = null, root, home, panel, app = null, feed = null, shot = null, fpSent = null;
+  const CAM = ['camera', 'gallery', 'settings'];   // drawn by phone-handset.js, not by render()
+  const SKIN = { jason: [0xc98e68, 0x626a68], lucia: [0x845135, 0x151619] };
   const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const cmd = c => { try { window.unityInstance && window.unityInstance.SendMessage('Phone', 'Cmd', c); } catch (e) {} };
   const title = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
@@ -74,11 +78,20 @@
   function open(a) {
     if (a === 'close') { cmd('close'); return; }
     if (a === 'map') { cmd('map'); return; }
-    app = a; home.style.display = 'none'; panel.classList.add('on'); render();
+    app = a; home.style.display = 'none'; panel.classList.add('on');
+    if (CAM.includes(a)) {
+      if (!window.VCPhoneCam) { goHome(); return; }
+      window.VCPhoneCam[a](panel, { back: goHome, toast: t => cmd('toast:' + t),
+        capture: cb => { shot = cb; cmd('photo'); setTimeout(() => { if (shot === cb) { shot = null; cb(null); } }, 4000); } });
+      return;
+    }
+    render();
   }
+  // Phone.cs answers 'photo' with the frame as a JPEG data URL (or '' when it could not read the screen)
+  window.vcPhonePhoto = url => { const f = shot; shot = null; if (f) f(url || null); };
 
   function render() {
-    if (!app || !S) return;
+    if (!app || !S || CAM.includes(app)) return;
     const scroll = panel.scrollTop; let h = '';
     switch (app) {
       case 'radio':
@@ -203,6 +216,10 @@
     const batt = Math.max(5, 100 - Math.floor((performance.now() / 60000) % 95));
     root.querySelector('#phBatt').textContent = '🔋 ' + batt + '%';
     if (!wasOpen) goHome();
+    if (window.VCPhoneHands) {
+      const look = SKIN[/lucia/i.test(s.char) ? 'lucia' : 'jason']; window.VCPhoneHands.setLook(look[0], look[1]);
+      const fp = window.VCPhoneHands.fpEnabled(); if (fp !== fpSent) { fpSent = fp; cmd('fp:' + (fp ? 1 : 0)); }
+    }
     else if (app && app !== 'vicefeed' && !panel.matches(':hover')) render();   // live data (not under the pointer, so clicks land); the feed keeps its posts
   };
 })();

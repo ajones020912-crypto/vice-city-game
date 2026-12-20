@@ -99,7 +99,7 @@ public class PlayerModel : MonoBehaviour
     void LateUpdate()
     {
         var car = Vehicles.Instance ? Vehicles.Instance.PlayerCar : null;
-        if (car == null || !car.sim.t.bike || rig == null) { PlaceAccessories(); return; }
+        if (car == null || !(car.sim.t.bike || car.sim.t.jetski) || rig == null) { PlaceAccessories(); return; }
         var t = car.sim.t;
         transform.SetPositionAndRotation(car.transform.TransformPoint(new Vector3(0, t.seatH + .17f - 1f + 1f, t.seatZ)), car.transform.rotation);
         foreach (var r in holder.GetComponentsInChildren<Renderer>()) if (!r.enabled) r.enabled = true;
@@ -112,7 +112,7 @@ public class PlayerModel : MonoBehaviour
         var car = Vehicles.Instance ? Vehicles.Instance.PlayerCar : null;
         if (car != null)
         {
-            if (car.sim.t.bike) rig.Ride(Mathf.Min(Time.deltaTime, .05f), car.sim.t.bikeStyle, car.Lean);
+            if (car.sim.t.bike || car.sim.t.jetski) rig.Ride(Mathf.Min(Time.deltaTime, .05f), car.sim.t.bikeStyle, car.Lean);
             return;
         }
         float speed = pc ? pc.GroundSpeed : 0;

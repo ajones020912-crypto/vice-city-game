@@ -2,7 +2,8 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
-// The in-game phone (P, or the ☎ touch button): a small handset in the corner with a few apps.
+// The in-game phone (P, or the ☎ touch button): held in the character's hand, seen in first person (FollowCamera moves
+// into their eyes while it is open, unless the phone's Settings turn that off: FirstPerson). A few apps:
 //   GPS       set a waypoint (pink on the minimap) to a landmark, the next story mission or your safehouse
 //   Taxi      a cab takes you there: the screen fades and you arrive, paying a fare by distance
 //   Mechanic  Deke drops your last car at the kerb next to you, repaired
@@ -11,13 +12,17 @@ using UnityEngine;
 // Up/Down or W/S choose, Enter/E/Space open, Backspace/Esc go back, P closes. Clicks and taps work too.
 // With the ViceCity web page the phone is the browser game's own HTML phone (WebGLTemplates/ViceCity/phone.js):
 // this script sends it the game state while it is open and runs the commands its apps send back (Cmd).
+// The page draws it in the hand (phone-handset.js) and adds Camera / Gallery / Settings: 'photo' grabs the frame (Snap).
 public class Phone : MonoBehaviour
 {
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")] static extern void VC_Phone(string json);
+    [DllImport("__Internal")] static extern void VC_PhonePhoto(string dataUrl);
 #else
     static void VC_Phone(string json) { }
+    static void VC_PhonePhoto(string dataUrl) { }
 #endif
+    public static bool FirstPerson = true;   // first-person view while the phone is out (the phone's Settings app)
     public static Phone Instance { get; private set; }
     float pushT;
     public static bool Open { get; private set; }
@@ -227,6 +232,9 @@ public class Phone : MonoBehaviour
         switch (name)
         {
             case "close": Close(); break;
+            case "photo": StartCoroutine(Snap()); break;
+            case "fp": FirstPerson = i != 0; break;
+            case "toast": GameState.Toast(arg, 1800); break;
             case "map": Close(); Hud.MapOpen = true; break;
             case "radio": if (Radio.Instance) Radio.Instance.Select(i); break;
             case "scooter": Mechanic(); break;
@@ -240,6 +248,33 @@ public class Phone : MonoBehaviour
             case "race": { var J = SideJobs.Instance; Vector2? best = null; float bd = 1e9f; if (J != null) foreach (var r in J.RaceStarts) { float d = Vector2.Distance(pp, r); if (d < bd) { bd = d; best = r; } } if (best.HasValue) { SetWaypoint(best.Value, "Street race"); GameState.Toast("Nearest street race marked on your GPS", 2200); } else GameState.Toast("No street races nearby", 2000); break; }
         }
         if (Open && HudBridge.Active) PushState();
+    }
+
+    // Camera app: the frame as it is drawn (the HTML phone and HUD are not in it), 540 px wide, back to the page as a JPEG
+    System.Collections.IEnumerator Snap()
+    {
+        yield return new WaitForEndOfFrame();
+        string url = "";
+        Texture2D full = null, small = null; RenderTexture rt = null;
+        try
+        {
+            full = ScreenCapture.CaptureScreenshotAsTexture();
+            int w = Mathf.Min(540, full.width), h = Mathf.Max(1, Mathf.RoundToInt(full.height * (w / (float)full.width)));
+            rt = RenderTexture.GetTemporary(w, h, 0);
+            Graphics.Blit(full, rt);
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            small = new Texture2D(w, h, TextureFormat.RGB24, false);
+            small.ReadPixels(new Rect(0, 0, w, h), 0, 0); small.Apply();
+            RenderTexture.active = prev;
+            url = "data:image/jpeg;base64," + System.Convert.ToBase64String(small.EncodeToJPG(85));
+        }
+        catch (System.Exception e) { Debug.LogWarning("Phone camera: " + e.Message); }
+        finally
+        {
+            if (rt) RenderTexture.ReleaseTemporary(rt);
+            if (full) Destroy(full); if (small) Destroy(small);
+        }
+        VC_PhonePhoto(url);
     }
 
     void Pim()
@@ -288,8 +323,7 @@ public class Phone : MonoBehaviour
         GUI.matrix = Matrix4x4.identity; GUI.depth = -500;
         float u = Mathf.Min(Screen.width, Screen.height) / 100f;
         float w = Mathf.Clamp(34 * u, 220, 340), h = w * 1.9f;
-        var r = new Rect(Screen.width - w - 3 * u, Screen.height - h - 3 * u, w, h);
-        if (TouchControls.Active) r.x = Screen.width * .5f - w / 2;
+        var r = new Rect(Screen.width * .57f - w / 2, Screen.height - h - 1.5f * u, w, h);   // in the hand, first person
         GUI.color = new Color(1, .45f, .75f, 1); GUI.DrawTexture(new Rect(r.x - 4, r.y - 4, r.width + 8, r.height + 8), white);
         GUI.color = Color.white; GUI.DrawTexture(r, body);
         var title = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(w * .075f), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
