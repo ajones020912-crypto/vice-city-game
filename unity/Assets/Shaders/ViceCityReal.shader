@@ -70,6 +70,7 @@ Shader "ViceCity/Real"
         float _VCHidePalms;
         float _VCHideTrees;   // global, set by TreeField once the high-quality oaks, pines and cypresses are planted
         float _VCNight;       // global night amount (Realism day/night cycle)
+        float _VCLightsOff;   // NIGHT_LIGHTS_V1: share of lit windows switched off in the small hours (NightLights)
         float _HasTex;        // material has a base texture (facades): its dark / blue texels are windows   // global, set by PalmField once the realistic palms are planted
 
         struct Input
@@ -220,7 +221,9 @@ Shader "ViceCity/Real"
                     float2 cell = floor(IN.baseUV * 4.0 + 0.0005) + floor(IN.worldPos.xz / 37.0) * 13.0;
                     float r = frac(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453);
                     float3 warm = lerp(float3(1.0, 0.72, 0.42), float3(0.75, 0.85, 1.0), step(0.85, r));
-                    nightGlow = warm * win * step(0.5, r) * _VCNight * 1.8;
+                    // NIGHT_LIGHTS_V1: brighter, each window its own brightness, some switch off late at night
+                    float lit = step(0.5, r) * step(_VCLightsOff, frac(r * 13.17));
+                    nightGlow = warm * win * lit * _VCNight * 2.6 * lerp(0.6, 1.4, frac(r * 7.31));
                 }
             }
 
