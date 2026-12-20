@@ -133,12 +133,28 @@ public class Interiors : MonoBehaviour
         bool atCounter = Dist(px, pz, kx, kz) < 3.2f, atExit = Dist(px, pz, ex, ez) < 3.4f;
         if (!(Shops.Instance && Shops.Instance.Consumed))
         {
-            if (atCounter) Prompt = "[E] " + (o.kind == "safe" ? "Use bed / save" : "Shop · [R] Rob register");
+            if (atCounter) Prompt = "[E] " + CounterPrompt(o.kind);
             else if (atExit) Prompt = "[E] Leave";
             if (robT >= 0) Prompt = null;
         }
         if (Input.GetKeyDown(KeyCode.R) && GameState.alive && !(Shops.Instance && Shops.Instance.Consumed)) StartRobbery();
         UpdateRobbery(dt);
+    }
+
+    static string CounterPrompt(string k)
+    {
+        switch (k)
+        {
+            case "safe": return "Use bed / save";
+            case "bank": return "Teller: accounts · [R] Rob the bank";
+            case "hotel": return "Front desk";
+            case "mansion": return Shops.MansionOwned ? "Your estate: save · sleep · armory" : "Talk to the butler";
+            case "studio": return "Mixing desk";
+            case "arcade": return "Prize counter";
+            case "police": return "Talk to the desk officer";
+            case "hospital": return "Reception";
+            default: return Robbable.Contains(k) ? "Shop · [R] Rob register" : "Shop";
+        }
     }
 
     static float Dist(float ax, float az, float bx, float bz) => Mathf.Sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz));
@@ -278,13 +294,15 @@ public class Interiors : MonoBehaviour
     {
         if (!GameState.alive || InsideRoom == null || Busy) return "Enter a store first.";
         var d = InsideDoor; var o = InsideRoom;
-        if (!Robbable.Contains(d.kind)) return "You cannot rob this location.";
+        if (!Robbable.Contains(d.kind) && d.kind != "bank") return "You cannot rob this location.";
         if (Dist(PX, PZ, o.cx + o.kx, o.cz + o.kz) > 3.6f) return "Move closer to the counter.";
         var w = GameState.weapon;
         if (w == "fists" || !GameState.owned.Contains(w) || GameState.ammo[w] <= 0) return "Equip a loaded firearm first (2–5).";
-        if (GameState.robberyCooldowns.TryGetValue(RobKey(d), out var until) && until > GameState.time) return "Register empty. Restocks in " + Mathf.CeilToInt(until - GameState.time) + " seconds.";
+        if (GameState.robberyCooldowns.TryGetValue(RobKey(d), out var until) && until > GameState.time) return d.kind == "bank" ? "The tellers have nothing left. Try again in " + Mathf.CeilToInt((until - GameState.time) / 60) + " min." : "Register empty. Restocks in " + Mathf.CeilToInt(until - GameState.time) + " seconds.";
         return "";
     }
+
+    public string CanHeist() => InsideDoor != null && InsideDoor.kind == "bank" ? CanRob() : "Go inside a bank first.";
 
     public void StartRobbery()
     {
@@ -292,16 +310,29 @@ public class Interiors : MonoBehaviour
         var reason = CanRob(); if (reason != "") { GameState.Toast(reason, 2400); return; }
         if (Shops.Instance) Shops.Instance.Close();
         robT = 0;
+        if (InsideDoor.kind == "bank") GameState.AddCrime(6);   // the alarm goes off at once
     }
 
     void UpdateRobbery(float dt)
     {
         if (robT < 0) return;
-        var reason = CanRob(); if (reason != "") { robT = -1; GameState.Toast(reason); return; }
+        var reason = CanRob(); if (reason != "") { robT = -1; if (lamp) lamp.color = new Color(1, .95f, .86f); GameState.Toast(reason); return; }
         robT += dt;
-        Prompt = "TAKING REGISTER CASH · stay by the counter " + Mathf.Min(99, Mathf.FloorToInt(robT / 3 * 100)) + "%";
-        if (robT < 3) return;
+        bool bank = InsideDoor.kind == "bank"; float need = bank ? 8 : 3;
+        Prompt = (bank ? "BAGGING THE CASH · the alarm is ringing " : "TAKING REGISTER CASH · stay by the counter ") + Mathf.Min(99, Mathf.FloorToInt(robT / need * 100)) + "%";
+        if (lamp) lamp.color = bank && Mathf.FloorToInt(robT * 3) % 2 == 1 ? new Color(1, .19f, .19f) : new Color(1, .95f, .86f);
+        if (robT < need) return;
         robT = -1;
+        if (lamp) lamp.color = new Color(1, .95f, .86f);
+        if (bank)
+        {
+            int take = Mathf.RoundToInt(2500 + UnityEngine.Random.value * 2500 + Mathf.Min(200, Mathf.Max(0, GameState.rep)) * 5);
+            GameState.robberyCooldowns[RobKey(InsideDoor)] = GameState.time + 600;
+            GameState.lastRobT = GameState.time; GameState.cash += take;
+            GameState.AddCrime(Mathf.Max(16, 14 - GameState.crime)); GameState.AddRep(6);
+            GameState.ShowBanner("BANK ROBBED", "+$" + take.ToString("N0") + " · get out and lose the police", new Color(1, .56f, .51f), 3800);
+            return;
+        }
         int amount = Mathf.RoundToInt(150 + UnityEngine.Random.value * 300 + Mathf.Min(150, Mathf.Max(0, GameState.rep)) * 1.5f);
         GameState.robberyCooldowns[RobKey(InsideDoor)] = GameState.time + 300;
         GameState.lastRobT = GameState.time;
