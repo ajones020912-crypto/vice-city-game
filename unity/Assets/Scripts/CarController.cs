@@ -71,6 +71,7 @@ public class CarController : MonoBehaviour
         {
             if (t.name.StartsWith("wheel_")) spin.Add(new Wheel { t = t, rest = t.localRotation });
             else if (t.name.StartsWith("wheelpiv_") && t.name.EndsWith("_F")) steerPivots.Add(new Wheel { t = t, rest = t.localRotation });
+            else if (t.name == "heli-rotor") rotorT = t; else if (t.name == "heli-trot") tailRotorT = t;   // HELI_JETSKI_V1
         }
         var paint = GameState.Hex(color);
         foreach (var r in model.GetComponentsInChildren<Renderer>())
@@ -225,6 +226,8 @@ public class CarController : MonoBehaviour
         box = gameObject.AddComponent<BoxCollider>();
     }
 
+    Transform rotorT, tailRotorT; float rotorA, tailA;
+
     public void Place()
     {
         if (sim == null) return;
@@ -232,6 +235,13 @@ public class CarController : MonoBehaviour
         transform.rotation = Quaternion.Euler(0, -sim.h * Mathf.Rad2Deg, 0);
         if (sim.t.boat) transform.rotation *= Quaternion.Euler(sim.bobPitch * Mathf.Rad2Deg, 0, sim.bobRoll * Mathf.Rad2Deg);
         if (sim.t.aircraft) transform.rotation *= Quaternion.Euler(-sim.ap * Mathf.Rad2Deg, 0, -sim.bank * Mathf.Rad2Deg);
+        if (sim.t.heli)
+        {   // main and tail rotors spin with the rotor speed
+            rotorA = (rotorA + sim.rpm * Time.deltaTime * 42 * Mathf.Rad2Deg) % 360; tailA = (tailA + sim.rpm * Time.deltaTime * 70 * Mathf.Rad2Deg) % 360;
+            if (rotorT) rotorT.localRotation = Quaternion.Euler(0, rotorA, 0);
+            if (tailRotorT) tailRotorT.localRotation = Quaternion.Euler(tailA, 0, 0);
+        }
+        if (sim.t.jetski) Lean = sim.bobRoll;
         if (sim.t.bike)
         {
             float dtp = Mathf.Max(Time.deltaTime, 1e-4f);

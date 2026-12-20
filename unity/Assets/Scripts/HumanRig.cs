@@ -249,16 +249,17 @@ public class HumanRig : MonoBehaviour
     {
         if (!hips) return;
         dead = 0; punchActive = false;
-        float thigh = style == 1 ? -1.42f : style == 0 ? -1.15f : -1.25f, knee = style == 1 ? 1.45f : style == 0 ? 1.85f : 1.6f;
-        float back = style == 0 ? .55f : style == 2 ? .28f : .06f, arm = style == 0 ? -1.05f : style == 2 ? -1.15f : -1.0f;
+        float thigh = style == 3 ? -.9f : style == 1 ? -1.42f : style == 0 ? -1.15f : -1.25f, knee = style == 3 ? 1.3f : style == 1 ? 1.45f : style == 0 ? 1.85f : 1.6f;
+        float back = style == 3 ? .25f : style == 0 ? .55f : style == 2 ? .28f : .06f, arm = style == 3 ? -.4f : style == 0 ? -1.05f : style == 2 ? -1.15f : -1.0f;
+        float splay = style == 3 ? .35f : .14f, armOut = style == 3 ? .12f : .3f, elbow = style == 3 ? -.12f : -.45f;   // 3: jet ski (knees apart, feet in the footwells)
         eRoot = Vector3.zero; rootY = 0; hipsY = .93f; spineY = .08f;
         eHips = new Vector3(0, 0, 0);
-        eHp[0] = new Vector3(thigh, 0, .14f); eHp[1] = new Vector3(thigh, 0, -.14f);
+        eHp[0] = new Vector3(thigh, 0, splay); eHp[1] = new Vector3(thigh, 0, -splay);
         eKn[0].x = knee; eKn[1].x = knee;
         eSpine = new Vector3(back, 0, lean * .35f);
         eHead = new Vector3(-back * .7f, 0, -lean * .3f);
-        eSh[0] = new Vector3(arm, 0, .3f); eSh[1] = new Vector3(arm, 0, -.3f);
-        eEl[0].x = -.45f; eEl[1].x = -.45f;
+        eSh[0] = new Vector3(arm, 0, armOut); eSh[1] = new Vector3(arm, 0, -armOut);
+        eEl[0].x = elbow; eEl[1].x = elbow;
         Apply();
         if (mocap != null) ApplyMocap(dt, 0, true, false);
     }

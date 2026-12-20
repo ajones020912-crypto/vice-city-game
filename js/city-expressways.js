@@ -115,73 +115,125 @@
    const deck=find(x,z,y+tolerance);
    return deck?Math.max(base,deck.y):base;
   }
+  // where a deck side gets its barrier (and the rail collision): the main roads clear their 21 m end runs; the
+  // ramps keep it right from the diverge until the deck is down near the ground, like the main overpass
+  const railed=(road,s,clear)=>road.ramp?clear>1.1||s>21&&s<road.length-21:s>21&&s<road.length-21;
   function edge(o,oldX,oldZ,radius){
    const old=find(oldX,oldZ,o.y+.7);if(!old||Math.abs(old.y-o.y)>1.8)return false;
    const hit=find(o.x,o.z,o.y+.85,radius+.7);
    if(!hit||Math.abs(hit.y-old.y)>1.8)return false;
    const {seg,side,t}=hit,{span,dx,dz,hw,route}=seg;
    const over=Math.abs(side)-hw+radius+.25;if(over<=0)return false;
-   const s=seg.a.s+t*span;if(s<21||s>route.length-21||find(o.x,o.z,hit.y+.75,0,route)?.y>=hit.y-.8)return false;
+   const s=seg.a.s+t*span;if(!railed(route,s,hit.y-heightAt(o.x,o.z))||find(o.x,o.z,hit.y+.75,0,route)?.y>=hit.y-.8)return false;
    const nx=-dz/span*Math.sign(side),nz=dx/span*Math.sign(side);
    o.x-=nx*over;o.z-=nz*over;
    const v=o.vx*nx+o.vz*nz;if(v>0){o.vx-=nx*v*1.12;o.vz-=nz*v*1.12;}
    return true;
   }
+  // OVERPASS_LOOK_V2: concrete box-girder decks after Andrew's reference: a deep deck edge, an overhang over
+  // longitudinal girders, a low concrete parapet carrying a metal railing, and T-shaped hammerhead piers on
+  // chamfered columns. Everything except the rail posts goes into one merged mesh per material.
   const lists=new Map(),group=new T.Group();group.name='vice-city-expressways';
-  const mat=(color)=>new T.MeshStandardMaterial({color,roughness:.88,side:T.DoubleSide});
-  function quad(style,a,b,c,d){
-   if(!lists.has(style))lists.set(style,[]);lists.get(style).push(...a,...b,...c,...a,...c,...d);
+  const tri=(style,...pts)=>{if(!lists.has(style))lists.set(style,[]);const L=lists.get(style);for(const p of pts)L.push(p[0],p[1],p[2]);};
+  const quad=(style,a,b,c,d)=>tri(style,a,b,c,a,c,d);
+  const at=(p,d,h=0)=>{const q=offset(p,d);q[1]+=h;return q;};
+  const wall=(style,a,b,d0,h0,d1,h1)=>quad(style,at(a,d0,h0),at(b,d0,h0),at(b,d1,h1),at(a,d1,h1));
+  const strip=(style,a,b,lo,hi,raise=0)=>wall(style,a,b,lo,raise,hi,raise);
+  const sweep=(style,a,b,prof)=>{for(let i=1;i<prof.length;i++)wall(style,a,b,...prof[i-1],...prof[i]);};
+  const tube=(style,a,b,d,h,r)=>sweep(style,a,b,[[d-r,h-r],[d+r,h-r],[d+r,h+r],[d-r,h+r],[d-r,h-r]]);
+  // a convex cross-section [[u across, y]] extruded half each way along the road at p
+  function prism(style,p,poly,half){
+   const tx=p.nz,tz=-p.nx,P=([u,y],w)=>[p.x+p.nx*u+tx*w,y,p.z+p.nz*u+tz*w];
+   for(let i=0;i<poly.length;i++){const A=poly[i],B=poly[(i+1)%poly.length];quad(style,P(A,-half),P(B,-half),P(B,half),P(A,half));}
+   for(const w of [-half,half])for(let i=1;i<poly.length-1;i++)tri(style,P(poly[0],w),P(poly[i],w),P(poly[i+1],w));
   }
-  function strip(style,a,b,lo,hi,raise=0){
-   const v=(p,d)=>{const q=offset(p,d);q[1]+=raise;return q;};
-   quad(style,v(a,lo),v(b,lo),v(b,hi),v(a,hi));
+  // chamfered square column (an octagon with wide faces along and across the road)
+  function column(style,x,z,y0,y1,p,r){
+   const ang=Math.atan2(p.nz,p.nx),c=r*.72,ring=[[r,-c],[r,c],[c,r],[-c,r],[-r,c],[-r,-c],[-c,-r],[c,-r]].map(([u,w])=>[x+Math.cos(ang)*u-Math.sin(ang)*w,z+Math.sin(ang)*u+Math.cos(ang)*w]);
+   for(let i=0;i<8;i++){const [ax,az]=ring[i],[bx,bz]=ring[(i+1)%8];quad(style,[ax,y0,az],[bx,y0,bz],[bx,y1,bz],[ax,y1,az]);}
   }
+  const girderDepth=road=>road.ramp?2.0:2.3;
+  const posts=[];
   for(const road of routes){
-   const hw=road.width/2,ps=road.points;
+   const hw=road.width/2,ps=road.points,gd=girderDepth(road);
+   const n=Math.max(2,Math.round((road.width-4)/5)+1),span=hw-2.2,girders=[...Array(n)].map((_,i)=>-span+2*span*i/(n-1));
    for(let i=1;i<ps.length;i++){
-    const a=ps[i-1],b=ps[i];strip('asphalt',a,b,-hw,hw);
-    strip('concrete',a,b,-hw,hw,-1.05);
+    const a=ps[i-1],b=ps[i];
+    strip('asphalt',a,b,-hw,hw);
+    // underside: slab soffit between the overhangs, and the girders
+    strip('concrete',a,b,-(hw-1.6),hw-1.6,-1.2);
+    for(const g of girders){sweep('concrete',a,b,[[g-.55,-1.2],[g-.55,-gd],[g+.55,-gd],[g+.55,-1.2]]);}
     for(const side of [-1,1]){
-     const lo=side*(hw-.32),hi=side*hw;
-     strip('white',a,b,Math.min(lo,hi)-.10,Math.min(lo,hi)+.08,.017);
+     const S=v=>side*v;
      const s=(a.s+b.s)/2,x=(a.x+b.x)/2+a.nx*side*hw,z=(a.z+b.z)/2+a.nz*side*hw,y=(a.y+b.y)/2;
      const join=find(x,z,y+.75,.4,road);
-     const rail=s>21&&s<road.length-21&&(!join||join.y<y-.8);
-     const v=(p,d,h)=>{const q=offset(p,d);q[1]+=h;return q;};
-     quad('concrete',v(a,hi,-1.05),v(b,hi,-1.05),v(b,hi,rail?.83:0),v(a,hi,rail?.83:0));
+     const rail=railed(road,s,y-heightAt(x,z))&&(!join||join.y<y-.8);
+     const top=rail?.66:0;
+     // deck edge: overhang soffit, drip lip and the tall smooth fascia
+     sweep('concrete',a,b,[[S(hw-1.6),-1.2],[S(hw-.05),-.98],[S(hw+.08),-.98],[S(hw+.08),top]]);
+     strip('white',a,b,Math.min(S(hw-.62),S(hw-.46)),Math.max(S(hw-.62),S(hw-.46)),.017);
      if(rail){
-      strip('rail',a,b,Math.min(lo,hi),Math.max(lo,hi),.83);
-      quad('concrete',v(a,lo,0),v(b,lo,0),v(b,lo,.83),v(a,lo,.83));
+      // safety-shape parapet, then a two-rail metal railing on top
+      sweep('parapet',a,b,[[S(hw+.08),.66],[S(hw-.12),.66],[S(hw-.17),.34],[S(hw-.30),.12],[S(hw-.36),0]]);
+      tube('metal',a,b,S(hw-.03),1.06,.045);tube('metal',a,b,S(hw-.03),1.40,.055);
+      if(Math.floor(a.s/2.4)!==Math.floor(b.s/2.4)){const t=(Math.ceil(a.s/2.4)*2.4-a.s)/(b.s-a.s||1),q={x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),nx:a.nx,nz:a.nz};posts.push([...at(q,S(hw-.03),.66),Math.atan2(-a.nz,a.nx)]);}
      }
     }
     if(!road.ramp){
      strip('median',a,b,-.38,.38,.022);
+     const avail=hw-1.05,lanes=Math.max(1,Math.round(avail/3.6));
      for(const side of [-1,1]){
       const l=side*.73;strip('yellow',a,b,l-.075,l+.075,.025);
-      if(Math.floor((a.s+b.s)*.5/5)%3===0){const d=side*(hw*.5+.15);strip('white',a,b,d-.09,d+.09,.022);}
+      if(Math.floor((a.s+b.s)*.5/4)%3===0)for(let k=1;k<lanes;k++){const d=side*(1.05+avail*k/lanes);strip('white',a,b,d-.08,d+.08,.022);}
      }
     }
    }
   }
-  const colors={asphalt:0x353d42,concrete:0x8d9896,rail:0xa9b3ab,white:0xe9ece4,yellow:0xf0c864,median:0x535c5b};
-  for(const [style,vertices] of lists){
-   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.computeVertexNormals();g.computeBoundingSphere();
-   const m=new T.Mesh(g,mat(colors[style]));m.receiveShadow=true;m.castShadow=style==='concrete';m.name=`expressway-${style}`;group.add(m);
-  }
-  let supports=0;const pierMat=mat(0x85918f),pierGeo=new T.BoxGeometry(1,1,1);
-  for(const road of routes){let next=35;for(const p of road.points){
+  let supports=0;const pierGeo=new T.BoxGeometry(1,1,1);
+  for(const road of routes){let next=35;const hw=road.width/2,gd=girderDepth(road),half=road.ramp?1.1:1.35;for(const p of road.points){
    if(p.s<next||p.s>road.length-30)continue;next=p.s+49;
    for(const d of [0,road.width*.40,-road.width*.40,road.width*.69,-road.width*.69,road.width*.78,-road.width*.78]){
-    const [x,y,z]=offset(p,d),base=heightAt(x,z),h=y-base-1.06;
-    if(h<3||footprintHitsRoad(x-1,z-1,x+1,z+1,1)||blocker(x,z,base+.5,true)||find(x,z,y-2,1,road))continue;
-    const pier=new T.Mesh(pierGeo,pierMat);pier.scale.set(1.9,h,1.9);pier.position.set(x,base+h/2,z);pier.castShadow=true;group.add(pier);
-    if(Math.abs(d)>road.width*.5){
-     const beam=new T.Mesh(pierGeo,pierMat),len=Math.abs(d)+2;beam.scale.set(len,.95,3.4);
-     beam.rotation.y=Math.atan2(-p.nz,p.nx);beam.position.set(p.x+p.nx*d*.51,y-1.47,p.z+p.nz*d*.51);group.add(beam);
-    }
-    addCol(x-.95,z-.95,x+.95,z+.95,h,'expressway-pier');supports++;break;
+    const [x,y,z]=offset(p,d),base=heightAt(x,z),capTop=p.y-gd,avail=capTop-base;
+    if(avail<2.6||footprintHitsRoad(x-1,z-1,x+1,z+1,1)||blocker(x,z,base+.5,true)||find(x,z,y-2,1,road))continue;
+    // hammerhead cap under the girders, tapering into the column (reaching out to it when the column is off to one side)
+    const x0=Math.min(-hw+.9,d-1.3),x1=Math.max(hw-.9,d+1.3),taper=clamp(avail-.9-1.7,0,1.3),colTop=capTop-.9-taper;
+    prism('concrete',p,[[x0,capTop],[x1,capTop],[x1,capTop-.9],[d+1.15,colTop],[d-1.15,colTop],[x0,capTop-.9]],half);
+    column('concrete',x,z,base-.5,colTop+.02,p,1.0);
+    addCol(x-.95,z-.95,x+.95,z+.95,colTop-base,'expressway-pier');supports++;break;
    }
   }}
+  // concrete and asphalt get a faint procedural grain so the big flat faces don't read as plastic
+  const grain=(seed,base,spread,blot)=>{
+   if(typeof document==='undefined')return null;
+   const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d'),img=ctx.createImageData(256,256);
+   let r=seed;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+   const low=[...Array(64)].map(rnd),L=(i,j)=>low[(i&7)+(j&7)*8],sm=t=>t*t*(3-2*t);
+   for(let i=0;i<256*256;i++){const x=(i&255)/32,y=(i>>8)/32,X=Math.floor(x),Y=Math.floor(y),fx=sm(x-X),fy=sm(y-Y),l=mix(mix(L(X,Y),L(X+1,Y),fx),mix(L(X,Y+1),L(X+1,Y+1),fx),fy),v=base+(rnd()-.5)*spread+(l-.5)*blot;img.data.set([v,v,v,255],i*4);}
+   ctx.putImageData(img,0,0);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.encoding=T.sRGBEncoding;t.anisotropy=4;return t;
+  };
+  const maps={asphalt:[grain(7,200,46,14),1/5],concrete:[grain(11,215,24,30),1/9],parapet:[grain(13,222,22,18),1/6]};
+  const looks={asphalt:[0x2f3438,.9,0],concrete:[0x8f9495,.92,0],parapet:[0x9ea2a1,.9,0],metal:[0x9aa2a6,.45,.5],
+   white:[0xe9ece4,.7,0],yellow:[0xf0c864,.7,0],median:[0x6d7271,.9,0]};
+  const mat=(style)=>{const [color,roughness,metalness]=looks[style]||[0x8d9896,.88,0],map=maps[style]?.[0]||null;return new T.MeshStandardMaterial({color,roughness,metalness,map,side:T.DoubleSide});};
+  for(const [style,vertices] of lists){
+   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.computeVertexNormals();
+   if(maps[style]){
+    // box-projected UVs, picked per triangle from its normal
+    const nr=g.attributes.normal.array,uv=new Float32Array(vertices.length/3*2),k=maps[style][1];
+    for(let i=0;i<vertices.length;i+=9){const ax=Math.abs(nr[i]),ay=Math.abs(nr[i+1]),az=Math.abs(nr[i+2]);
+     for(let j=0;j<3;j++){const o=i+j*3,u=(i+j*3)/3*2,[X,Y,Z]=[vertices[o],vertices[o+1],vertices[o+2]];
+      if(ay>=ax&&ay>=az){uv[u]=X*k;uv[u+1]=Z*k;}else if(ax>=az){uv[u]=Z*k;uv[u+1]=Y*k;}else{uv[u]=X*k;uv[u+1]=Y*k;}}}
+    g.setAttribute('uv',new T.BufferAttribute(uv,2));
+   }
+   g.computeBoundingSphere();
+   const m=new T.Mesh(g,mat(style));m.receiveShadow=true;m.castShadow=style==='concrete'||style==='parapet'||style==='metal';m.name=`expressway-${style}`;group.add(m);
+  }
+  if(posts.length){
+   const im=new T.InstancedMesh(new T.BoxGeometry(.09,.8,.13),mat('metal'),posts.length),mx=new T.Matrix4(),qy=new T.Quaternion(),up=new T.Vector3(0,1,0),one=new T.Vector3(1,1,1);
+   posts.forEach(([x,y,z,r],i)=>{mx.compose(new T.Vector3(x,y+.4,z),qy.setFromAxisAngle(up,r),one);im.setMatrixAt(i,mx);});
+   im.instanceMatrix.needsUpdate=true;im.name='expressway-rail-posts';group.add(im);
+  }
+  const pierMat=mat('concrete');   // sign gantry footings
   const exitSigns=routes.filter(r=>r.exit).map(r=>[r.exit.parent,r.exit.before,`EXIT ${r.exit.number}  ${r.name.toUpperCase()}`,'KEEP RIGHT',r.exit.dir]);
   if(typeof document!=='undefined')for(const [id,near,label,sub,dir=1] of [['i1',350,'VICE CITY EXPRESSWAY','GULF JUNCTION  •  KEEP RIGHT'],['gulf',260,'GULF EXPRESSWAY','VICE CITY  •  THROUGH TRAFFIC'],...exitSigns]){
    const road=routes.find(r=>r.id===id);if(!road)continue;const p=road.points.find(p=>p.s>=near);if(!p)continue;

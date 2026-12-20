@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // Third-person camera matching the browser game (updateCamera in index.html).
@@ -6,6 +7,8 @@ using UnityEngine;
 // In a car: 9.6 m back + 0.05 m per m/s, 3.6 m up, aims 1.2 m above the car, FOV widens with speed
 // (70 + up to 22 degrees) and swings back behind the car after 1.4 s without mouse movement.
 // Both pull in when a wall blocks the view and ease back out. Click locks the cursor, Esc releases it.
+// With the phone out (Phone.Open) the camera eases into the character's eyes (first person, PHONE_FP_V1 in the browser
+// game): on foot the body is hidden, in a vehicle it is the driver's seat, aircraft keep the chase camera.
 public class FollowCamera : MonoBehaviour
 {
     public Transform target;
@@ -17,6 +20,7 @@ public class FollowCamera : MonoBehaviour
     Camera cam;
     float yaw, pitch = 14f, zoom = 1f, distS, mouseIdle = 99f;
     bool init;
+    float fpK; bool fpHidden, fpFov; readonly List<Renderer> fpHid = new List<Renderer>();
 
     void Start()
     {
@@ -94,5 +98,29 @@ public class FollowCamera : MonoBehaviour
         transform.LookAt(focus);
         float sh = GameState.shake;   // G.shake: crashes, explosions, gunfire
         if (sh > 0) transform.position += new Vector3(Random.value - .5f, Random.value - .5f, Random.value - .5f) * sh * .5f;
+        PhoneView(dt);
+    }
+
+    // first person while the phone is out: blend from the chase camera into the eyes over ~0.4 s, and back
+    void PhoneView(float dt)
+    {
+        bool on = Phone.Open && Phone.FirstPerson && GameState.alive && !(car != null && car.sim.t.aircraft);
+        fpK = Mathf.Clamp01(fpK + (on ? dt / .38f : -dt / .3f));
+        bool hide = fpK > .35f && car == null;
+        if (hide != fpHidden)
+        {
+            fpHidden = hide;
+            if (hide) { fpHid.Clear(); foreach (var r in target.GetComponentsInChildren<Renderer>()) if (r.enabled) { r.enabled = false; fpHid.Add(r); } }
+            else { if (car == null) foreach (var r in fpHid) if (r) r.enabled = true; fpHid.Clear(); }   // in a car Vehicles keeps the body hidden
+        }
+        if (fpK <= 0) { if (fpFov && cam) { cam.fieldOfView = 70f; fpFov = false; } return; }   // on foot the view is 70 degrees
+        float k = fpK * fpK * (3 - 2 * fpK);
+        Quaternion look = Quaternion.Euler(pitch * .9f, yaw, 0), flat = Quaternion.Euler(0, yaw, 0);
+        Vector3 eye = car != null
+            ? car.transform.position + Vector3.up * 1.2f + flat * Vector3.forward * .3f
+            : target.position + Vector3.up * (.62f + Mathf.Sin(Time.time * 1.7f) * .008f) + flat * Vector3.forward * .12f;   // eyes 1.62 m above the feet
+        transform.position = Vector3.Lerp(transform.position, eye, k);
+        transform.rotation = Quaternion.Slerp(transform.rotation, look, k);
+        if (cam && k > .5f) { cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, 66f, Mathf.Min(1, dt * 4)); fpFov = car == null; }
     }
 }
