@@ -212,6 +212,7 @@ public class WorldLoader : MonoBehaviour
         mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
         mesh.bounds = new Bounds(Vector3.zero, new Vector3(2 * h, 10, 2 * h));
         var water = new GameObject("Water");
+        water.layer = PlanarReflection.WaterLayer;   // REFLECTIONS_V1: the mirror camera skips the water itself
         water.transform.position = new Vector3(0, env.waterLevel, 0);
         water.AddComponent<MeshFilter>().sharedMesh = mesh;
         var mr = water.AddComponent<MeshRenderer>();

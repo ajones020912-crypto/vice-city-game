@@ -1,6 +1,7 @@
 // Port of the browser game's water ShaderMaterial: animated normals, fresnel sky reflection, sun glint,
 // shallow/deep/swamp colours from the exported depth texture, shoreline foam and its own distance fog.
 // World positions are converted to the browser game's axes (x flipped) so waves and depth lookups match.
+// REFLECTIONS_V1: when PlanarReflection is running, the mirrored city (_VCReflTex) replaces the sky gradient.
 Shader "ViceCity/Water"
 {
     Properties
@@ -31,6 +32,7 @@ Shader "ViceCity/Water"
             sampler2D _DepthTex;
             float4 _SkyTop, _SkyHor, _SunDir, _FogColor;
             float _FogNear, _FogFar, _WS, _Night;
+            sampler2D _VCReflTex; float4x4 _VCReflVP; float _VCReflOn;   // globals from PlanarReflection
 
             struct v2f { float4 pos : SV_POSITION; float3 wp : TEXCOORD0; };
 
@@ -64,6 +66,15 @@ Shader "ViceCity/Water"
                 float3 base = lerp(shallow, deep, smoothstep(0.0, 0.9, d)) * (1.0 - _Night * 0.82);
                 float3 r = reflect(-v, n);
                 float3 refl = lerp(_SkyHor.xyz, _SkyTop.xyz, pow(saturate(r.y), 0.5));
+                if (_VCReflOn > 0.5)
+                {
+                    float4 rc = mul(_VCReflVP, float4(-wp.x, wp.y, wp.z, 1.0));
+                    float rk = clamp(40.0 / length(camPos - wp), 0.12, 1.0);
+                    float2 ruv = rc.xy / rc.w * 0.5 + 0.5 + float2(-n.x, -n.z) * 0.25 * rk;
+                    float e = smoothstep(0.0, 0.05, ruv.y) * smoothstep(1.0, 0.95, ruv.y) * smoothstep(0.0, 0.03, ruv.x) * smoothstep(1.0, 0.97, ruv.x);
+                    refl = lerp(refl, tex2Dlod(_VCReflTex, float4(ruv, 0, 0)).rgb, e);
+                    fres = fres * 0.9 + 0.06;
+                }
                 float3 col = lerp(base, refl, fres);
                 float3 hv = normalize(normalize(_SunDir.xyz) + v);
                 col += pow(max(dot(n, hv), 0.0), 220.0) * float3(1.0, 0.9, 0.7) * 2.2 * (1.0 - _Night);
