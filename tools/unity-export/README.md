@@ -19,6 +19,7 @@ node run-ai.js out                      # road network + characters + recolourab
 for f in out/ai/humans/*.raw.glb out/ai/cars/*.raw.glb; do node cchar.mjs $f ${f%.raw.glb}.glb && rm $f; done
 node run-player.js out && node cchar.mjs out/player.glb out/ai/humans/player.glb && rm out/player.glb
 node run-map.js out && python3 tile-map.py out   # minimap tiles -> out/ai/map/
+node run-grass.js out                   # where the 3D grass grows -> out/real/grass.bin (GrassField)
 python3 finalize.py out
 node run-bdetail.js out/real               # building detail boxes (js/building-detail.js) -> out/real/bdetail.bin
 rm -rf ../../unity/Assets/StreamingAssets/World && cp -r out ../../unity/Assets/StreamingAssets/World
@@ -32,4 +33,15 @@ world itself hasn't changed (the script checks the boxes against `World/collider
 ```bash
 python3 -m http.server 8765 &
 node tools/unity-export/run-bdetail.js unity/Assets/StreamingAssets/World/real
+```
+
+## Trees
+
+Oaks, pines and bald cypresses come from the browser game's `js/hq-trees.js` (palms keep `palm.glb` / `palms.json`):
+
+```bash
+cd tools/unity-export/trees
+node export_trees.js /tmp/trees                  # needs the repo served on :8765
+python3 make_trees_glb.py /tmp/trees ../../../unity/Assets/StreamingAssets/World/real/trees.glb
+cp /tmp/trees/trees.json /tmp/trees/palms.json ../../../unity/Assets/StreamingAssets/World/real/   # palms.json replaces palm/record_palms.js
 ```
