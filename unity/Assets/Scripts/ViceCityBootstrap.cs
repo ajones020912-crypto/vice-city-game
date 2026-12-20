@@ -50,6 +50,7 @@ public static class ViceCityBootstrap
         vehicles.gameObject.AddComponent<FX>();
         new GameObject("Realism").AddComponent<Realism>();
         if (Realism.On) new GameObject("Palms").AddComponent<PalmField>();
+        if (Realism.On) new GameObject("Trees").AddComponent<TreeField>();
         new GameObject("Grass").AddComponent<GrassField>();
         new GameObject("Expressways").AddComponent<Expressways>();
         new GameObject("Weather").AddComponent<Weather>();
@@ -58,6 +59,7 @@ public static class ViceCityBootstrap
         new GameObject("Radio").AddComponent<Radio>();
         new GameObject("AirTraffic").AddComponent<AirTraffic>();
         new GameObject("AvenueTraffic").AddComponent<AvenueTraffic>();
+        new GameObject("BuildingDetail").AddComponent<BuildingDetail>();   // parapets, ledges, balconies, roof gear
         new GameObject("Properties").AddComponent<Properties>();
         new GameObject("Cutscene").AddComponent<Cutscene>();
         new GameObject("Phone").AddComponent<Phone>();
