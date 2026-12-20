@@ -53,6 +53,10 @@ mergeInto(LibraryManager.library, {
   },
   VC_RadioStop__deps: ['$vcRadioPool'],
   VC_RadioStop: function () { var P = vcRadioPool(); P.cur = ''; for (var k in P.els) { P.els[k].muted = true; P.els[k].volume = 0; } },
+  // the original stations: composed and played by the page (radio-songs.js) on its own Web Audio context
+  VC_SongPlay: function (k, vol) { if (window.VCRadioSongs) window.VCRadioSongs.unityPlay(k, vol); },
+  VC_SongStop: function () { if (window.VCRadioSongs) window.VCRadioSongs.unityStop(); },
+  VC_SongVolume: function (v) { if (window.VCRadioSongs) window.VCRadioSongs.unityVolume(v); },
   VC_RadioWheel: function (j) { if (window.vcRadioWheel) window.vcRadioWheel(UTF8ToString(j)); },
   VC_RadioNow: function (j) { if (window.vcRadioNow) window.vcRadioNow(UTF8ToString(j)); },
   VC_RadioVolume__deps: ['$vcRadioPool'],
