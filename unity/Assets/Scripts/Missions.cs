@@ -48,10 +48,11 @@ public class Missions : MonoBehaviour
         var y = Col(0xffe17a);
         var beamM = new Material(fx) { color = new Color(y.r, y.g, y.b, .22f) }; var octM = new Material(lamp) { color = y };
         var beam = Interiors.Beam(1.1f, 12, 14); var oct = Interiors.Octahedron(.6f);
-        foreach (var m in Interiors.Instance.missions)
+        var all = new List<Interiors.Mission>(Interiors.Instance.missions); all.AddRange(StoryMissions.All);
+        foreach (var m in all)
         {
             if (m.giver == null || m.giver.Length < 2) continue;
-            if (HasBoat(m)) continue;   // boats arrive with the next update
+            if (HasBoat(m) && !StoryMissions.IsStory(m)) continue;   // the browser game's boat missions aren't ported yet
             var g = new GameObject("Giver " + m.id); g.transform.SetParent(transform, false);
             g.transform.position = new Vector3(-m.giver[0], H(m.giver[0], m.giver[1]), m.giver[1]);
             Child(g.transform, "Beam", beam, beamM, 0);
@@ -91,7 +92,7 @@ public class Missions : MonoBehaviour
         var m = new Mesh(); m.SetVertices(v); m.SetNormals(n); m.SetTriangles(t, 0); m.RecalculateBounds(); return m;
     }
 
-    public void Refresh() { foreach (var q in givers) q.g.SetActive(!GameState.missionsDone.Contains(q.m.id) && GameState.rep >= q.m.req); }
+    public void Refresh() { foreach (var q in givers) q.g.SetActive(!GameState.missionsDone.Contains(q.m.id) && GameState.rep >= q.m.req && StoryMissions.Unlocked(q.m.id)); }
 
     void Objective(string text, string title) { GameState.objText = text; GameState.objTitle = title ?? "OBJECTIVE"; GameState.objHideAt = -1; }
 
@@ -134,6 +135,13 @@ public class Missions : MonoBehaviour
                     }
                 break;
             case "rob": robT0 = GameState.time; break;
+            case "cutscene":
+            {
+                var m0 = Active; int step = i;
+                StoryMissions.Scenes.TryGetValue(s.need ?? "", out var sc);
+                Cutscene.Play(sc, () => { if (Active == m0 && i == step) { i++; BeginStep(); } });
+                break;
+            }
             case "heatrun": heatGot = false; break;
             default:
                 ring.SetActive(true);
@@ -168,6 +176,7 @@ public class Missions : MonoBehaviour
         GameState.Toast("Mission failed: " + why, 4500);
         if (why != "wasted" && why != "busted" && why != "game loaded") GameState.ShowBanner("MISSION FAILED", why, Col(0xff3b4e));
         ring.SetActive(false); Target = null;
+        if (Cutscene.Instance) Cutscene.Instance.Abort();
         Release(); Active = null;
         GameState.objText = "Mission failed: " + why; GameState.objTitle = "MISSION FAILED"; GameState.objHideAt = Time.time + 7;
     }
@@ -179,7 +188,7 @@ public class Missions : MonoBehaviour
         {
             started = true;
             if (SaveGame.Load() && Vehicles.Instance && Vehicles.Instance.follow) { Vehicles.Instance.follow.Walk(player.eulerAngles.y); GameState.Toast("Save loaded", 2500); }
-            Build(); var m0 = System.Array.Find(Interiors.Instance.missions, q => q.auto); if (m0 != null && !GameState.missionsDone.Contains(m0.id)) Start1(m0); }
+            Build(); }   // the old auto-started welcome run is gone: the player starts free-roaming
         float dt = Time.deltaTime, px = PX, pz = PZ;
         foreach (var q in givers) if (q.g.activeSelf) { q.d.Rotate(0, dt * 115, 0, Space.Self); q.d.localPosition = new Vector3(0, 2.4f + Mathf.Sin(Time.time * 3) * .2f, 0); }
         if (ring.activeSelf) torus.Rotate(0, dt * 40, 0, Space.World);
@@ -227,6 +236,7 @@ public class Missions : MonoBehaviour
             case "rob":
                 if (GameState.lastRobT > robT0) { i++; BeginStep(); }
                 break;
+            case "cutscene": break;
             case "heatrun":
                 if (!heatGot && GameState.wanted >= 2) { heatGot = true; GameState.objText = "Lose the cops! Change clothes (shop) or respray your car."; }
                 if (heatGot && GameState.wanted == 0) { i++; BeginStep(); }
@@ -234,7 +244,7 @@ public class Missions : MonoBehaviour
             default:
             {
                 float dx = px - s.pos[0], dz = pz - s.pos[1];
-                if (dx * dx + dz * dz < s.r * s.r && (!s.car || pc != null) && (!s.needCar || (pc != null && pc == car))) { i++; BeginStep(); }
+                if (dx * dx + dz * dz < s.r * s.r && (!s.car || pc != null) && (!s.boat || (pc != null && pc.sim.t.boat)) && (!s.needCar || (pc != null && pc == car))) { i++; BeginStep(); }
                 else if (s.needCar && (car == null || car.dead)) Fail("the car was destroyed");
                 break;
             }

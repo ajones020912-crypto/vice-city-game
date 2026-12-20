@@ -48,7 +48,7 @@ public class Combat : MonoBehaviour
                 var w = GameState.WeaponOrder[k];
                 if (GameState.owned.Contains(w)) GameState.weapon = w; else GameState.Toast("You do not own that weapon");
             }
-        float wheel = Input.mouseScrollDelta.y;
+        float wheel = Input.mouseScrollDelta.y + (TouchControls.WeaponDown ? -1 : 0);
         if (onFoot && alive && Mathf.Abs(wheel) > .01f)
         {
             var order = new System.Collections.Generic.List<string>();
@@ -61,7 +61,7 @@ public class Combat : MonoBehaviour
             }
         }
 
-        bool lmb = Input.GetMouseButton(0), gun = GameState.weapon != "fists";
+        bool lmb = Input.GetMouseButton(0) || TouchControls.Fire, gun = GameState.weapon != "fists";
         bool aiming = gun && onFoot && alive && (lmb || Input.GetMouseButton(1));
         aim = aiming ? 1 : Mathf.Max(0, aim - dt * 4);
         if (alive && onFoot && locked && wasLocked && lmb && !Vehicles.InsideInterior) { if (gun) Fire(); else Punch(); }
@@ -136,6 +136,13 @@ public class Combat : MonoBehaviour
             float sp = w.spread;
             var d = new Vector3(camD.x + (Random.value - .5f) * sp * 2, camD.y + (Random.value - .5f) * sp * 2, camD.z + (Random.value - .5f) * sp * 2).normalized;
             var r = CastRay(o, d, 110, true);
+            // online players along the shot (closer than whatever else it hit)
+            if (Multiplayer.Online && Multiplayer.Instance && Multiplayer.Instance.RayPeer(o, d, r.t, out float pt, out string pid, out var php))
+            {
+                FX.Tracer(muzzle, php); Gore.Shot(php, d, false, .8f);
+                Multiplayer.Instance.ReportHit(pid, w.dmg * .6f, "gun");
+                continue;
+            }
             var hp = o + d * r.t;
             FX.Tracer(muzzle, hp);
             if (r.kind == "ped")
@@ -269,4 +276,32 @@ public class Combat : MonoBehaviour
     }
     public void DevClock(float hour) { GameState.clock = Mathf.Repeat(hour, 24f); }   // test hook: jump to an hour
     public void DevWanted(int stars) { GameState.AddCrime(Mathf.Max(.1f, new[] { 0, 1, 4, 8, 14, 22, 30 }[Mathf.Clamp(stars, 0, 6)] - GameState.crime)); }
+    // test hooks for screenshots: outfit "hat,glasses,hairHex", cash, and a vehicle spawned in front and entered
+    public void DevOutfit(string s)
+    {
+        var a = s.Split(','); GameState.hat = int.Parse(a[0]); if (a.Length > 1) GameState.glasses = int.Parse(a[1]);
+        if (a.Length > 2) GameState.hair = System.Convert.ToInt32(a[2], 16); GameState.ClothesChanged?.Invoke();
+    }
+    public void DevCash(int n) { GameState.cash += n; }
+    // test hook: SendMessage("Vehicles", "DevTalk", "gang") makes the dialogue bridge speak one line of that kind
+    public void DevTalk(string kind) { Talk.Bark(kind, "dev", null); }
+    public void DevRide(string tk)
+    {
+        var V = Vehicles.Instance; if (V == null || !player) return;
+        float h = PH, x = PX + Mathf.Sin(h) * 3, z = PZ + Mathf.Cos(h) * 3;
+        var c = V.Spawn(tk, 0xc8102e, x, 0, z, h, "parked"); if (c != null) V.Enter(c);
+    }
+    // test hook: SendMessage("Vehicles", "DevTp", "x,z,headingDeg") in game coordinates
+    public void DevTp(string s)
+    {
+        var a = s.Split(',');
+        if (a.Length < 2 || !player || WorldLoader.Instance == null) return;
+        float x = float.Parse(a[0], System.Globalization.CultureInfo.InvariantCulture), z = float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture);
+        float h = a.Length > 2 ? float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture) : 0;
+        var cc = player.GetComponent<CharacterController>();
+        if (cc) cc.enabled = false;
+        player.position = new Vector3(-x, WorldLoader.Instance.GroundHeight(-x, z) + 1.05f, z);
+        player.rotation = Quaternion.Euler(0, -h, 0);
+        if (cc) cc.enabled = true;
+    }
 }

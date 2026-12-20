@@ -26,7 +26,7 @@ Shader "ViceCity/SkyHDRI"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            sampler2D _Tex; float _Exposure, _Yaw, _Day, _Dusk, _Night; float4 _SunDir, _SunCol, _Horizon, _MoonDir;
+            sampler2D _Tex; float _Exposure, _Yaw, _Day, _Dusk, _Night; float _VCOvercast, _VCFlash; float4 _SunDir, _SunCol, _Horizon, _MoonDir;
             float H3(float3 p) { p = frac(p * 0.3183099 + 0.1); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
             struct v2f { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
             v2f vert(appdata_base v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.dir = v.vertex.xyz; return o; }
@@ -62,9 +62,13 @@ Shader "ViceCity/SkyHDRI"
                 nightCol += st * tw * 0.9;
                 float md = dot(d, normalize(_MoonDir.xyz));
                 nightCol += float3(0.85, 0.9, 1.0) * (smoothstep(0.99955, 0.99975, md) * 3 + pow(saturate(md), 300) * 0.12);
+                // weather (global from Weather.cs): a flat grey cloud deck hides the panorama, stars and moon; lightning flashes it
+                float3 deck = lerp(float3(0.30, 0.33, 0.37), float3(0.16, 0.18, 0.21), up) * _Exposure * 0.55;
+                day = lerp(day, deck, _VCOvercast); glow *= 1 - _VCOvercast * 0.8; nightCol = lerp(nightCol, float3(0.008, 0.01, 0.014), _VCOvercast);
                 float3 col = day * _Day + glow + nightCol * _Night * (1 - _Day);
+                col += float3(0.7, 0.75, 0.9) * _VCFlash * (0.4 + 0.6 * up);
                 // the sun disc (its colour already fades as it sets)
-                col += _SunCol.rgb * (smoothstep(0.99985, 0.99995, sd) * 60 + pow(saturate(sd), 600) * 3) * _Exposure * smoothstep(-0.03, 0.02, sunD.y);
+                col += (1 - _VCOvercast) * _SunCol.rgb * (smoothstep(0.99985, 0.99995, sd) * 60 + pow(saturate(sd), 600) * 3) * _Exposure * smoothstep(-0.03, 0.02, sunD.y);
                 return float4(col, 1);
             }
             ENDCG

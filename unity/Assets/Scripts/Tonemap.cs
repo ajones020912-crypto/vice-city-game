@@ -6,7 +6,7 @@ using UnityEngine;
 public class Tonemap : MonoBehaviour
 {
     public float exposure = 1f;
-    public float bloom = 0f, threshold = 1.1f, grade = 0f, vignette = 0f;
+    public float bloom = 0f, threshold = 1.1f, grade = 0f, vignette = 0f, sharpen = 0f;
     Material mat;
     readonly RenderTexture[] chain = new RenderTexture[6];
 
@@ -21,6 +21,7 @@ public class Tonemap : MonoBehaviour
         mat.SetFloat("_Exposure", exposure);
         mat.SetFloat("_Grade", grade);
         mat.SetFloat("_Vignette", vignette);
+        mat.SetFloat("_Sharpen", sharpen);
         RenderTexture bloomTex = null;
         if (bloom > 0)
         {

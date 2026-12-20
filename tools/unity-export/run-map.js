@@ -26,9 +26,13 @@ const render=async(size,half,cx,cz,withDetail)=>p.evaluate(([size,half,cx,cz,wit
  if(withDetail&&X.BLD){ctx.fillStyle='#3a424b';ctx.strokeStyle='#4a535d';ctx.lineWidth=.8;for(const b of X.BLD){if(b.x1<wx0||b.x0>wx1||b.z1<wz0||b.z0>wz1)continue;const q=project(b.x0,b.z1),w=(b.z1-b.z0)*scale,h=(b.x1-b.x0)*scale;ctx.fillRect(q[0],q[1],w,h);ctx.strokeRect(q[0],q[1],w,h)}}
  ctx.lineCap='round';ctx.lineJoin='round';
  for(const r of X.roads){const ax=r.o==='h'?r.a:r.c,az=r.o==='h'?r.c:r.a,bx=r.o==='h'?r.b:r.c,bz=r.o==='h'?r.c:r.b;const a=project(ax,az),b=project(bx,bz),path=()=>{ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()};ctx.strokeStyle='#15191d';ctx.lineWidth=r.w*scale+2.5;path();ctx.strokeStyle=r.type==='dirt'?'#7a6a50':r.type==='hwy'?'#e0b54e':'#8d99a3';ctx.lineWidth=Math.max(1.4,r.w*scale*.86);path()}
+ try{const f=X.dt2Paint||window.dt2Paint;f&&f(ctx,project,scale,true)}catch(e){console.log('dt2Paint',e.message)}
  try{G.cityExpressways&&G.cityExpressways.paint(ctx,project,scale,true,[wx0,wz0,wx1,wz1])}catch(e){}
  return {png:c.toDataURL('image/png'),x0:X0,z1:Z1,res,size}},[size,half,cx,cz,withDetail]);
-const near=await render(8192,6000,0,0,true);fs.writeFileSync(path.join(OUT,'map.png'),Buffer.from(near.png.split(',')[1],'base64'));
+// the detailed map at 0.73 m per pixel (sharp on high-DPI screens): four 6 km quadrants of 8192 px, stitched by tile-map.py
+for(const [qr,cx] of [[0,-3000],[1,3000]])for(const [qc,cz] of [[0,3000],[1,-3000]]){const q=await render(8192,3000,cx,cz,true);
+ fs.writeFileSync(path.join(OUT,`map_q${qr}${qc}.png`),Buffer.from(q.png.split(',')[1],'base64'));console.log('quadrant',qr,qc)}
+const near={x0:-6000,z1:6000,res:6000/8192,size:16384};
 const far=await render(2048,8000,0,0,false);fs.writeFileSync(path.join(OUT,'mapfar.png'),Buffer.from(far.png.split(',')[1],'base64'));
 fs.writeFileSync(path.join(OUT,'map.json'),JSON.stringify({near:{x0:near.x0,z1:near.z1,res:near.res,size:near.size},far:{x0:far.x0,z1:far.z1,res:far.res,size:far.size}}));
 console.log('map done',near.res,far.res);await b.close()})();

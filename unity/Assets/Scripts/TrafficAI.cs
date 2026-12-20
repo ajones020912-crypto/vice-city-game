@@ -129,6 +129,15 @@ public static class TrafficAI
                 if (ai.direct)
                 {
                     direct = true; tx = px; tz = pz;
+                    // box you in: aim where your car will be, some cruisers flanking left and right
+                    if (inCar)
+                    {
+                        var ps = pcar.sim; float lead = Mathf.Clamp(dp / 28f, .2f, 1.3f), pspd = ps.Speed;
+                        float fx = pspd > 1 ? ps.vx / pspd : Mathf.Sin(ps.h), fz = pspd > 1 ? ps.vz / pspd : Mathf.Cos(ps.h);
+                        int flank = (cc.GetInstanceID() & 3) - 1;   // -1 left, 0 behind, 1 right, 2 ahead
+                        float side = flank == 2 ? 0 : flank * 2.6f, fwd = flank == 2 ? 6f : flank == 0 ? -1.5f : 1.2f;
+                        tx = px + ps.vx * lead + fz * side + fx * fwd; tz = pz + ps.vz * lead - fx * side + fz * fwd;
+                    }
                     if (!inCar && dp < 16)
                     {
                         vmax = 0;

@@ -29,7 +29,7 @@ public class Shops : MonoBehaviour
 
     void Update()
     {
-        if (Open && Time.frameCount != openFrame && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.E))) { Close(); return; }
+        if (Open && Time.frameCount != openFrame && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.E) || TouchControls.EnterDown)) { Close(); return; }
         if (Open && Input.GetKeyDown(KeyCode.R) && Interiors.Instance) { Close(); Interiors.Instance.StartRobbery(); }
     }
 
@@ -81,6 +81,18 @@ public class Shops : MonoBehaviour
                 }
                 a.Add(new Item { n = "Khaki Cargo", p = 30, d = "Pants", f = () => { GameState.pants = 0x8a7a62; GameState.ClothesChanged?.Invoke(); } });
                 a.Add(new Item { n = "Dark Denim", p = 30, d = "Pants", f = () => { GameState.pants = 0x26344f; GameState.ClothesChanged?.Invoke(); } });
+                a.Add(new Item { n = "White Linen", p = 45, d = "Pants", f = () => { GameState.pants = 0xeae4d6; GameState.ClothesChanged?.Invoke(); } });
+                a.Add(new Item { n = "Palm Print Shirt", p = 55, d = "Shirt · reduces heat", f = () => { GameState.shirt = 0x2fb38a; GameState.ClothesChanged?.Invoke(); } });
+                // hats and sunglasses (PlayerModel draws them)
+                foreach (var (n, k, pr) in new[] { ("Snapback Cap", 1, 35), ("Panama Hat", 2, 60), ("Beanie", 3, 25), ("Bucket Hat", 4, 30) })
+                { int kk = k; a.Add(new Item { n = n, p = pr, d = GameState.hat == k ? "Wearing" : "Hat", f = () => { GameState.hat = kk; GameState.ClothesChanged?.Invoke(); } }); }
+                foreach (var (n, k, pr) in new[] { ("Aviator Shades", 1, 50), ("Neon Wayfarers", 2, 45) })
+                { int kk = k; a.Add(new Item { n = n, p = pr, d = GameState.glasses == k ? "Wearing" : "Sunglasses", f = () => { GameState.glasses = kk; GameState.ClothesChanged?.Invoke(); } }); }
+                if (GameState.hat != 0) a.Add(new Item { n = "Take off hat", p = 0, d = "", stay = true, f = () => { GameState.hat = 0; GameState.ClothesChanged?.Invoke(); } });
+                if (GameState.glasses != 0) a.Add(new Item { n = "Take off sunglasses", p = 0, d = "", stay = true, f = () => { GameState.glasses = 0; GameState.ClothesChanged?.Invoke(); } });
+                // the barber's chair at the back of the store
+                foreach (var (n, c) in new[] { ("Barber: Jet Black", 0x15110e), ("Barber: Platinum Blonde", 0xe8dcb5), ("Barber: Copper", 0xa8522a), ("Barber: Neon Pink", 0xff4fa3), ("Barber: Ocean Teal", 0x1fb5b0) })
+                { int col = c; a.Add(new Item { n = n, p = 25, d = "Hair colour", f = () => { GameState.hair = col; GameState.ClothesChanged?.Invoke(); } }); }
                 break;
             case "safe":
                 a.Add(new Item { n = "Save game", p = 0, d = "Write progress to this browser", stay = true, f = () => SaveGame.Save(true) });
