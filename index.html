@@ -335,6 +335,7 @@ small{color:#b9cce0}
 <div id="mpLobby" class="mp-screen" style="display:none"><div class="mp-card"><button id="mpBack" class="mp-back">← BACK</button><div class="home-kicker">ONLINE SESSION</div><h2>PLAY ONLINE</h2><label for="mpName">PLAYER NAME</label><input id="mpName" maxlength="16" value="Player" autocomplete="nickname"><div class="mp-actions"><button id="mpHost">JOIN WORLD</button></div><div id="mpOnline" class="mp-room" style="display:block">Players online: …</div><div id="mpStatus" class="mp-status">Everyone joins the same shared city. No codes needed.</div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="js/building-detail.js?v=1"></script>
+<script src="js/reflections.js?v=1"></script>
 <script src="js/characters.js"></script>
 <script src="js/reference-characters.js?v=lucia-restored-1"></script>
 <script src="js/supercar.js"></script>
@@ -567,6 +568,7 @@ function updateUltraReflections(){
 }
 function renderFrame(){
  window.VCTrees&&VCTrees.update(camera,G.quality,G.time||0,scene.fog.far);
+ if(window.VCRefl)VCRefl.render(); // REFLECTIONS_V1: mirrored pass for water and wet streets (Medium and up)
  if(G.quality<2){renderer.render(scene,camera);return}
  if(G.quality>=3)updateUltraReflections();
  const ultra=G.quality>=3,exp=renderer.toneMappingExposure;
@@ -582,7 +584,7 @@ function renderFrame(){
  postU.aoStrength.value=ultra?.75:.5;
  postU.sharpen.value=ultra?.65:.5;
  postU.bloomStrength.value=ultra?.85:.7;
- postU.ssr.value=ultra&&!pl.inside?.32+.68*(WX.rain||0):0; // light sheen when dry, mirror-like in rain
+ postU.ssr.value=ultra&&!pl.inside&&!(window.VCRefl&&VCRefl.on)?.32+.68*(WX.wet||0):0; // fallback sheen when the planar reflection is off (REFLECTIONS_V1)
  camera.updateMatrixWorld();postU.proj.value.copy(camera.projectionMatrix);postU.invProj.value.copy(camera.projectionMatrixInverse);postU.viewUp.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
  postU.focus.value=G.fx?G.fx.focus:0;postU.gray.value=G.fx?G.fx.gray:0;postU.flash.value=(G.lightning||0)*.55;postU.hurt.value=clamp((G.flash||0)/.35,0,1);
  renderer.render(postScene,postCam);
@@ -662,11 +664,12 @@ function skyUpdate(clock){
 }
 
 // ---------- water ----------
-const waterU={time:{value:0},sunDir:skyU.sunDir,skyTop:skyU.top,skyHor:skyU.hor,night:skyU.night,fogColor:{value:scene.fog.color},fogNear:{value:120},fogFar:{value:900},depthTex:{value:null},ws:{value:WS}};
+const waterU={time:{value:0},sunDir:skyU.sunDir,skyTop:skyU.top,skyHor:skyU.hor,night:skyU.night,fogColor:{value:scene.fog.color},fogNear:{value:120},fogFar:{value:900},depthTex:{value:null},ws:{value:WS},forceDepth:{value:-1}};if(window.VCRefl)VCRefl.waterUniforms(waterU); // REFLECTIONS_V1: mirror texture + road wetness
 const waterMat=new T.ShaderMaterial({uniforms:waterU,transparent:true,depthWrite:false,
 vertexShader:`varying vec3 wp;void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-fragmentShader:`uniform float time,night,fogNear,fogFar,ws;uniform vec3 sunDir,skyTop,skyHor,fogColor;uniform sampler2D depthTex;varying vec3 wp;
-void main(){vec2 uv=wp.xz/(ws*2.)+.5;vec4 dt=texture2D(depthTex,uv);float d=dt.r;float sw=dt.g;vec2 p=wp.xz;
+fragmentShader:`uniform float time,night,fogNear,fogFar,ws,forceDepth;uniform vec3 sunDir,skyTop,skyHor,fogColor;uniform sampler2D depthTex;varying vec3 wp;
+uniform sampler2D reflTex;uniform mat4 reflMat;uniform float reflOn;
+void main(){vec2 uv=wp.xz/(ws*2.)+.5;vec4 dt=texture2D(depthTex,uv);float d=forceDepth<0.?dt.r:forceDepth;float sw=dt.g;vec2 p=wp.xz;
  float t=time;vec2 g=vec2(cos(p.x*.31+t*1.3)*.31+cos((p.x+p.y)*.55+t*1.9)*.28+cos((p.x-p.y)*1.3-t*2.3)*.35+cos(p.x*2.7+p.y*1.1+t*3.1)*.12,
   cos(p.y*.23-t*1.1)*.24+cos((p.x+p.y)*.55+t*1.9)*.28-cos((p.x-p.y)*1.3-t*2.3)*.35+cos(p.y*2.3-p.x*.7-t*2.7)*.12);
  vec3 n=normalize(vec3(-g.x*.11,1.,-g.y*.11));vec3 v=normalize(cameraPosition-wp);
@@ -674,6 +677,8 @@ void main(){vec2 uv=wp.xz/(ws*2.)+.5;vec4 dt=texture2D(depthTex,uv);float d=dt.r
  vec3 shallow=mix(vec3(.12,.72,.76),vec3(.22,.36,.2),sw),deep=mix(vec3(.02,.17,.34),vec3(.08,.2,.14),sw);
  vec3 base=mix(shallow,deep,smoothstep(0.,.9,d))*(1.-night*.82);
  vec3 r=reflect(-v,n);vec3 refl=mix(skyHor,skyTop,pow(clamp(r.y,0.,1.),.5));
+ // REFLECTIONS_V1: the mirrored city, rippled by the wave normal; the sky gradient fills in at the picture's edges
+ if(reflOn>.5){vec4 rc=reflMat*vec4(wp,1.);float rk=clamp(40./length(cameraPosition-wp),.12,1.);vec2 ruv=rc.xy/rc.w+n.xz*vec2(.25,-.25)*rk;float e=smoothstep(0.,.05,ruv.y)*smoothstep(1.,.95,ruv.y)*smoothstep(0.,.03,ruv.x)*smoothstep(1.,.97,ruv.x);refl=mix(refl,texture2D(reflTex,ruv).rgb,e);fres=fres*.9+.06;}
  vec3 col=mix(base,refl,fres);
  vec3 hv=normalize(sunDir+v);col+=pow(max(dot(n,hv),0.),220.)*vec3(1.,.9,.7)*2.2*(1.-night);
  float foam=smoothstep(.1,.0,d)*(.55+.45*sin(p.x*.7+p.y*.55+t*2.+g.x*5.))*(1.-sw*.7);col=mix(col,vec3(.95),foam*.6);
@@ -2118,9 +2123,11 @@ function updateSignals(t){
 // --- base map canvas (used by minimap + full map)
 const MAPPX=4;let baseMap=null;
 
+const canalMeshes=[];
 function buildCityRivers(){
  // CITY_WATERWAYS_V2: keep the main channels on the outside edges of the metro footprint.
- const water=new T.MeshBasicMaterial({color:0x087f9b,transparent:true,opacity:.94,side:T.DoubleSide,depthWrite:false});
+ // REFLECTIONS_V1: canals share the sea's shader (waves, sky and city reflections) at a fixed mid depth
+ const water=new T.ShaderMaterial({uniforms:Object.assign({},waterU,{forceDepth:{value:.55}}),vertexShader:waterMat.vertexShader,fragmentShader:waterMat.fragmentShader,transparent:true,depthWrite:false,side:T.DoubleSide});
  const make=(points,width)=>{
   const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(p[0]-1400,0,p[1]-1300)));
   const pts=curve.getPoints(120),left=[],right=[];
@@ -2134,7 +2141,7 @@ function buildCityRivers(){
   for(let i=1;i<left.length;i++)sh.lineTo(left[i][0],left[i][1]);
   for(let i=right.length-1;i>=0;i--)sh.lineTo(right[i][0],right[i][1]);
   sh.closePath();const g=new T.ShapeGeometry(sh,12);g.rotateX(Math.PI/2);
-  const mesh=new T.Mesh(g,water);mesh.position.y=.16;mesh.renderOrder=2;scene.add(mesh);
+  const mesh=new T.Mesh(g,water);mesh.position.y=.16;mesh.renderOrder=2;scene.add(mesh);canalMeshes.push(mesh);
   window.VCGrass?.addWater(left.concat(right.slice().reverse())); // GRASS_V1: no grass under the river
  };
  // Western greenbelt river: follows the edge of the urban area instead of bisecting downtown.
@@ -5902,14 +5909,14 @@ function envLighting(dt){
   // wet night roads: lower roughness, higher metalness + env reflections
   for(const m of roadMats){
    const br=m.userData.baseRough??.85,bm=m.userData.baseMetal??.04,be=m.userData.baseEnv??.35;
-   m.roughness=lerp(br,.22,Math.max(n*.85,WX.rain*.9));
-   m.metalness=lerp(bm,.35,Math.max(n*.7,WX.rain*.65));
+   m.roughness=lerp(br,.22,Math.max(n*.55,(WX.wet||0)*.9)); // REFLECTIONS_V1: dry night roads keep some grain; rain makes them glossy
+   m.metalness=lerp(bm,.3,Math.max(n*.4,(WX.wet||0)*.65));
    m.envMapIntensity=lerp(be,1.6,n);
   }
   if(!pl.inside){hemi.intensity=hemi.intensity}envT-=.2;if(envT<=0){envT=14;updateEnv()}}
  if(!pl.inside){const d=SK._ld,tx=Math.round(pl.x/2)*2,tz=Math.round(pl.z/2)*2;sun.target.position.set(tx,0,tz);sun.position.set(tx+d.x*220,d.y*220,tz+d.z*220)}
  if(!pl.inside&&G.hemiBase!=null)hemi.intensity=G.hemiBase+(G.lightning||0)*2.4;
- skyDome.position.copy(camera.position);waterU.time.value=G.time;waterU.fogNear.value=scene.fog.near;waterU.fogFar.value=scene.fog.far}
+ skyDome.position.copy(camera.position);waterU.time.value=G.time;waterU.fogNear.value=scene.fog.near;waterU.fogFar.value=scene.fog.far;if(window.VCRefl)VCRefl.update(dt)}
 let last=performance.now();
 // ---------- speedometer: analog dial scaled to the car's top speed, needle, glowing arc, gear in the hub ----------
 const SPD={cx:100,cy:96,r:80,a0:150,sweep:240,max:0,len:80*240*Math.PI/180,last:{}};
@@ -6584,6 +6591,7 @@ async function boot(){
  const startBtn=$('#start'),startHTML=startBtn&&startBtn.innerHTML;if(startBtn){startBtn.disabled=true;startBtn.textContent='LOADING…'}
  try{await buildWorldStaged([['Interiors, shops and missions',4,()=>{buildAllInteriors();buildHospitalExterior();buildMarkers();buildGivers()}],['Wildlife, weather and extras',4,()=>{initRain();spawnGators();buildExtras();initBoatSpots()}]]);
  G.stats={nodes:nodes.length,roads:roads.length};
+ if(window.VCRefl){try{VCRefl.init({T,renderer,scene,camera,G,WX,SK,hdrOK,heightAt,WL,roadMats:roadMats.concat(['mark','walk'].filter(k=>MATS[k]).map(k=>MATS[k].mat)),hide:[water,G.rainPts,...canalMeshes],canals:canalMeshes});VCRefl.setSky(skyDome)}catch(e){console.warn('REFL init failed',e)}} // REFLECTIONS_V1
  skyUpdate(8);updateEnv();setQuality(1);resizePost();bindMapControls();
  const sv=readSave();if(sv){$('#cont').style.display='block'}
  }catch(e){console.error('boot subsystem error',e);const lm=document.getElementById('loadmsg');if(lm)lm.innerHTML='<small>Loaded with warnings — tap Singleplayer</small>';}

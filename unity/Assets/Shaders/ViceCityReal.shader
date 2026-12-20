@@ -4,6 +4,9 @@
 //   walls: concrete micro-detail (ambientCG Concrete044B, CC0); dark/blue-ish facade pixels become glossy glass,
 //          recessed behind relief derived from the facade texture (BUILDING_DETAIL_V1)
 // Lit by Unity's Standard BRDF, so it picks up the HDR sky ambient and the reflection probe.
+// REFLECTIONS_V1: near street level the mirrored city from PlanarReflection (_VCReflTex) replaces the probe in the
+// specular term of up-facing ground, as much as the surface is glossy (wet asphalt, puddles), so the Fresnel and
+// roughness of the Standard BRDF still decide how much shows.
 Shader "ViceCity/Real"
 {
     Properties
@@ -33,9 +36,31 @@ Shader "ViceCity/Real"
         LOD 300
         Cull [_Cull]
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
+        #pragma surface surf StandardVC fullforwardshadows vertex:vert addshadow
         #pragma target 3.5
         #include "UnityCG.cginc"
+        #include "UnityPBSLighting.cginc"
+
+        // Standard surface output plus the mirror colour and how much of the probe it replaces
+        struct SurfaceOutputVC
+        {
+            fixed3 Albedo; float3 Normal; half3 Emission; half Metallic; half Smoothness; half Occlusion; fixed Alpha;
+            half3 ReflCol; half ReflW;
+        };
+        SurfaceOutputStandard VCStd(SurfaceOutputVC s)
+        {
+            SurfaceOutputStandard o;
+            o.Albedo = s.Albedo; o.Normal = s.Normal; o.Emission = s.Emission; o.Metallic = s.Metallic;
+            o.Smoothness = s.Smoothness; o.Occlusion = s.Occlusion; o.Alpha = s.Alpha;
+            return o;
+        }
+        inline half4 LightingStandardVC(SurfaceOutputVC s, float3 viewDir, UnityGI gi) { return LightingStandard(VCStd(s), viewDir, gi); }
+        inline void LightingStandardVC_GI(SurfaceOutputVC s, UnityGIInput data, inout UnityGI gi)
+        {
+            LightingStandard_GI(VCStd(s), data, gi);
+            gi.indirect.specular = lerp(gi.indirect.specular, s.ReflCol, s.ReflW);
+        }
+        sampler2D _VCReflTex; float4x4 _VCReflVP; float _VCReflOn;   // globals from PlanarReflection
 
         sampler2D _MainTex, _EmisTex, _GroundCol, _GroundNrm, _GroundRgh, _WallCol, _WallNrm;
         float4 _Color, _ST, _Emis; float4 _Rot;
@@ -104,7 +129,7 @@ Shader "ViceCity/Real"
             return lerp(0.6 + 0.4 * saturate(l * 2.2), 0.05, glass);
         }
 
-        void surf(Input IN, inout SurfaceOutputStandard o)
+        void surf(Input IN, inout SurfaceOutputVC o)
         {
             // derivatives up front (outside any branch) for the facade relief below
             float2 uvDx = ddx(IN.baseUV), uvDy = ddy(IN.baseUV);
@@ -126,6 +151,7 @@ Shader "ViceCity/Real"
             float smooth = 1 - _Rough;
             float metal = _Metal;
             float3 nightGlow = 0;
+            float3 reflCol = 0; float reflW = 0;
 
             if (ground > 0.5)
             {
@@ -144,6 +170,17 @@ Shader "ViceCity/Real"
                 albedo *= 1 - 0.35 * max(puddle, damp);
                 smooth = max(smooth, lerp(damp * 0.75, 0.95, puddle));
                 nrm = normalize(lerp(nrm, float3(0, 0, 1), puddle));
+                // REFLECTIONS_V1: the mirror, blurred by roughness, faded off street level and at the picture's edges
+                if (_VCReflOn > 0.5)
+                {
+                    float rough = 1 - saturate(smooth);
+                    float4 rc = mul(_VCReflVP, float4(p, 1));
+                    float2 ruv = rc.xy / rc.w * 0.5 + 0.5 + nrm.xy * 0.05 * (1 - rough) * (1 - rough);
+                    ruv += float2(sin(p.x * 9 + _Time.y * 7), cos(p.z * 8 - _Time.y * 6)) * 0.0025 * wet * puddle;   // rain rings
+                    float edge = smoothstep(0, 0.04, ruv.y) * smoothstep(1, 0.96, ruv.y) * smoothstep(0, 0.03, ruv.x) * smoothstep(1, 0.97, ruv.x);
+                    reflCol = tex2Dlod(_VCReflTex, float4(ruv, 0, rough * 7)).rgb;
+                    reflW = (1 - smoothstep(0.6, 1.8, abs(p.y))) * edge * smoothstep(0.85, 0.3, rough);
+                }
             }
             else
             {
@@ -191,6 +228,9 @@ Shader "ViceCity/Real"
             o.Normal = nrm;
             o.Smoothness = saturate(smooth);
             o.Metallic = metal;
+            o.Occlusion = 1;
+            o.ReflCol = reflCol;
+            o.ReflW = reflW;
             // baked lamps and signs: dim by day, and never so bright that the bloom turns them into white blobs
             o.Emission = min(tex2D(_EmisTex, IN.baseUV).rgb * _Emis.rgb, 0.9) * lerp(0.35, 1.0, _VCNight) + nightGlow;
             o.Alpha = 1;
