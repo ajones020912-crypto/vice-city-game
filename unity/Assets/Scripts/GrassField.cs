@@ -13,8 +13,8 @@ using UnityEngine.Rendering;
 public class GrassField : MonoBehaviour
 {
     const float Cell = 16, Texel = 4;
-    const float TuftsPerM2 = 10;                                     // built per cell; Ultra draws all of them
-    static readonly float[] FarByQuality = { 0, 28, 44, 58 }, FracByQuality = { 0, .42f, .72f, 1 };
+    const float TuftsPerM2 = 14;                                     // built per cell; Ultra draws all of them
+    static readonly float[] FarByQuality = { 0, 36, 58, 80 }, FracByQuality = { 0, .45f, .75f, 1 };
 
     class Info { public byte tint; public byte[] code; }             // code: 16 bytes (or 1 when uniform)
     class Chunk { public Matrix4x4[] m; public MaterialPropertyBlock mpb; public int n; }
@@ -26,7 +26,7 @@ public class GrassField : MonoBehaviour
     readonly List<long> drop = new List<long>();
     readonly Plane[] planes = new Plane[6];
     Color[] palette;
-    Mesh tuft;
+    Mesh tuft, tuftFar;
     Material mat;
     int frame;
     Transform player;
@@ -57,22 +57,24 @@ public class GrassField : MonoBehaviour
         var sh = Shader.Find("ViceCity/Grass");
         if (sh == null) { Debug.LogError("GrassField: ViceCity/Grass shader missing"); return; }
         mat = new Material(sh) { enableInstancing = true, name = "Grass" };
-        tuft = MakeTuft();
+        tuft = MakeTuft(false); tuftFar = MakeTuft(true);
         Ready = true;
     }
 
     // Seven blades of 9 vertices / 7 triangles each (4 segments), 1 m tall, fanned round the tuft's root.
     // uv.x: position across the blade (-.5...5), uv.y: height fraction 0..1, uv2: the blade's lean (x) and phase (y).
-    static Mesh MakeTuft()
+    // far = true: the far tuft used beyond 40% of the radius, 4 blades of 5 vertices (a quarter of the vertices).
+    static Mesh MakeTuft(bool far)
     {
-        float[] B = { -.5f, 0, .5f, 0, -.48f, .25f, .48f, .25f, -.42f, .5f, .42f, .5f, -.3f, .75f, .3f, .75f, 0, 1 };
-        int[] BI = { 0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7, 6, 7, 8 };
-        const int NV = 9;
+        float[] B = far ? new[] { -.5f, 0, .5f, 0, -.38f, .5f, .38f, .5f, 0, 1 }
+                        : new[] { -.5f, 0, .5f, 0, -.48f, .25f, .48f, .25f, -.42f, .5f, .42f, .5f, -.3f, .75f, .3f, .75f, 0, 1 };
+        int[] BI = far ? new[] { 0, 1, 2, 2, 1, 3, 2, 3, 4 } : new[] { 0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7, 6, 7, 8 };
+        int NV = far ? 5 : 9, blades = far ? 4 : 7;
         // offset (x, z, in metres), turn (radians), height scale
         float[,] T = { { 0, 0, 0, 1 }, { .27f, .1f, 1.9f, .82f }, { -.22f, .2f, 3.6f, .9f }, { .07f, -.27f, 4.9f, .7f }, { -.17f, -.15f, 1.1f, .62f }, { .2f, -.17f, 2.7f, .76f }, { -.05f, .3f, 5.6f, .86f } };
         const float width = .05f;
         var v = new List<Vector3>(); var nrm = new List<Vector3>(); var uv = new List<Vector2>(); var uv2 = new List<Vector2>(); var idx = new List<int>();
-        for (int k = 0; k < 7; k++)
+        for (int k = 0; k < blades; k++)
         {
             float ox = T[k, 0], oz = T[k, 1], a = T[k, 2], hs = T[k, 3];
             var side = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); var fwd = new Vector3(-side.z, 0, side.x);
@@ -87,7 +89,7 @@ public class GrassField : MonoBehaviour
             }
             foreach (int i in BI) idx.Add(k * NV + i);
         }
-        var m = new Mesh { name = "GrassTuft" };
+        var m = new Mesh { name = far ? "GrassTuftFar" : "GrassTuft" };
         m.SetVertices(v); m.SetNormals(nrm); m.SetUVs(0, uv); m.SetUVs(1, uv2); m.SetTriangles(idx, 0);
         m.bounds = new Bounds(new Vector3(0, .5f, 0), new Vector3(2, 2, 2));
         return m;
@@ -117,7 +119,7 @@ public class GrassField : MonoBehaviour
                 float gx = cx * Cell + (i + (float)rnd.NextDouble()) * Texel, gz = cz * Cell + (j + (float)rnd.NextDouble()) * Texel;
                 float r2 = (float)rnd.NextDouble(), r3 = (float)rnd.NextDouble(), r4 = (float)rnd.NextDouble(), r5 = (float)rnd.NextDouble(), r1 = (float)rnd.NextDouble();
                 float patch = Mathf.PerlinNoise(gx * .09f + 500, gz * .09f + 500), clump = Mathf.PerlinNoise(gx * .55f + 31, gz * .55f + 17);
-                float keep = lawn ? .97f : Mathf.Clamp01(.86f + patch * .12f + clump * .06f);   // an unbroken carpet
+                float keep = lawn ? .98f : Mathf.Clamp01(.93f + patch * .06f + clump * .03f);   // an unbroken carpet
                 if (r1 > keep) continue;
                 float h, w;
                 if (lawn) { h = .12f + r2 * .12f; w = .6f + r3 * .3f; }
@@ -196,13 +198,14 @@ public class GrassField : MonoBehaviour
             b.lastUsed = frame;
             if (b.n == 0 || !GeometryUtility.TestPlanesAABB(planes, b.bounds)) continue;
             // thinner further out, where the blades are shrinking into the ground anyway
-            float lod = frac * (1 - .6f * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(far * .3f, far, d)));
+            float lod = frac * (1 - .72f * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(far * .2f, far, d)));
+            var mesh = d < far * .4f ? tuft : tuftFar;
             int want = Mathf.Max(1, Mathf.RoundToInt(b.n * lod));
             foreach (var ch in b.chunks)
             {
                 if (want <= 0) break;
                 int n = Mathf.Min(want, ch.n); want -= n;
-                Graphics.DrawMeshInstanced(tuft, 0, mat, ch.m, n, ch.mpb, ShadowCastingMode.Off, true);
+                Graphics.DrawMeshInstanced(mesh, 0, mat, ch.m, n, ch.mpb, ShadowCastingMode.Off, true);
             }
         }
         // build the nearest missing cells, a few milliseconds per frame

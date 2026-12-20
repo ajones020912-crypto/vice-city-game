@@ -7,8 +7,8 @@
 (function(root){
  'use strict';
  const CELL=16,MASK=16,STEP=CELL/MASK;            // 1 m placement mask per cell
- const MAX_DENSITY=10;                              // tufts (7 blades each) per m² built into each cell (Ultra draws all of them)
- const QUALITY=[null,{far:28,frac:.42},{far:44,frac:.72},{far:58,frac:1}];
+ const MAX_DENSITY=14;                              // tufts (7 blades each) per m² built into each cell (Ultra draws all of them)
+ const QUALITY=[null,{far:36,frac:.45},{far:58,frac:.75},{far:80,frac:1}];
  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
  const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
  function rng(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
@@ -66,7 +66,8 @@ vec3 gWindDir=normalize(vec3(.82,0.,.57));
 float gDrop=0.;
 vec3 gPush=grassPush(gBase,uPush0,gBend,gH,gDrop)+grassPush(gBase,uPush1,gBend,gH,gDrop);
 gDrop=min(gDrop,1.);
-vec3 gPos=gBase+gSide*position.x*aShape.z+vec3(0.,gT*gH,0.)
+float gFarW=1.+1.6*smoothstep(uFar*.25,uFar*.85,distance(aRoot.xz,uCam.xz));
+vec3 gPos=gBase+gSide*position.x*aShape.z*gFarW+vec3(0.,gT*gH,0.)
  +gFwd*gBend*gH*(.18+fract(aShape.w+aTuft.z*.37)*.45)
  +gWindDir*gBend*gH*uWind*(.08+gGust*.22+gWave*.12)*(1.-gDrop)
  +gPush;
@@ -90,7 +91,7 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1
     // light coming through the blades near the tips
     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*smoothstep(.4,1.,vGrassT)*.09;');
   };
-  m.customProgramCacheKey=()=>'vice-city-grass-v2';
+  m.customProgramCacheKey=()=>'vice-city-grass-v4';
   return m;
  }
  function bladeGeometry(T){
@@ -99,14 +100,22 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1
   const W=[.5,.48,.42,.3],B=[];for(let k=0;k<4;k++)B.push(-W[k],k/4,W[k],k/4);B.push(0,1);
   const BI=[];for(let k=0;k<3;k++){const a=k*2;BI.push(a,a+1,a+2,a+2,a+1,a+3)}BI.push(6,7,8);
   const tuft=[[0,0,0,1],[.55,.2,1.9,.82],[-.45,.4,3.6,.9],[.15,-.55,4.9,.7],[-.35,-.3,1.1,.62],[.4,-.35,2.7,.76],[-.1,.6,5.6,.86]];
+  return tuftGeometry(T,B,BI,9,tuft);
+ }
+ // GRASS_V4: the far tuft, used beyond 40% of the grass radius: 4 blades of 5 vertices (a quarter of the vertices).
+ function farBladeGeometry(T){
+  const B=[-.5,0,.5,0,-.38,.5,.38,.5,0,1],BI=[0,1,2,2,1,3,2,3,4];
+  return tuftGeometry(T,B,BI,5,[[0,0,0,1],[.55,.2,1.9,.85],[-.45,.4,3.6,.9],[.15,-.55,4.9,.75]]);
+ }
+ function tuftGeometry(T,B,BI,NV,tuft){
   const P=[],A=[],I=[];
-  tuft.forEach((t,k)=>{for(let v=0;v<9;v++){P.push(B[v*2],B[v*2+1],0);A.push(...t)}for(const i of BI)I.push(k*9+i)});
+  tuft.forEach((t,k)=>{for(let v=0;v<NV;v++){P.push(B[v*2],B[v*2+1],0);A.push(...t)}for(const i of BI)I.push(k*NV+i)});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('aTuft',new T.Float32BufferAttribute(A,4));g.setIndex(I);return g;
  }
 
  function build(o){
   const {T,world,heightAt,queryCols,roads,groundCol,WL}=o;
-  const mat=makeMaterial(T),blade=bladeGeometry(T),u=mat.userData.grassUniforms;
+  const mat=makeMaterial(T),blade=bladeGeometry(T),farBlade=farBladeGeometry(T),u=mat.userData.grassUniforms;
   const group=new T.Group();group.name='grass';world.add(group);
   const cells=new Map(),queue=[];let frame=0;
   const tmp=[0,0,0];
@@ -147,7 +156,7 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1
     const x=x0+lx,z=z0+lz;
     // natural patchiness: thick clumps and thinner bits
     const patch=vnoise(x*.09,z*.09),clump=vnoise(x*.55+31,z*.55+17);
-    const keep=m.kind===1?.97:clamp(.86+patch*.12+clump*.06,0,1);   // GRASS_V3: an unbroken carpet, only slightly patchy
+    const keep=m.kind===1?.98:clamp(.93+patch*.06+clump*.03,0,1);   // GRASS_V3: an unbroken carpet, only slightly patchy
     if(r1>keep)continue;
     const y=m.kind===1?m.y:heightAt(x,z);
     let h,w;
@@ -163,17 +172,16 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1
     ymin=Math.min(ymin,y);ymax=Math.max(ymax,y+h);n++;
    }
    if(!n)return cell;
-   const g=new T.InstancedBufferGeometry();g.index=blade.index;g.setAttribute('position',blade.attributes.position);g.setAttribute('aTuft',blade.attributes.aTuft);
-   g.setAttribute('aRoot',new T.InstancedBufferAttribute(R.subarray(0,n*3),3));
-   g.setAttribute('aShape',new T.InstancedBufferAttribute(S.subarray(0,n*4),4));
-   g.setAttribute('aCol',new T.InstancedBufferAttribute(C.subarray(0,n*3),3));
-   g.instanceCount=n;
-   const cy=(ymin+ymax)/2;g.boundingSphere=new T.Sphere(new T.Vector3(x0+CELL/2,cy,z0+CELL/2),Math.hypot(CELL/2,CELL/2,(ymax-ymin)/2+1.2));
+   const aR=new T.InstancedBufferAttribute(R.subarray(0,n*3),3),aS=new T.InstancedBufferAttribute(S.subarray(0,n*4),4),aC=new T.InstancedBufferAttribute(C.subarray(0,n*3),3);
+   const cy=(ymin+ymax)/2,sphere=new T.Sphere(new T.Vector3(x0+CELL/2,cy,z0+CELL/2),Math.hypot(CELL/2,CELL/2,(ymax-ymin)/2+1.2));
+   const make=b=>{const g=new T.InstancedBufferGeometry();g.index=b.index;g.setAttribute('position',b.attributes.position);g.setAttribute('aTuft',b.attributes.aTuft);
+    g.setAttribute('aRoot',aR);g.setAttribute('aShape',aS);g.setAttribute('aCol',aC);g.instanceCount=n;g.boundingSphere=sphere;return g};
+   const g=make(blade);cell.gNear=g;cell.gFar=make(farBlade);
    const mesh=new T.Mesh(g,mat);mesh.receiveShadow=true;mesh.castShadow=false;mesh.matrixAutoUpdate=false;mesh.frustumCulled=true;
    group.add(mesh);cell.mesh=mesh;cell.n=n;stats.cells++;stats.blades+=n;
    return cell;
   }
-  function dropCell(k,c){if(c.mesh){group.remove(c.mesh);c.mesh.geometry.dispose();stats.cells--;stats.blades-=c.n}cells.delete(k)}
+  function dropCell(k,c){if(c.mesh){group.remove(c.mesh);c.gNear.dispose();c.gFar.dispose();stats.cells--;stats.blades-=c.n}cells.delete(k)}
 
   let lastQ=-1;
   function update(camera,time,quality,hidden,wind=1,push0=null,push1=null){
@@ -196,7 +204,8 @@ vec3 objectNormal=normalize(vec3(0.,1.,0.)+gFwd*(.2+gT*.25)+gSide*position.x*1.1
     if(!c){queue.push([d,cx,cz]);continue}
     c.lastUsed=frame;
     if(c.mesh){// thinner further out, where blades are shrinking into the ground anyway
-     const lod=q.frac*(1-.6*smooth(q.far*.3,q.far,d));c.mesh.geometry.instanceCount=Math.max(1,Math.round(c.n*lod));c.mesh.visible=true;drawn+=c.mesh.geometry.instanceCount}}
+     const lod=q.frac*(1-.72*smooth(q.far*.2,q.far,d)),g=d<q.far*.4?c.gNear:c.gFar;
+     if(c.mesh.geometry!==g)c.mesh.geometry=g;g.instanceCount=Math.max(1,Math.round(c.n*lod));c.mesh.visible=true;drawn+=g.instanceCount}}
    stats.drawn=drawn;
    // build the nearest missing cells, a couple per frame so there is no hitch
    queue.sort((a,b)=>a[0]-b[0]);

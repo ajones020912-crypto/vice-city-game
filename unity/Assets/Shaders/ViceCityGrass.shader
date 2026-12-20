@@ -37,6 +37,8 @@ Shader "ViceCity/Grass"
             float fade = 1 - smoothstep(_GrassFar * .55, _GrassFar, distance(root.xz, _WorldSpaceCameraPos.xz));
             v.vertex.y *= fade;
             v.vertex.xz *= lerp(.15, 1, fade);
+            // far tufts are sparser, so their blades get wider to keep the ground covered
+            v.vertex.xz *= 1 + 1.6 * smoothstep(_GrassFar * .25, _GrassFar * .85, distance(root.xz, _WorldSpaceCameraPos.xz));
             // wind: a slow gust plus two faster waves, bending each blade more towards its tip
             float time = _GrassTime;
             float gust = sin(time * .55 + root.x * .045 + root.z * .03) * .5 + .5;
