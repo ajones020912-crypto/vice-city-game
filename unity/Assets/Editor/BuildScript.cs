@@ -79,6 +79,7 @@ public static class BuildScript
         AlwaysIncludeShader("ViceCity/Grass");
         AlwaysIncludeShader("ViceCity/Decal");
         AlwaysIncludeShader("ViceCity/Rain");
+        AlwaysIncludeShader("ViceCity/Bolt");
         AlwaysIncludeShader("ViceCity/Neon");   // NIGHT_LIGHTS_V1
         AlwaysIncludeShader("ViceCity/Glow");
         MakeGltfVariantMaterials();

@@ -17,6 +17,75 @@ public class PoliceChase : MonoBehaviour
 
     void Awake() { Instance = this; }
 
+    // ---- POLICE_CHASE_V2: the search zone (same as index.html). Out of sight, chase cars drive to your last sighting
+    // and then sweep random points inside the zone round it.
+    static readonly float[] ZoneR = { 0, 55, 70, 90, 110, 135, 160 };
+    public static float Zone(int wanted) => ZoneR[Mathf.Clamp(wanted, 0, 6)];
+    public static Vector2 Sweep(TrafficAI.AI ai, float cx, float cz)
+    {
+        var ls = GameState.lastSeen ?? new Vector2(cx, cz); float R = Zone(GameState.wanted);
+        if (!ai.sweep.HasValue || ai.sweepT < Time.time || Vector2.Distance(ai.sweep.Value, new Vector2(cx, cz)) < 16 || Vector2.Distance(ai.sweep.Value, ls) > R)
+        {
+            bool first = !ai.sweep.HasValue; float a = Random.value * Mathf.PI * 2, d = first ? 0 : R * (.3f + Random.value * .65f);
+            ai.sweep = ls + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d; ai.sweepT = Time.time + (first ? 18 : 11);
+        }
+        return ai.sweep.Value;
+    }
+
+    // ---- fleeing suspects: the "chase" mission step (Hot Pursuit) and the Vigilante job (J in a police cruiser).
+    // Wreck the car, or box it in until it stops, before it gets 320 m away or the clock runs out.
+    public class Chase { public CarController car; public float t, hold, plan; public string label; }
+    public static Chase StartChase(float time, string label)
+    {
+        var V = Vehicles.Instance; if (V == null) return null;
+        var car = V.SpawnFlee(90, 170); if (car == null) return null;
+        return new Chase { car = car, t = time, label = label };
+    }
+    public static void Release(Chase ch)
+    {
+        if (ch == null || ch.car == null) return;
+        ch.car.keep = false; ch.car.suspect = false; if (ch.car.ai != null) ch.car.ai.flee = false;
+    }
+    // returns "won", a failure reason, or null while the chase runs; writes the objective line
+    public static string UpdateChase(Chase ch, float dt, Vector2 p, CarController pcar, string title)
+    {
+        if (ch == null) return "the suspect slipped away";
+        var c = ch.car; ch.t -= dt;
+        if (c == null) return "the suspect got away";
+        if (c.dead) { GameState.Toast("Suspect vehicle wrecked!", 2200); Release(ch); return "won"; }
+        if (c == pcar) { Release(ch); return "won"; }
+        float d = Vector2.Distance(new Vector2(c.sim.x, c.sim.z), p);
+        var ai = c.ai;
+        if (ai != null && ai.flee)
+        {
+            ai.vmax = d < 140 ? 33 : 26; ch.plan -= dt;
+            if (ch.plan <= 0)
+            {
+                ch.plan = 2.5f;
+                // head for a junction well away from you
+                var away = new Vector2(c.sim.x, c.sim.z) - p; if (away.sqrMagnitude < 1) away = Vector2.right;
+                away = (Quaternion.Euler(0, 0, Random.Range(-40f, 40f)) * away.normalized);
+                int k = ai.route.FindIndex(q => q.rs != null);
+                if (k >= 0) { ai.route.RemoveRange(k + 1, ai.route.Count - k - 1); ai.rs = ai.route[k].rs.Copy(); }
+                var nx = RoadNet.NextCross(ai.rs.road, ai.rs.dir, ai.rs.s); var b = RoadNet.NodeNear(c.sim.x + away.x * 260, c.sim.z + away.y * 260);
+                var path = nx != null && b != null ? RoadNet.AStar(nx.node, b) : null; if (path != null) ai.path = path;
+            }
+        }
+        // boxed in: slow, and you're right on them
+        if (d < 11 && c.sim.Speed < 2.2f && pcar != null) ch.hold += dt; else ch.hold = Mathf.Max(0, ch.hold - dt * .5f);
+        if (ch.hold > 2.5f)
+        {
+            if (ai != null) { ai.flee = false; ai.vmax = 0; }
+            GameState.Toast("Suspect pulled over and arrested!", 2400); Release(ch); return "won";
+        }
+        if (d > 320) return "the suspect got away";
+        if (ch.t <= 0) return "out of time";
+        GameState.objTitle = title;
+        GameState.objText = (ch.label ?? "Stop the suspect!") + "  [" + Mathf.CeilToInt(ch.t) + "s · " + Mathf.RoundToInt(d) + " m" + (ch.hold > 0 ? " · stopping " + Mathf.RoundToInt(ch.hold / 2.5f * 100) + "%" : "") + "]";
+        GameState.objHideAt = -1;
+        return null;
+    }
+
     void Update()
     {
         var V = Vehicles.Instance; if (V == null) return;
