@@ -350,6 +350,8 @@ small{color:#b9cce0}
 <script src="js/one-hand-hit.js?v=1"></script>
 <script src="js/gun-animation.js?v=1"></script>
 <script src="js/liquor-stores.js?v=2"></script>
+<script src="js/police-interiors.js?v=1"></script>
+<script src="js/more-interiors.js?v=1"></script>
 <script src="js/city-expressways.js?v=5"></script>
 <script src="js/hq-trees.js?v=1"></script>
 <script src="js/grass.js?v=5"></script>
@@ -5176,7 +5178,7 @@ function buildInterior(kind,idx){
  const sign=(txt,fg,x,y,z,w=5,ry=0)=>{const m=new T.Mesh(new T.PlaneGeometry(w,w/4),new T.MeshBasicMaterial({map:signTex(txt,fg),toneMapped:false,depthWrite:false}));m.position.set(x,y,z);m.rotation.y=ry;g.add(m)};
  const o={kind,idx,cx,cz,group:g,clerk,exit:{x:cx,z:cz+6.0},counter:{x:cx,z:cz-2.4},colls:[],items:[]};
  const cyl=(r,h,x,y,z,mat)=>{const m=new T.Mesh(new T.CylinderGeometry(r,r,h,12),mat);m.position.set(x,y+h/2,z);m.castShadow=true;g.add(m);return m};
- if(kind==='liquor'){window.VCLiquor.furnishInterior({T,g,bx,col,sign,M,cyl,o,clerk});}else if(kind==='burger'){
+ if(kind==='liquor'){window.VCLiquor.furnishInterior({T,g,bx,col,sign,M,cyl,o,clerk});}else if(window.VCMoreInt&&window.VCMoreInt.has(kind)){window.VCMoreInt.furnish(kind,{T,g,bx,col,sign,M,cyl,plane,o,clerk,makeHuman});}else if(kind==='police'&&window.VCPolice){window.VCPolice.furnishInterior({T,g,bx,col,sign,M,cyl,o,clerk,makeHuman});}else if(kind==='burger'){
   // service counter
   bx(10,1.15,1.4,0,0,-3.5,M(0xe8e4dc,{metalness:.15}));col(10,1.4,0,-3.5);
   bx(10.2,.1,1.6,0,1.15,-3.5,M(0xe94e3a)); // red top
@@ -8098,6 +8100,8 @@ const speedingNativeNewGame=newGame;newGame=function(){resetSpeedingEnforcement(
 
 // VC_LIQUOR_INTEGRATION_V1
 window.VCLiquor.install({T,G,pl,INT,INTKINDS,SHOP_ITEMS,SHOP_NAMES,doors,BLD,roads,world,renderer,signTex,ensureSafeForcedShop,heightAt,zoneName,toast,showPrompt,...LIQUOR_POLICE,getPlayer:()=>plH,openShop:(k)=>openShop(k),exitInterior:()=>exitInterior(),hooks:{get forceShopDoors(){return forceShopDoors;},set forceShopDoors(value){forceShopDoors=value;},get simulate(){return simulate;},set simulate(value){simulate=value;},get animHuman(){return animHuman;},set animHuman(value){animHuman=value;},get stepCar(){return stepCar;},set stepCar(value){stepCar=value;},get applySave(){return applySave;},set applySave(value){applySave=value;},get newGame(){return newGame;},set newGame(value){newGame=value;},get respawn(){return respawn;},set respawn(value){respawn=value;}},testHooks:()=>({enterInterior:(d)=>enterInterior(d),exitInterior:()=>exitInterior(),closeShop:()=>closeShop(),saveGame:(m)=>saveGame(m),readSave:()=>readSave(),applySave:(d)=>applySave(d),drawMap:()=>drawMap(),drawMini:()=>drawMini(),nativeBlips:()=>blips(),keys})});
+// MORE_INTERIORS_V1: bank, hotel, mansion, studio, arcade + police station rooms (js/more-interiors.js, js/police-interiors.js)
+if(window.VCMoreInt)window.VCMoreInt.install({T,G,pl,INT,INTKINDS,SHOP_ITEMS,SHOP_NAMES,STORE_MAP_ICONS,doors,BLD,roads,shopFaceFor,attachSafeShopEntrance,footprintHitsRoad,toast,showPrompt,showBanner,addRep,addCrime,clearWanted,saveGame,loadedFirearm,actionProgress,hideActionProgress,closeShop,audio,interiorLight,exitInterior:()=>exitInterior(),get rndState(){return _s},set rndState(v){_s=v},hooks:{get forceShopDoors(){return forceShopDoors},set forceShopDoors(v){forceShopDoors=v},get simulate(){return simulate},set simulate(v){simulate=v}}});
 boot().catch(err=>{console.error('boot failed',err);const sb=document.getElementById('start');if(sb){sb.disabled=false;if(/LOADING/.test(sb.textContent))sb.textContent='SINGLEPLAYER'}const lm=document.getElementById('loadmsg');if(lm)lm.innerHTML='<small style="color:#ff8">Boot error — check console.</small>'})}catch(err){console.error('boot failed',err);const lm=document.getElementById('loadmsg');if(lm)lm.innerHTML='<small style="color:#ff8">Boot error — check console. You can still try Singleplayer.</small>'}
 // Expose for menu handlers
 window.G=G;window.begin=begin;window.mpActive=typeof mpActive!=='undefined'?mpActive:false;
