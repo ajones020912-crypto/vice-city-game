@@ -4464,7 +4464,7 @@ function playerOnFoot(dt){
   pl.swim=false;
   pl.x+=pl.vx*dt;pl.z+=pl.vz*dt;
   resolveFoot(pl,.38);
-  const o=pl.inside.o;pl.x=clamp(pl.x,o.cx-9.5,o.cx+9.5);pl.z=clamp(pl.z,o.cz-6.5,o.cz+6.5);
+  const o=pl.inside.o;const wk=pl.inside.walk;pl.x=clamp(pl.x,o.cx-9.5,o.cx+9.5);pl.z=clamp(pl.z,o.cz-6.5,wk?o.cz+6.9+2.6:o.cz+6.5);if(wk&&pl.z>o.cz+6.95)pl.x=clamp(pl.x,o.cx-.85,o.cx+.85);
  } else {
   const gy=travelGround(pl.x,pl.z,pl.y);const onG=pl.y<=gy+.05;
   if(keys[' ']&&onG&&!pl.swim&&G.state==='play'){pl.vy=5.8}
@@ -5163,18 +5163,18 @@ function buildInterior(kind,idx){
  plane(20,14,0,.01,0,floorM);
  // Ceiling
  const ceilM=M(0xf0eee8,{map:plasterTex('#f0eee8',3),roughness:.9});
- plane(20,14,0,3.95,0,ceilM,Math.PI/2);
+ plane(20,14,0,3.95,0,ceilM,Math.PI/2).castShadow=true;
  // Walls — non-overlapping edges (inner faces only) to kill z-fighting
  const wallMap=plasterTex(wallHex,2);
  const wm=M(wallC,{map:wallMap,roughness:.82});
  // N/S walls full width; E/W inset so corners don't double-draw
  bx(20,3.9,.28,0,0,-6.98,wm,false);
- bx(20,3.9,.28,0,0,6.98,wm,false);
+ bx(8.8,3.9,.28,-5.6,0,6.98,wm,false);bx(8.8,3.9,.28,5.6,0,6.98,wm,false);bx(2.4,.9,.28,0,3.0,6.98,wm,false); // WALKIN_V1: open doorway (slab below fills it for the old fade entry)
  bx(.28,3.9,13.44,-9.98,0,0,wm,false);
  bx(.28,3.9,13.44,9.98,0,0,wm,false);
- col(20,.45,0,-7.15,3.9);col(.45,14,-10.15,0,3.9);col(.45,14,10.15,0,3.9);col(20,.45,0,7.15,3.9);
+ col(20,.45,0,-7.15,3.9);col(.45,14,-10.15,0,3.9);col(.45,14,10.15,0,3.9);col(8.8,.45,-5.6,7.15,3.9);col(8.8,.45,5.6,7.15,3.9);
  // Door (south wall opening visual)
- bx(2.4,3.0,.14,0,0,6.9,M(0x1e3348,{metalness:.25,roughness:.4}),false);
+ const doorSlab=bx(2.4,3.0,.14,0,0,6.9,M(0x1e3348,{metalness:.25,roughness:.4}),false);
  bx(2.7,.1,.22,0,3.0,6.9,M(0xffffff,{emissive:0x59ff9a,emissiveIntensity:1.2}),false);
  // Baseboards
  const baseM=M(0x2a2a2a,{roughness:.6});
@@ -5188,7 +5188,7 @@ function buildInterior(kind,idx){
  bx(.04,1.7,4.5,9.9,1.1,-.5,win,false);bx(.04,1.7,4.5,-9.9,1.1,-.5,win,false);
  const clerk=makeHuman({design:'clerk',skin:pick2(SKIN),shirt:{liquor:0x286451,burger:0xd9372f,ammu:0x222831,clothes:0xb78bff,safe:0xffffff}[kind],pants:0x222222,hair:0x3b2314,cap:kind==='burger'?0xd9372f:0,glasses:kind==='ammu',shoe:0x111111});g.add(clerk);clerk.rotation.y=0;clerk.position.y=0;
  const sign=(txt,fg,x,y,z,w=5,ry=0)=>{const m=new T.Mesh(new T.PlaneGeometry(w,w/4),new T.MeshBasicMaterial({map:signTex(txt,fg),toneMapped:false,depthWrite:false}));m.position.set(x,y,z);m.rotation.y=ry;g.add(m)};
- const o={kind,idx,cx,cz,group:g,clerk,exit:{x:cx,z:cz+6.0},counter:{x:cx,z:cz-2.4},colls:[],items:[]};
+ const o={kind,idx,cx,cz,group:g,clerk,doorSlab,exit:{x:cx,z:cz+6.0},counter:{x:cx,z:cz-2.4},colls:[],items:[]};
  const cyl=(r,h,x,y,z,mat)=>{const m=new T.Mesh(new T.CylinderGeometry(r,r,h,12),mat);m.position.set(x,y+h/2,z);m.castShadow=true;g.add(m);return m};
  if(kind==='liquor'){window.VCLiquor.furnishInterior({T,g,bx,col,sign,M,cyl,o,clerk});}else if(window.VCMoreInt&&window.VCMoreInt.has(kind)){window.VCMoreInt.furnish(kind,{T,g,bx,col,sign,M,cyl,plane,o,clerk,makeHuman});}else if(kind==='police'&&window.VCPolice){window.VCPolice.furnishInterior({T,g,bx,col,sign,M,cyl,o,clerk,makeHuman});}else if(kind==='burger'){
   // service counter
@@ -5490,11 +5490,11 @@ function renderShop(kind){$('#shopcash').textContent='Cash: $'+pl.cash+(kind==='
 function closeShop(){$('#shop').style.display='none';G.state='play';requestGameMouseLock();G.hudDirty=true}
 // ================= ENTER / EXIT BUILDINGS =================
 function fadeTo(a,ms=450){$('#fade').style.transition=`opacity ${ms/1000}s`;$('#fade').style.opacity=a}
-function enterInterior(door){if(pl.inside||G.busy)return;
+function enterInterior(door,walk){if(pl.inside||G.busy)return;
   if(door.kind==='repair'||door.kind==='spray'){let best=null,bd=18;for(const c of cars){if(c.dead||c.t.boat||c.t.aircraft)continue;const d=Math.hypot(c.x-door.x,c.z-door.z);if(d<bd){bd=d;best=c}}door.serviceCar=best;}
   const o=INT[door.kind];
   if(!o){toast('This store is closed right now');return}
-  G.busy=true;fadeTo(1);setTimeout(()=>{
+  G.busy=true;fadeTo(1,walk?140:450);setTimeout(()=>{
   pl.inside={door,o};world.visible=false;intGroup.visible=true;
   for(const k in INT)INT[k].group.visible=k===door.kind;
   sun.visible=false;hemi.intensity=.35;
@@ -5502,12 +5502,40 @@ function enterInterior(door){if(pl.inside||G.busy)return;
   interiorFill.position.set(o.cx,2.4,o.cz+3);interiorFill.intensity=.9;interiorFill.distance=28;
   interiorAmb.intensity=.45;
   scene.background=new T.Color(door.kind==='ammu'?0x12161e:door.kind==='burger'?0x1a1410:0x141820);skyDome.visible=false;
-  pl.x=o.cx;pl.z=o.cz+4.6;pl.y=0;pl.h=Math.PI;pl.vx=pl.vz=0;camYaw=0;camPitch=.18;camInit=false;
-  fadeTo(0);G.busy=false;audio.door();
+  pl.x=o.cx;pl.z=walk?o.cz+6.1:o.cz+4.6;pl.y=0;pl.h=Math.PI;pl.vx=0;pl.vz=walk?-3:0;camYaw=0;camPitch=.18;camInit=false;G.intGrace=(G.time||0)+1.2; // WALKIN_V1
+  fadeTo(0,walk?220:450);G.busy=false;audio.door();
   toast(door.name||door.kind,1800);
- },470)}
-function exitInterior(){if(!pl.inside||G.busy)return;G.busy=true;fadeTo(1);setTimeout(()=>{const d=pl.inside.door;pl.inside=null;world.visible=true;intGroup.visible=false;sun.visible=true;interiorLight.intensity=0;interiorFill.intensity=0;interiorAmb.intensity=0;skyDome.visible=true;scene.background=null;
-  pl.x=d.ret.x;pl.z=d.ret.z;pl.y=heightAt(pl.x,pl.z);pl.h=0;camYaw=Math.PI;camInit=false;fadeTo(0);G.busy=false;audio.door()},470)}
+ },walk?150:470)}
+function exitInterior(walk){if(!pl.inside||G.busy)return;G.busy=true;fadeTo(1,walk===true?140:450);setTimeout(()=>{const d=pl.inside.door;pl.inside=null;vcWorldReset();world.visible=true;intGroup.visible=false;sun.visible=true;interiorLight.intensity=0;interiorFill.intensity=0;interiorAmb.intensity=0;skyDome.visible=true;scene.background=null;
+  pl.x=d.ret.x;pl.z=d.ret.z;pl.y=heightAt(pl.x,pl.z);const fa=Math.atan2(d.ret.x-d.x,d.ret.z-d.z);pl.h=fa;camYaw=fa+Math.PI;camInit=false;fadeTo(0,walk===true?220:450);G.busy=false;audio.door()},walk===true?150:470)}
+// WALKIN_V1: true in-world interiors. The interior stays in its own far-off space (all shop/collision code unchanged), but
+// instead of hiding the city and teleporting, the whole exterior `world` is moved rigidly so the real door lands exactly on the
+// interior doorway. The player, camera and heading are mapped by the same transform, so nothing visibly jumps.
+const WALK={on:false,phi:0,c:1,s:0,D:null,F:null,Y0:0,hid:[]};
+const rotXZ=(x,z,c,s)=>[x*c+z*s,-x*s+z*c];
+function vcWorldReset(){if(!WALK.on)return;WALK.on=false;world.position.set(0,0,0);world.rotation.y=0;for(const m of WALK.hid)m.visible=true;WALK.hid.length=0;for(const k in INT)if(INT[k].doorSlab)INT[k].doorSlab.visible=true}
+function vcWalkEnter(door){
+ if(pl.inside||G.busy)return false;const o=INT[door.kind];if(!o||!door.ret)return false;
+ if(door.kind==='repair'||door.kind==='spray'){let best=null,bd=18;for(const c of cars){if(c.dead||c.t.boat||c.t.aircraft)continue;const d=Math.hypot(c.x-door.x,c.z-door.z);if(d<bd){bd=d;best=c}}door.serviceCar=best}
+ const nx=door.ret.x-door.x,nz=door.ret.z-door.z,nl=Math.hypot(nx,nz)||1,phi=-Math.atan2(nx/nl,nz/nl),c=Math.cos(phi),s=Math.sin(phi);
+ const F={x:o.cx,z:o.cz+6.9},Y0=heightAt(door.x,door.z),[rdx,rdz]=rotXZ(door.x,door.z,c,s);
+ Object.assign(WALK,{on:true,phi,c,s,D:{x:door.x,z:door.z},F,Y0});
+ world.rotation.y=phi;world.position.set(F.x-rdx,-Y0-.06,F.z-rdz);
+ // player, heading, velocity and camera ride the same transform
+ const [px,pz]=rotXZ(pl.x-door.x,pl.z-door.z,c,s);pl.x=F.x+px;pl.z=F.z+pz;pl.y=Math.max(0,(pl.y||0)-Y0);
+ [pl.vx,pl.vz]=rotXZ(pl.vx,pl.vz,c,s);pl.h+=phi;camYaw+=phi;[camOff.x,camOff.z]=rotXZ(camOff.x,camOff.z,c,s);
+ pl.inside={door,o,walk:true};intGroup.visible=true;for(const k in INT)INT[k].group.visible=k===door.kind;
+ if(o.doorSlab)o.doorSlab.visible=false;
+ for(const m of canalMeshes)if(m.visible){m.visible=false;WALK.hid.push(m)} // scene-level water would be misplaced
+ interiorLight.position.set(o.cx,3.4,o.cz-.5);interiorLight.intensity=1.2;interiorLight.distance=30;
+ interiorFill.position.set(o.cx,2.4,o.cz+3);interiorFill.intensity=.7;interiorFill.distance=24;interiorAmb.intensity=.3;
+ G.intGrace=(G.time||0)+1.2;audio.door();toast(door.name||door.kind,1800);return true}
+function vcWalkExit(){
+ const inn=pl.inside;if(!inn||!inn.walk)return;const {c,s,D,F,Y0}=WALK,door=inn.door;
+ const [px,pz]=rotXZ(pl.x-F.x,pl.z-F.z,c,-s);
+ pl.inside=null;vcWorldReset();intGroup.visible=false;interiorLight.intensity=interiorFill.intensity=interiorAmb.intensity=0;
+ pl.x=D.x+px;pl.z=D.z+pz;pl.y=(pl.y||0)+Y0;[pl.vx,pl.vz]=rotXZ(pl.vx,pl.vz,c,-s);pl.h-=WALK.phi;camYaw-=WALK.phi;[camOff.x,camOff.z]=rotXZ(camOff.x,camOff.z,c,-s);
+ G.intGrace=(G.time||0)+1.2;audio.door()}
 const doorMarks=[];
 function buildMarkers(){
  const bm=(col)=>new T.MeshBasicMaterial({color:col,transparent:true,opacity:.28,blending:T.AdditiveBlending,depthWrite:false});
@@ -5602,7 +5630,7 @@ function saveGame(manual){try{const c=G.ownedCar&&!G.ownedCar.dead?G.ownedCar:nu
 function storedDeckHeight(o){const hit=G.cityExpressways?.find(o.x,o.z,o.y+.65);return hit&&Math.abs(hit.y-o.y)<1.8&&hit.y>heightAt(o.x,o.z)+.12?hit.y:null;}
 function readSave(){try{const s=localStorage.getItem(SAVEKEY);if(!s)return null;const d=JSON.parse(s);return d&&d.v===2?d:null}catch(e){return null}}
 function applySave(d){
- if(pl.inside){pl.inside=null;world.visible=true;intGroup.visible=false;sun.visible=true;interiorLight.intensity=interiorFill.intensity=interiorAmb.intensity=0;skyDome.visible=true;scene.background=null;G.busy=false}if(pl.car)ejectPlayer();
+ if(pl.inside){pl.inside=null;vcWorldReset();world.visible=true;intGroup.visible=false;sun.visible=true;interiorLight.intensity=interiorFill.intensity=interiorAmb.intensity=0;skyDome.visible=true;scene.background=null;G.busy=false}if(pl.car)ejectPlayer();
  Object.assign(pl,d.pl);G.mapMarks=Array.isArray(d.mapMarks)?d.mapMarks.slice(0,30):[];ensurePl();if(d.batt!=null)G.batt=d.batt;if(d.station!=null){G.station=d.station;audio.setStation(G.station)}pl.alive=true;pl.car=null;pl.y=heightAt(pl.x,pl.z);pl.vx=pl.vz=pl.vy=0;pl.crime=Math.max(0,d.pl.crime||0);pl.wanted=clamp(d.pl.wanted||0,0,6);pl.heat=Object.assign({face:0,clothes:0,vehicle:0,weapon:0,partner:0,cctv:0},d.pl.heat||{});pl.sightT=0;pl.profScore=d.pl.profScore||0;updateProfile();G.clock=d.clock;
  {const cc=CHAR[pl.char]||CHAR.jason;setHumanLook(plH,cc);$('#char').textContent=cc.name;if([0x20b6a4,0xff6ec7,0x3c3e44,0x1e1f23].includes(pl.shirt)||(pl.char==='jason'&&pl.shirt===0xf2f1ec)||(pl.char==='lucia'&&[0x0b0b0d,0x999d98].includes(pl.shirt)))pl.shirt=cc.shirt;if(([0x26344f,0x2a2f3a].includes(pl.pants)||(pl.char==='lucia'&&[0x1f2228,0x5c89ae].includes(pl.pants))||(pl.char==='jason'&&pl.pants===0xb39b6e))&&!pl.boughtPants)pl.pants=cc.pants}plH.userData.m.shirt.color.setHex(pl.shirt);plH.userData.m.pants.color.setHex(pl.pants);plH.visible=true;
  G.ownedCar=null;for(const c of cars.slice())removeCar(c);spawnAirportPlanes();for(const p of allPeds())p.kill();
@@ -5676,7 +5704,7 @@ function newGame(){
   {const o=newGame;newGame=function(){ST.abort();return o.apply(this,arguments)}}
   G.storyPlay=(k)=>ST.play(k,'')}}
 // ================= DEATH / ARREST =================
-function respawn(spot,msg){fadeTo(1,500);setTimeout(()=>{if(pl.inside){pl.inside=null;world.visible=true;intGroup.visible=false;sun.visible=true;interiorLight.intensity=0;interiorFill.intensity=0;interiorAmb.intensity=0;skyDome.visible=true;scene.background=null}
+function respawn(spot,msg){fadeTo(1,500);setTimeout(()=>{if(pl.inside){pl.inside=null;vcWorldReset();world.visible=true;intGroup.visible=false;sun.visible=true;interiorLight.intensity=0;interiorFill.intensity=0;interiorAmb.intensity=0;skyDome.visible=true;scene.background=null}
   if(pl.car)ejectPlayer();pl.x=spot.x;pl.z=spot.z;pl.y=heightAt(pl.x,pl.z);pl.hp=100;pl.alive=true;pl.vx=pl.vz=0;clearWanted();G.busted=false;G.state='play';$('#big').style.display='none';camInit=false;camYaw=Math.PI;fadeTo(0,600);toast(msg,4000);G.hudDirty=true;
   for(const p of cops)if(p.active)p.state='walk'},700)}
 function playerDied(){if(!pl.alive)return;pl.alive=false;G.state='dead';plH.visible=true;if(pl.car)ejectPlayer(true);$('#bigt').textContent='WASTED';$('#bigt').style.color='#ff3b4e';$('#big').style.display='grid';failMission('you died');pl.rel=Math.max(0,pl.rel-4);endJob();
@@ -6000,13 +6028,13 @@ function simulate(dt){updateWaypoint();updateBreakin(dt);updateFlightHud();updat
   ring.rotation.y+=dt*.7;
   if(play&&!MS.active&&!SJ.kind&&!G.work)for(const q of givers){if(!q.g.visible)continue;const d=Math.hypot(q.m.giver[0]-pl.x,q.m.giver[1]-pl.z);if(d<3){startMission(q.m)}}
   // prompts
-  let pr='';if(play){if(G.breakin)pr=breakinPrompt();else if(pl.car)pr=carPrompt();else{const d=nearestDoor();if(d)pr='[E] Enter '+d.name;else{const sp=nearSpot();if(sp)pr=sp.prompt;else{const c=nearestCar();if(c&&!c.dead)pr=carEnterPrompt(c)}}}
+  let pr='';if(play){if(G.breakin)pr=breakinPrompt();else if(pl.car)pr=carPrompt();else{const d=nearestDoor();if(d&&d.ret&&!G.busy&&pl.alive&&(G.time||0)>(G.intGrace||0)&&!(typeof devFlightState!=='undefined'&&devFlightState.active)){const rx=pl.x-d.x,rz=pl.z-d.z,nx=d.ret.x-d.x,nz=d.ret.z-d.z,nl=Math.hypot(nx,nz)||1,ux=nx/nl,uz=nz/nl,al=rx*ux+rz*uz,la=rx*uz-rz*ux;if(al>.2&&al<2&&Math.abs(la)<.85&&pl.vx*ux+pl.vz*uz<-1.2)vcWalkEnter(d)}if(d)pr='[E] Enter '+d.name;else{const sp=nearSpot();if(sp)pr=sp.prompt;else{const c=nearestCar();if(c&&!c.dead)pr=carEnterPrompt(c)}}}
    const near=givers.find(q=>q.g.visible&&Math.hypot(q.m.giver[0]-pl.x,q.m.giver[1]-pl.z)<12);if(MS.active)near&&0;else if(near&&!pr)pr='Step into the marker to start: '+near.m.title+' ($'+near.m.reward+')'}
   showPrompt(pr);
   $('#cross').style.display=play&&!pl.car&&pl.weapon!=='fists'?'block':'none';
  } else {
   // inside an interior
-  if(play){playerOnFoot(dt);const o=pl.inside.o;animHuman(o.clerk,dt,{speed:0});let pr='';if(Math.hypot(pl.x-o.counter.x,pl.z-o.counter.z)<3.2)pr='[E] '+(o.kind==='safe'?'Use bed / save':'Shop · [R] Rob register');else if(Math.hypot(pl.x-o.exit.x,pl.z-o.exit.z)<3.4)pr='[E] Leave';showPrompt(pr)}
+  if(play){playerOnFoot(dt);const o=pl.inside.o;animHuman(o.clerk,dt,{speed:0});if(!G.busy&&(G.time||0)>(G.intGrace||0)){if(pl.inside.walk){if(pl.z>o.cz+6.9+2.3&&pl.vz>.3)vcWalkExit()}else if(pl.z>o.cz+6.3&&Math.abs(pl.x-o.cx)<1.3&&pl.vz>.5){exitInterior(true);G.intGrace=(G.time||0)+1.2}}let pr='';if(Math.hypot(pl.x-o.counter.x,pl.z-o.counter.z)<3.2)pr='[E] '+(o.kind==='safe'?'Use bed / save':'Shop · [R] Rob register');else if(Math.hypot(pl.x-o.exit.x,pl.z-o.exit.z)<3.4)pr='[E] Leave';showPrompt(pr)}
   updateMission(dt);$('#cross').style.display='none'}
  // player model
  if(pl.alive||G.state==='dead'){plH.position.set(pl.x,pl.y,pl.z);const sm=pl.swim;plH.rotation.y+=wrapA(pl.h-plH.rotation.y)*Math.min(1,dt*14);
@@ -6025,8 +6053,8 @@ function envLighting(dt){
    m.envMapIntensity=lerp(be,1.6,n);
   }
   if(!pl.inside){hemi.intensity=hemi.intensity}envT-=.2;if(envT<=0){envT=14;updateEnv()}}
- if(!pl.inside){const d=SK._ld,tx=Math.round(pl.x/2)*2,tz=Math.round(pl.z/2)*2;sun.target.position.set(tx,0,tz);sun.position.set(tx+d.x*220,d.y*220,tz+d.z*220)}
- if(!pl.inside&&G.hemiBase!=null)hemi.intensity=G.hemiBase+(G.lightning||0)*2.4;
+ if(!pl.inside||pl.inside.walk){const d=SK._ld,w=pl.inside&&WALK.on,[ddx,ddz]=w?rotXZ(d.x,d.z,WALK.c,WALK.s):[d.x,d.z],tx=Math.round(pl.x/2)*2,tz=Math.round(pl.z/2)*2;sun.target.position.set(tx,0,tz);sun.position.set(tx+ddx*220,d.y*220,tz+ddz*220)}
+ if((!pl.inside||pl.inside.walk)&&G.hemiBase!=null)hemi.intensity=G.hemiBase+(G.lightning||0)*2.4;
  skyDome.position.copy(camera.position);waterU.time.value=G.time;waterU.fogNear.value=scene.fog.near;waterU.fogFar.value=scene.fog.far;if(window.VCRefl)VCRefl.update(dt)}
 let last=performance.now();
 // ---------- speedometer: analog dial scaled to the car's top speed, needle, glowing arc, gear in the hub ----------
