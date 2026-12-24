@@ -37,6 +37,8 @@ public class Interiors : MonoBehaviour
     public Room InsideRoom { get; private set; }
     public CarController ServiceCar { get; private set; }   // the car parked outside Wrench Works / Pay 'n' Spray
     public bool Busy { get; private set; }
+    float grace;        // WALKIN_V1: no re-trigger right after crossing a doorway
+    float fadeSec = .45f;
     public static string Prompt;                               // shown by the HUD
     public float robT = -1;
 
@@ -125,12 +127,14 @@ public class Interiors : MonoBehaviour
                 float bd = 3.6f;
                 foreach (var d in doors) { float q = Dist(d.x, d.z, px, pz); if (q < bd) { bd = q; NearDoor = d; } }
                 if (NearDoor != null) Prompt = "[E] Enter " + NearDoor.name;
+                if (NearDoor != null && Time.time > grace && Dist(NearDoor.x, NearDoor.z, px, pz) < 1.3f) { fadeSec = .15f; StartCoroutine(Enter(NearDoor)); }
             }
             return;
         }
         // inside
         var o = InsideRoom; float kx = o.cx + o.kx, kz = o.cz + o.kz, ex = o.cx + o.ex, ez = o.cz + o.ez;
         bool atCounter = Dist(px, pz, kx, kz) < 3.2f, atExit = Dist(px, pz, ex, ez) < 3.4f;
+        if (!Busy && Time.time > grace && pz > o.cz + 6.3f && Mathf.Abs(px - o.cx) < 1.3f) { fadeSec = .15f; StartCoroutine(Exit()); }
         if (!(Shops.Instance && Shops.Instance.Consumed))
         {
             if (atCounter) Prompt = "[E] " + CounterPrompt(o.kind);
@@ -215,7 +219,7 @@ public class Interiors : MonoBehaviour
             if (ServiceCar) ServiceCar.keep = true;
         }
         var load = Model(door.kind);
-        yield return Fade(1, .45f);
+        yield return Fade(1, fadeSec);
         while (!load.IsCompleted) yield return null;
         if (!built.TryGetValue(door.kind, out var go))
         {
@@ -242,10 +246,12 @@ public class Interiors : MonoBehaviour
         foreach (var kv in built) kv.Value.SetActive(kv.Key == door.kind);
         InsideDoor = door; InsideRoom = o; Vehicles.InsideInterior = true;
         Lights(true, o);
-        Teleport(o.cx, 0, o.cz + 4.6f, 180);
+        Teleport(o.cx, 0, o.cz + (fadeSec < .3f ? 6.1f : 4.6f), 180);
+        grace = Time.time + 1.2f;
         if (follow) follow.Walk(180);
         GameState.Toast(door.name, 1800);
-        yield return Fade(0, .45f);
+        yield return Fade(0, fadeSec * 1.5f);
+        fadeSec = .45f;
         Busy = false;
     }
 
@@ -254,9 +260,11 @@ public class Interiors : MonoBehaviour
         if (InsideRoom == null) yield break;
         Busy = true; robT = -1;
         if (Shops.Instance) Shops.Instance.Close();
-        yield return Fade(1, .45f);
+        yield return Fade(1, fadeSec);
         LeaveNow();
-        yield return Fade(0, .45f);
+        grace = Time.time + 1.2f;
+        yield return Fade(0, fadeSec * 1.5f);
+        fadeSec = .45f;
         Busy = false;
     }
 
