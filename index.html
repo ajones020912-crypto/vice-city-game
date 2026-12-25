@@ -2980,6 +2980,8 @@ const CAR_TYPES={
 };
 for(const k of['taxi','police']){const b=CAR_TYPES[CAR_TYPES[k].base];CAR_TYPES[k]=Object.assign({},b,CAR_TYPES[k])}
 CAR_TYPES.airportPolice=Object.assign({},CAR_TYPES.police,{name:'Airport Police',colors:[0xf4f6f8],hp:150}); // AIRPORT_POLICE_V1
+// SWAT_AIR_V1: armoured black SWAT van (4+ stars)
+CAR_TYPES.swat=Object.assign({},CAR_TYPES.van,{name:'SWAT van',colors:[0x14161a],hp:340,mass:3400,power:9.5,top:40});
 CAR_TYPES.propPlane={name:'Prop plane',aircraft:true,L:9.5,W:11.5,wb:3,wr:.2,mass:1800,power:1,top:48,grip:2,steer:.55,hp:180,colors:[0xe8e5d8,0x2e6fa8,0xd94b45]};
 CAR_TYPES.smallJet={name:'Small jet',aircraft:true,L:14,W:13,wb:4,wr:.2,mass:4200,power:1,top:72,grip:2,steer:.42,hp:240,colors:[0xf1f3f5,0x26384d,0xb8c7d8]};
 CAR_TYPES.fighterJet={name:'Fighter jet',aircraft:true,L:19,W:13.6,wb:5,wr:.3,mass:19000,power:1,top:125,grip:2,steer:.6,hp:320,colors:[0x7c858d,0x6f777e]};
@@ -3571,6 +3573,11 @@ function makeCarVisual(tk,color){
     const tl=new T.Mesh(new T.PlaneGeometry(2.6,.32),M.tt);tl.position.set(s*(t.W/2+.016),.98,-.2);tl.rotation.y=s*Math.PI/2;ch.add(tl)}}
   else{const sb=new T.BoxGeometry(t.W+.02,.6,t.L*.5);const stripe=new T.Mesh(sb,new T.MeshStandardMaterial({color:0x10151c,roughness:.45,metalness:.2}));stripe.position.set(0,.62,-.1);stripe.scale.set(.985,1,1);ch.add(stripe);
   const d1=new T.Mesh(new T.BoxGeometry(t.W-.1,.22,t.L*.28),new T.MeshStandardMaterial({color:0x10151c,roughness:.45,metalness:.2}));d1.position.set(0,1.0,-.2);ch.add(d1)}}
+ if(tk==='swat'){ // SWAT_AIR_V1: light bar, side lettering and a push bar
+  const bg=new T.BoxGeometry(.6,.14,.3),a=new T.Mesh(bg,new T.MeshBasicMaterial({color:0xff1010,toneMapped:false})),b=new T.Mesh(bg,new T.MeshBasicMaterial({color:0x1030ff,toneMapped:false}));a.position.set(.34,2.24,.8);b.position.set(-.34,2.24,.8);ch.add(a,b);bar=[a,b];
+  if(!makeCarVisual.swatMat){const tv=document.createElement('canvas');tv.width=256;tv.height=64;const y=tv.getContext('2d');y.fillStyle='#f4f6f8';y.font='bold 52px Arial';y.textAlign='center';y.textBaseline='middle';y.fillText('SWAT',128,34);const tt=new T.CanvasTexture(tv);tt.encoding=T.sRGBEncoding;makeCarVisual.swatMat=new T.MeshBasicMaterial({map:tt,transparent:true,depthWrite:false})}
+  for(const s of[-1,1]){const tl=new T.Mesh(new T.PlaneGeometry(2,.5),makeCarVisual.swatMat);tl.position.set(s*(t.W/2+.09),.9,-.6);tl.rotation.y=s*Math.PI/2;ch.add(tl)}
+  const pb=new T.Mesh(new T.BoxGeometry(t.W+.1,.4,.14),trimMat);pb.position.set(0,.62,t.L/2+.1);ch.add(pb)}
  if(tk==='taxi'){const s=new T.Mesh(new T.BoxGeometry(.7,.22,.3),new T.MeshStandardMaterial({color:0xfff2a0,emissive:0xffe066,emissiveIntensity:.95,roughness:.4}));s.position.set(0,t.gh[2][1]+.12,t.gh[2][0]-.4);ch.add(s)}
  const wheels=[],isLowPolySuv=tk==='suv'&&window.VCSportSUV&&window.VCSportSUV.wheelGeo,gm=tk==='rareCoupe'?lowPolyWheelGeo(t.wr):isLowPolySuv?window.VCSportSUV.wheelGeo(T,t.wr):wheelGeo(t.wr),wm=isLowPolySuv?suvWheelMat:wheelMat;
  for(const sz of[1,-1])for(const sx of[1,-1]){const piv=new T.Group();piv.position.set(sx*(t.W/2-.2),t.wr,sz*t.wb/2);const w=new T.Mesh(gm,wm);w.castShadow=true;if(sx<0)w.rotation.y=Math.PI;piv.add(w);ch.add(piv);wheels.push({piv,w,front:sz>0})}
@@ -3909,7 +3916,7 @@ setHumanLook=function(h,o){
  u.outfit={shirt:o.shirt,pants:o.pants,cap:o.cap||0,shoe:o.shoe||0x202020,style:o.style||'casual'};
  const m=u.m,d=u.designId;
  if(o.skin!=null)m.skin.color.setHex(o.skin);
- if(d!=='officer'&&d!=='harbor'){if(o.shirt!=null)m.shirt.color.setHex(o.shirt);if(o.pants!=null)m.pants.color.setHex(o.pants)}
+ if(d!=='officer'&&d!=='harbor'&&d!=='swat'){if(o.shirt!=null)m.shirt.color.setHex(o.shirt);if(o.pants!=null)m.pants.color.setHex(o.pants)}
  if(d!=='fisherman'&&o.hair!=null)m.hair.color.setHex(o.hair);
 };
 // animate: s={speed,aim,punch,dead,weapon}
@@ -4829,12 +4836,13 @@ const pickups=[];
 const pickGeo=new T.BoxGeometry(.5,.5,.5),pickMats={cash:new T.MeshStandardMaterial({color:0x2ee66b,emissive:0x1fa84a,emissiveIntensity:.8}),health:new T.MeshStandardMaterial({color:0xff4d6a,emissive:0xff1040,emissiveIntensity:.8}),armor:new T.MeshStandardMaterial({color:0x4da6ff,emissive:0x1060ff,emissiveIntensity:.8}),ammo:new T.MeshStandardMaterial({color:0xffd24a,emissive:0xcc9900,emissiveIntensity:.8})};
 function dropPickup(kind,x,z,val){const m=new T.Mesh(pickGeo,pickMats[kind]);m.position.set(x,heightAt(x,z)+.6,z);world.add(m);pickups.push({kind,x,z,val,m,t:0,life:60});if(pickups.length>40){const o=pickups.shift();world.remove(o.m)}}
 const copOpts=()=>({skin:pick2(SKIN),shirt:0x1b2a4d,pants:0x141a2a,hair:0x1d1410,cap:0x101830,glasses:false,shoe:0x101010,style:'police',role:'police officer'});
+const swatOpts=()=>Object.assign(copOpts(),{design:'swat',shirt:0x16181d,pants:0x101216,role:'SWAT officer'}); // SWAT_AIR_V1
 const nearRoadsCache={t:-9,list:[]};
 class Ped{
- constructor(cop,gang){this.cop=cop;this.gang=!!gang;this.h=makeHuman(cop?copOpts():gang?gangOpts():randomHumanOpts());this.h.visible=false;world.add(this.h);this.active=false;this.dead=false;this.state='idle';this.x=this.z=this.y=0;this.vx=this.vz=0;this.dir=0;this.hp=100;this.t=0;this.tx=0;this.tz=0;this.fireT=0;this.speed=1.4;this.bust=0;this.scale=1}
- init(x,z){this.active=true;this.dead=false;this.x=x;this.z=z;this.y=heightAt(x,z);this.vx=this.vz=0;this.hp=this.cop?110:70;this.state='walk';this.t=0;this.h.visible=true;this.h.rotation.set(0,0,0);this.h.userData.dead=0;this.fireT=Math.random();this.bust=0;this.foe=null;this.hothead=false;this.punchT=0;
+ constructor(cop,gang,swat){this.cop=cop;this.gang=!!gang;this.swat=!!swat;this.h=makeHuman(swat?swatOpts():cop?copOpts():gang?gangOpts():randomHumanOpts());this.h.visible=false;world.add(this.h);this.active=false;this.dead=false;this.state='idle';this.x=this.z=this.y=0;this.vx=this.vz=0;this.dir=0;this.hp=100;this.t=0;this.tx=0;this.tz=0;this.fireT=0;this.speed=1.4;this.bust=0;this.scale=1}
+ init(x,z){this.active=true;this.dead=false;this.x=x;this.z=z;this.y=heightAt(x,z);this.vx=this.vz=0;this.hp=this.swat?240:this.cop?110:70;this.state='walk';this.t=0;this.h.visible=true;this.h.rotation.set(0,0,0);this.h.userData.dead=0;this.fireT=Math.random();this.bust=0;this.foe=null;this.hothead=false;this.punchT=0;
   if(this.gang){const o=gangOpts();setHumanLook(this.h,o);this.scale=1;this.h.scale.setScalar(1);this.hp=90;this.hostile=false;this.speed=1.2+Math.random()*.4;this.gun=Math.random()<.35?'smg':'pistol'}
-  else if(!this.cop){const o=randomHumanOpts(x,z);setHumanLook(this.h,o);this.speed=1.2+Math.random()*1.1;/* BUSY_PEDS_V1: wider pace range, some strollers and some brisk walkers */this.scale=.93+Math.random()*.12;this.h.scale.setScalar(this.scale)}else{setHumanLook(this.h,copOpts());this.scale=1;this.h.scale.setScalar(1)}
+  else if(!this.cop){const o=randomHumanOpts(x,z);setHumanLook(this.h,o);this.speed=1.2+Math.random()*1.1;/* BUSY_PEDS_V1: wider pace range, some strollers and some brisk walkers */this.scale=.93+Math.random()*.12;this.h.scale.setScalar(this.scale)}else{setHumanLook(this.h,this.swat?swatOpts():copOpts());this.scale=this.swat?1.06:1;this.h.scale.setScalar(this.scale)}
   this.dir=Math.random()*TAU;this.pick()}
  kill(){this.active=false;this.h.visible=false}
  pick(){ // wander: continue along current heading, sometimes turn
@@ -4861,7 +4869,7 @@ class Ped{
   const g=this.h;g.position.set(this.x,this.y+(this.dead?0:0),this.z);
   const wantDir=this.dead||this.state==='down'?g.rotation.y:this.dir;g.rotation.y+=wrapA(wantDir-g.rotation.y)*Math.min(1,dt*10);
   if(this.state==='down'){g.rotation.x=-1.3;g.position.y=this.y+.15;animHuman(g,dt,{speed:0,dead:true,baseY:this.y})}
-  else animHuman(g,dt,{speed:this.dead?0:Math.hypot(this.vx,this.vz),dead:this.dead,aim,punch:this.punchT>0?1-this.punchT/.35:0,weapon:this.cop?'pistol':this.gang?this.gun:null,baseY:this.y})}
+  else animHuman(g,dt,{speed:this.dead?0:Math.hypot(this.vx,this.vz),dead:this.dead,aim,punch:this.punchT>0?1-this.punchT/.35:0,weapon:this.swat?'smg':this.cop?'pistol':this.gang?this.gun:null,baseY:this.y})}
  die(sx,sz,src){if(this.dead)return;this.dead=true;this.state='dead';this.t=12;let dx=this.x-sx,dz=this.z-sz;const l=Math.hypot(dx,dz)||1;this.vx=dx/l*(src==='car'?5:2.5);this.vz=dz/l*(src==='car'?5:2.5);if(src==='water')this.t=1;
   if(this.gang){if(Math.random()<.6)dropPickup('ammo',this.x,this.z,15);dropPickup('cash',this.x+.5,this.z,40+Math.floor(Math.random()*100))}
   else if(this.cop){if(Math.random()<.7)dropPickup('ammo',this.x,this.z,12);dropPickup('cash',this.x+.5,this.z,30+Math.floor(Math.random()*80))}else if(Math.random()<.55)dropPickup('cash',this.x,this.z,5+Math.floor(Math.random()*60))}
@@ -4885,9 +4893,9 @@ class Ped{
    if(d<reach&&(!duiStop||policeLineOfSight(this.x,this.y+1.6,this.z))){this.bust+=dt;if(this.bust>1.1&&!G.busted)bustPlayer()}else this.bust=Math.max(0,this.bust-dt);return sp}
   const inCar=!!pl.car,stopD=inCar?6:11;let sp=0;
   if(d>stopD){sp=6.2;this.vx=dx/d*sp;this.vz=dz/d*sp}else{this.vx=this.vz=0}
-  if(d<28&&pl.alive&&!pl.inside){this.aimNow=true;this.fireT-=dt;if(this.fireT<=0){this.fireT=(pl.wanted>=3?.7:1.2)+Math.random()*.6;
+  if(d<28&&pl.alive&&!pl.inside){this.aimNow=true;this.fireT-=dt;if(this.fireT<=0){this.fireT=this.swat?.45+Math.random()*.4:(pl.wanted>=3?.7:1.2)+Math.random()*.6;
     const acc=clamp(1-d/32,.05,.5)*(inCar&&pl.car.speed>10?.5:1);emit(this.x+Math.sin(this.dir)*.6,this.y+1.4,this.z+Math.cos(this.dir)*.6,0,0,0,.08,.4,.2,SPK,SPK,0,1);audio.shot('pistol');
-    if(Math.random()<acc){if(pl.car){damageCar(pl.car,3,'shot');hurtPlayer(2)}else hurtPlayer(5+Math.random()*3)}}}
+    if(Math.random()<acc){if(pl.car){damageCar(pl.car,3,'shot');hurtPlayer(2)}else hurtPlayer(this.swat?3+Math.random()*2:5+Math.random()*3)}}}
   if(d<1.9&&!inCar&&pl.alive){this.bust+=dt;if(this.bust>1.1&&!G.busted)bustPlayer()}else this.bust=Math.max(0,this.bust-dt);
   return sp}
 }
@@ -4898,7 +4906,7 @@ function hurtPed(p,d,sx,sz,src,byP){if(p.dead)return;p.hp-=d;
  else if(src==='car'){p.state='down';p.t=1.5+Math.random()*2;let dx=p.x-sx,dz=p.z-sz;const l=Math.hypot(dx,dz)||1;p.vx=dx/l*4;p.vz=dz/l*4;p.fx=sx;p.fz=sz}
  else if(!p.cop){if(byP&&src==='punch'&&!p.gang&&(p.foe==='player'||Math.random()<.3)){p.state='fight';p.foe='player';p.fightT=Math.max(p.fightT||0,15)}else p.flee(sx,sz,10)}
  if(src==='gun'||src==='punch')for(const o of peds)if(o.active&&!o.dead&&o!==p&&!o.cop&&(o.x-p.x)**2+(o.z-p.z)**2<400)o.flee(p.x,p.z,9)}
-function activatePed(x,z,cop){const pool=cop?cops:peds;let p=pool.find(q=>!q.active);if(!p){if(pool.length>=(cop?14:96))return null;p=new Ped(cop);pool.push(p)}p.init(x,z);if(cop){p.state='chase';p.speed=6}else if(!p.gang&&Math.random()<(G.hotheadChance??.01)){p.hothead=true;p.fightIn=4+Math.random()*12}return p}
+function activatePed(x,z,cop,swat){const pool=cop?cops:peds;swat=!!swat;let p=pool.find(q=>!q.active&&q.swat===swat);if(!p){if(cop?pool.filter(q=>q.swat===swat).length>=(swat?12:14):pool.length>=96)return null;p=new Ped(cop,false,swat);pool.push(p)}p.init(x,z);if(cop){p.state='chase';p.speed=6}else if(!p.gang&&Math.random()<(G.hotheadChance??.01)){p.hothead=true;p.fightIn=4+Math.random()*12}return p}
 // population around the player
 let popT=0;const SW=1.4;
 function pickSidewalk(){ // random sidewalk spot near the player
@@ -4925,8 +4933,10 @@ function updatePopulation(dt){popT-=dt;if(popT>0)return;popT=.35;
  // cop population
  // POLICE_PATROLS_V1: a few patrol cars always roam near the player, obeying traffic lights. One star sends no
  // chase car: patrols only move in if they see you on foot nearby, and then they arrest rather than shoot.
- const wantCars=[0,0,2,3,4,5,7][Math.min(6,pl.wanted)];let cc=0,patrols=0;for(const c of cars)if(c.mode==='cop'&&!c.dead&&!c.roadblock){cc++;if(c.ai&&c.ai.patrol)patrols++}
+ const wantCars=[0,0,2,3,4,5,7][Math.min(6,pl.wanted)];let cc=0,patrols=0,vans=0,vansAll=0;for(const c of cars)if(c.mode==='cop'&&!c.dead&&!c.roadblock){if(c.tk==='swat'){vansAll++;if(!c.parkedCop)vans++;continue}cc++;if(c.ai&&c.ai.patrol)patrols++}
  if(cc<wantCars&&pl.wanted>1)spawnCopCar();
+ // SWAT_AIR_V1: SWAT vans from 4 stars (more at 5 and 6), a fresh one at most every 12 s
+ if(vans<[0,0,0,0,1,2,3][Math.min(6,pl.wanted)]&&vansAll<4&&!(G.swatNext>G.time)&&spawnCopCar('swat')){G.swatNext=G.time+12;toast('🚐 SWAT is rolling in!',2400)}
  const wantPatrol=[2,2,3,3][G.quality]||2;if(patrols<wantPatrol&&!pl.inside){const pcar=spawnCopCar();if(pcar){pcar.ai.patrol=true;pcar.ai.offduty=pl.wanted<2;pcar.vx*=.6;pcar.vz*=.6}}
  if(pl.wanted===0){for(const c of cars)if(c.mode==='cop'&&!c.dead){if(c.ai)c.ai.offduty=true;if(c.parkedCop){c.mode='parked';c.parkedCop=false}}}
 }
@@ -4992,12 +5002,12 @@ function spawnTraffic(parked){
   return car}
  return null}
 function nearIntersections(x,z,r){const out=[];for(const c of r.cross){const q=r.o==='h'?[c.p,r.c]:[r.c,c.p];if((q[0]-x)**2+(q[1]-z)**2<(c.other.hw+8)**2)out.push(c)}return out}
-function spawnCopCar(){
+function spawnCopCar(tk='police'){
  let tries=0;while(tries++<12){const r=roads[Math.floor(Math.random()*roads.length)];if(r.type==='dirt')continue;let p;
   if(r.o==='h'){if(Math.abs(r.c-pl.z)>230)continue;p=pl.x+(Math.random()*2-1)*230;if(p<r.a+15||p>r.b-15)continue}else{if(Math.abs(r.c-pl.x)>230)continue;p=pl.z+(Math.random()*2-1)*230;if(p<r.a+15||p>r.b-15)continue}
   const dir=Math.random()<.5?1:-1,lane=r.type==='hwy'?(Math.random()<.5?0:1):0,pos=lanePt(r,dir,lane,p),d=Math.hypot(pos[0]-pl.x,pos[1]-pl.z);if(d<110||d>260)continue;if(heightAt(pos[0],pos[1])<WL+.3)continue;
   let busy=false;for(const c of cars)if((c.x-pos[0])**2+(c.z-pos[1])**2<64)busy=true;if(busy)continue;
-  const h=r.o==='h'?(dir>0?Math.PI/2:-Math.PI/2):(dir>0?0:Math.PI),car=spawnCar('police',pos[0],pos[1],h,'cop');car.occ='cop';car.cops=2;car.keep=false;
+  const h=r.o==='h'?(dir>0?Math.PI/2:-Math.PI/2):(dir>0?0:Math.PI),car=spawnCar(tk,pos[0],pos[1],h,'cop');car.occ='cop';car.cops=tk==='swat'?4:2;car.keep=false;
   car.ai={rs:{road:r,dir,lane,s:p},route:[],vmax:30,path:null,rev:0,stuck:0,tPlan:0,cop:true};car.vx=Math.sin(h)*15;car.vz=Math.cos(h)*15;extendRoute(car);return car}
  return null}
 const sigRed=(n,axis)=>sigState(n,G.time,axis)!==2;
@@ -5015,7 +5025,7 @@ function controlAI(c,dt){
    ai.tPlan-=dt;if(ai.tPlan<=0&&Math.hypot(goal.x-c.x,goal.z-c.z)>38){ai.tPlan=2.2;let k=ai.route.findIndex(q=>q.rs);if(k>=0){ai.route.length=k+1;ai.rs=Object.assign({},ai.route[k].rs)}
     const nx=nextCross(ai.rs.road,ai.rs.dir,ai.rs.s),b=nodeNear(goal.x,goal.z);const path=nx?astar(nx.node,b):null;if(path)ai.path=path}
    const plWet=heightAt(pl.x,pl.z)<WL+.15;if(dp<45&&!ai.direct&&!plWet&&goal.seen){ai.direct=true}if(dp>70||plWet||!goal.seen)ai.direct=false;
-   if(ai.direct){direct=true;tx=pl.x;tz=pl.z;copIntercept(c,dp,ai);if(ai.aim){tx=ai.aim.x;tz=ai.aim.z}if((!pl.car||stoppedForDUI())&&dp<16){vmax=0;if(c.speed<2&&!ai.unloaded){ai.unloaded=true;for(let i=0;i<c.cops;i++){const p=activatePed(c.x+Math.cos(c.h)*(2.5+i),c.z-Math.sin(c.h)*(2.5+i),true);}c.cops=0;c.occ=null;ai.offduty=false;c.mode='cop';c.parkedCop=true}}}}}
+   if(ai.direct){direct=true;tx=pl.x;tz=pl.z;copIntercept(c,dp,ai);if(ai.aim){tx=ai.aim.x;tz=ai.aim.z}const sw=c.tk==='swat';if(sw?dp<30&&(!pl.car||pl.car.speed<4):(!pl.car||stoppedForDUI())&&dp<16){vmax=0;if(c.speed<2&&!ai.unloaded){ai.unloaded=true;for(let i=0;i<c.cops;i++){const p=activatePed(c.x+Math.cos(c.h)*(2.5+i),c.z-Math.sin(c.h)*(2.5+i),true,sw);}c.cops=0;c.occ=null;ai.offduty=false;c.mode='cop';c.parkedCop=true}}}}}
  if(c.parkedCop){inp.thr=0;inp.hb=1;inp.steer=0;return}
  if(!direct){if(ai.route.length<5)extendRoute(c);let rt=ai.route[0];
   while(rt&&!rt.node&&Math.hypot(rt.x-c.x,rt.z-c.z)<5+c.speed*.18){ai.route.shift();rt=ai.route[0]}
@@ -5058,7 +5068,7 @@ function castRay(ox,oy,oz,dx,dy,dz,range,skipPlayerCar){
  for(const c of cars){if(c===pl.car&&skipPlayerCar)continue;if((c.x-ox)**2+(c.z-oz)**2>(best+4+(c.t.aircraft?c.t.L*.6:0))**2)continue;
   if(c.t.aircraft&&G.acSpheres){for(const sp of G.acSpheres(c)){   /* the hitbox code lives in its own block, so it is reached through G */const t=raySphere(ox,oy,oz,dx,dy,dz,sp[0],sp[1],sp[2],sp[3]);if(t>0&&t<best){best=t;kind='car';obj=c}}continue}
   for(const off of[-1.3,0,1.3]){const t=raySphere(ox,oy,oz,dx,dy,dz,c.x+Math.sin(c.h)*off,c.y+.85,c.z+Math.cos(c.h)*off,1.25);if(t>0&&t<best){best=t;kind='car';obj=c}}}
- if(heli.active&&!heli.dead){const t=raySphere(ox,oy,oz,dx,dy,dz,heli.x,heli.y,heli.z,2.6);if(t>0&&t<best){best=t;kind='heli';obj=heli}}
+ for(const h of helis)if(h.active&&!h.dead){const t=raySphere(ox,oy,oz,dx,dy,dz,h.x,h.y,h.z,2.6);if(t>0&&t<best){best=t;kind='heli';obj=h}}
  for(const a of gators){if(a.dead)continue;if((a.x-ox)**2+(a.z-oz)**2>(best+3)**2)continue;const t=raySphere(ox,oy,oz,dx,dy,dz,a.x,a.g.position.y+.35,a.z,1.15);if(t>0&&t<best){best=t;kind='gator';obj=a}}
  _hit.t=best;_hit.kind=kind;_hit.obj=obj;_hit.head=head;return _hit}
 function fireWeapon(){
@@ -5075,7 +5085,7 @@ function fireWeapon(){
   if(r.kind==='ped'){hurtPed(r.obj,w.dmg*(r.head?3:1),pl.x,pl.z,'gun',true);emit(px,py,pz,0,1,0,.3,.3,.1,[.9,.3,.3],[.5,.1,.1],0,.8)}
   else if(r.kind==='car'){damageCar(r.obj,w.dmg*.45,'shot');if(r.obj.mode==='cop')addCrime(1);else if(r.obj.occ&&r.obj.occ!=='player'&&!r.obj.suspect){addCrime(.8)}
    for(let k=0;k<3;k++)emit(px,py,pz,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.3,.15,.05,SPK,FIRE2,9,1)}
-  else if(r.kind==='heli'){damageHeli(w.dmg*.5);for(let k=0;k<3;k++)emit(px,py,pz,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.3,.15,.05,SPK,FIRE2,9,1)}
+  else if(r.kind==='heli'){damageHeli(w.dmg*.5,r.obj);for(let k=0;k<3;k++)emit(px,py,pz,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.3,.15,.05,SPK,FIRE2,9,1)}
   else if(r.kind==='gator'){hurtGator(r.obj,w.dmg,true);emit(px,py,pz,0,1,0,.3,.3,.1,[.9,.3,.3],[.5,.1,.1],0,.8)}
   else if(r.kind==='world')for(let k=0;k<2;k++)emit(px,py,pz,(Math.random()-.5)*3,Math.random()*2,(Math.random()-.5)*3,.5,.3,.9,DUST,DUST,2,.6)}
  emit(mx,my,mz,0,0,0,.07,.6,.3,[1,.9,.5],[1,.5,.1],0,1);
@@ -6151,7 +6161,7 @@ function updateFx(rdt){audio.setPaused(G.state==='paused');const f=G.fx;
  G.lightning=Math.max(0,(G.lightning||0)-rdt*2.2);if(G.lightning>.3&&Math.random()<.12)G.lightning*=.45;
  if(pl.focusCD>0)pl.focusCD-=rdt;
  audio.radioTick(!!pl.car&&G.state==='play'&&pl.alive);
- audio.heli(G.state==='play'&&heli.active?clamp(1-hyp(heli.x,heli.z,pl.x,pl.z)/260,0,1):0)}
+ audio.heli(G.state==='play'?helis.reduce((m,h)=>h.active?Math.max(m,clamp(1-hyp(h.x,h.z,pl.x,pl.z)/260,0,1)):m,0):0)}
 
 // ---------- geometry helpers ----------
 function isWater(x,z,d=1.4){return WL-heightAt(x,z)>d}
@@ -6455,10 +6465,14 @@ function gangPopulation(){if(zoneName(pl.x,pl.z)!=='PORT CALUSA')return;let n=0;
 function spawnGangSquad(n){let made=0;for(let k=0;k<80&&made<n;k++){const a=Math.random()*TAU,d=18+Math.random()*25,x=pl.x+Math.cos(a)*d,z=pl.z+Math.sin(a)*d;
  if(heightAt(x,z)<WL+.2||queryCols(x,z,.8).some(c=>circleBox([x,z],.6,c)))continue;const p=activateGang(x,z);if(p){p.hostile=true;made++}}}
 
-// ---------- police helicopter ----------
-const heli={active:false,dead:false,hp:250,x:0,y:60,z:0,h:0,vx:0,vz:0,vy:0,fireT:2,respawnT:0,leave:0,lx:0,lz:0};
-function buildHeli(){const g=new T.Group();
- const navy=new T.MeshStandardMaterial({color:0x1b2a4d,roughness:.45,metalness:.4}),white=new T.MeshStandardMaterial({color:0xf2f4f7,roughness:.4,metalness:.2}),dark=new T.MeshStandardMaterial({color:0x15181c,roughness:.6,metalness:.5});
+// ---------- police helicopters ----------
+// SWAT_AIR_V1: one police chopper at 4 stars, a black SWAT chopper joins at 5 and a second one at 6.
+const HELI_STARS=[4,5,6];
+const helis=HELI_STARS.map((stars,i)=>({i,stars,active:false,dead:false,hp:250,x:0,y:60,z:0,h:0,vx:0,vz:0,vy:0,fireT:2,respawnT:0,leave:0,lx:0,lz:0}));
+const heli=helis[0];
+function buildHeli(){helis.forEach(buildOneHeli)}
+function buildOneHeli(heli){const g=new T.Group(),sw=heli.i>0;
+ const navy=new T.MeshStandardMaterial({color:sw?0x14161a:0x1b2a4d,roughness:.45,metalness:.4}),white=new T.MeshStandardMaterial({color:sw?0x3a4048:0xf2f4f7,roughness:.4,metalness:.2}),dark=new T.MeshStandardMaterial({color:0x15181c,roughness:.6,metalness:.5});
  const body=new T.Mesh(new T.SphereGeometry(1.3,16,12),navy);body.scale.set(1,.95,1.8);g.add(body);
  const belly=new T.Mesh(new T.SphereGeometry(1.31,16,12,0,TAU,Math.PI*.55,Math.PI*.45),white);belly.scale.set(1,.95,1.8);g.add(belly);
  const cock=new T.Mesh(new T.SphereGeometry(1,14,10,0,TAU,0,Math.PI*.6),glassMat);cock.scale.set(1.05,.85,1.2);cock.position.set(0,.05,1.15);cock.rotation.x=.5;g.add(cock);
@@ -6476,27 +6490,28 @@ function buildHeli(){const g=new T.Group();
  const sgeo=new T.CircleGeometry(1,28);sgeo.rotateX(-Math.PI/2);
  const spot=new T.Mesh(sgeo,new T.MeshBasicMaterial({color:0xfff6d0,transparent:true,opacity:.35,blending:T.AdditiveBlending,depthWrite:false}));spot.visible=false;world.add(spot);
  Object.assign(heli,{g,rotor,trot,led,beam,spot})}
-function heliHide(){heli.active=false;if(heli.g){heli.g.visible=false;heli.beam.visible=false;heli.spot.visible=false}}
-function heliReset(){heliHide();heli.dead=false;heli.respawnT=0}
-function heliSees(){return heli.active&&!heli.dead&&!heli.leave&&!pl.inside&&hyp(heli.x,heli.z,pl.x,pl.z)<120}
-function damageHeli(d){if(!heli.active||heli.dead)return;heli.hp-=d;
+function heliHide(heli){heli.active=false;if(heli.g){heli.g.visible=false;heli.beam.visible=false;heli.spot.visible=false}}
+function heliReset(){for(const h of helis){heliHide(h);h.dead=false;h.respawnT=0}}
+function heliSees(){return !pl.inside&&helis.some(h=>h.active&&!h.dead&&!h.leave&&hyp(h.x,h.z,pl.x,pl.z)<120)}
+function damageHeli(d,heli=helis[0]){if(!heli.active||heli.dead)return;heli.hp-=d;
  if(heli.hp<=0){heli.dead=true;heli.vy=0;explosion(heli.x,heli.y-1,heli.z,1.2);audio.boom();G.shake=Math.max(G.shake,.5);addCrime(5);pl.stats.helis=(pl.stats.helis||0)+1;showBanner('CHOPPER DOWN','','#ff9a2e',2200)}}
-function updateHeli(dt){
- const want=pl.wanted>=4&&pl.alive;
+function updateHeli(dt){for(const h of helis)updateOneHeli(h,dt)}
+function updateOneHeli(heli,dt){
+ const want=pl.wanted>=heli.stars&&pl.alive;
  if(!heli.active){heli.respawnT-=dt;
   if(want&&heli.respawnT<=0){const a=Math.random()*TAU;heli.x=pl.x+Math.cos(a)*240;heli.z=pl.z+Math.sin(a)*240;heli.y=Math.max(heightAt(heli.x,heli.z),WL)+90;
-   Object.assign(heli,{vx:0,vz:0,vy:0,hp:250,dead:false,leave:0,active:true,lx:pl.x,lz:pl.z,fireT:2});heli.g.visible=true;heli.g.rotation.set(0,0,0);toast('🚁 Police chopper inbound!',2400)}
+   Object.assign(heli,{vx:0,vz:0,vy:0,hp:250,dead:false,leave:0,active:true,lx:pl.x,lz:pl.z,fireT:2});heli.g.visible=true;heli.g.rotation.set(0,0,0);toast(heli.i?'🚁 SWAT chopper inbound!':'🚁 Police chopper inbound!',2400)}
   return}
  const g=heli.g;heli.rotor.rotation.y+=dt*38;heli.trot.rotation.x+=dt*50;heli.led.visible=Math.floor(G.time*2.5)%2===0;
  if(heli.dead){heli.vy-=14*dt;heli.y+=heli.vy*dt;heli.x+=heli.vx*dt;heli.z+=heli.vz*dt;g.rotation.y+=dt*4;heli.beam.visible=heli.spot.visible=false;
   if(Math.random()<dt*30)emit(heli.x,heli.y,heli.z,0,2,0,1.5,1,3,SMK,SMK2,-.5,.7);
   const gy=Math.max(heightAt(heli.x,heli.z),WL);
-  if(heli.y<=gy+.5){explosion(heli.x,gy,heli.z,1.5);audio.boom();if(!pl.car&&hyp(pl.x,pl.z,heli.x,heli.z)<9)hurtPlayer(50);heliHide();heli.respawnT=45}
+  if(heli.y<=gy+.5){explosion(heli.x,gy,heli.z,1.5);audio.boom();if(!pl.car&&hyp(pl.x,pl.z,heli.x,heli.z)<9)hurtPlayer(50);heliHide(heli);heli.respawnT=45}
   g.position.set(heli.x,heli.y,heli.z);return}
  if(!want&&!heli.leave)heli.leave=12;
  let tx,ty,tz;
- if(heli.leave){heli.leave-=dt;const ax=heli.x-pl.x,az=heli.z-pl.z,al=Math.hypot(ax,az)||1;tx=heli.x+ax/al*60;tz=heli.z+az/al*60;ty=heli.y+20;if(heli.leave<=0){heliHide();heli.respawnT=10;return}}
- else{const a=G.time*.22;tx=pl.x+Math.cos(a)*30;tz=pl.z+Math.sin(a)*30;ty=Math.max(heightAt(tx,tz),WL)+42}
+ if(heli.leave){heli.leave-=dt;const ax=heli.x-pl.x,az=heli.z-pl.z,al=Math.hypot(ax,az)||1;tx=heli.x+ax/al*60;tz=heli.z+az/al*60;ty=heli.y+20;if(heli.leave<=0){heliHide(heli);heli.respawnT=10;return}}
+ else{const a=G.time*.22+heli.i*TAU/3,r=30+heli.i*13;tx=pl.x+Math.cos(a)*r;tz=pl.z+Math.sin(a)*r;ty=Math.max(heightAt(tx,tz),WL)+42+heli.i*8}
  const dx=tx-heli.x,dz=tz-heli.z,dl=Math.hypot(dx,dz)||1,spd=Math.min(34,dl*.8);
  heli.vx+=(dx/dl*spd-heli.vx)*Math.min(1,dt*1.2);heli.vz+=(dz/dl*spd-heli.vz)*Math.min(1,dt*1.2);
  heli.x+=heli.vx*dt;heli.z+=heli.vz*dt;heli.y=lerp(heli.y,ty,Math.min(1,dt*.8));
@@ -6509,7 +6524,7 @@ function updateHeli(dt){
   heli.beam.position.set(heli.x,heli.y-1.2,heli.z);heli.beam.quaternion.setFromUnitVectors(_down,_v1);const rad=len*.12;heli.beam.scale.set(rad,len,rad);heli.spot.position.set(heli.lx,gy,heli.lz);heli.spot.scale.setScalar(rad)}
  if(pl.wanted>=5&&!heli.leave&&pl.alive&&!pl.inside&&hyp(heli.x,heli.z,pl.x,pl.z)<90){heli.fireT-=dt;if(heli.fireT<=0){heli.fireT=1.6+Math.random();
   tracer({x:heli.x,y:heli.y-1,z:heli.z},{x:pl.x+(Math.random()-.5)*2,y:pl.y+1,z:pl.z+(Math.random()-.5)*2});audio.shot('pistol');
-  if(Math.random()<.3){if(pl.car){damageCar(pl.car,6,'shot');hurtPlayer(2)}else hurtPlayer(7)}}}}
+  if(Math.random()<(heli.i?.2:.3)){if(pl.car){damageCar(pl.car,6,'shot');hurtPlayer(2)}else hurtPlayer(7)}}}}
 
 // ---------- CCTV ----------
 const cctv=[];
@@ -6544,7 +6559,7 @@ function updateThreats(){let i=0;const put=(x,y,z)=>{if(i>=threatMarks.length)re
   for(const p of gangs)if(p.active&&!p.dead&&hyp(p.x,p.z,pl.x,pl.z)<120)put(p.x,p.y+2.3,p.z);
   for(const c of cars)if(c.mode==='cop'&&!c.dead&&hyp(c.x,c.z,pl.x,pl.z)<160)put(c.x,c.y+2.6,c.z);
   for(const a of gators)if(!a.dead&&hyp(a.x,a.z,pl.x,pl.z)<60)put(a.x,a.g.position.y+1.4,a.z);
-  if(heli.active&&!heli.dead)put(heli.x,heli.y+2.4,heli.z);
+  for(const h of helis)if(h.active&&!h.dead)put(h.x,h.y+2.4,h.z);
   if(MS.target&&MS.target.active&&!MS.target.dead)put(MS.target.x,MS.target.y+2.3,MS.target.z)}
  for(;i<threatMarks.length;i++)threatMarks[i].visible=false}
 
@@ -6637,7 +6652,7 @@ function extraBlips(b){
  if(G.exp)b.push({x:EXPORT.x,z:EXPORT.z,c:'#ff9a2e',s:'boat',icon:true});
  for(const c of cars)if(c.t.boat&&c.gid&&!c.dead)b.push({x:c.x,z:c.z,c:'#2ec4e8',s:'boat',icon:true,small:true});
  if(SJ.kind&&jobRing.visible)b.push({x:jobRing.position.x,z:jobRing.position.z,c:'#2ee6ff',s:'●',big:1,edge:1});
- if(heli.active&&!heli.dead)b.push({x:heli.x,z:heli.z,c:'#ff3b3b',s:'aircraft',icon:true,small:true});
+ for(const h of helis)if(h.active&&!h.dead)b.push({x:h.x,z:h.z,c:'#ff3b3b',s:'aircraft',icon:true,small:true});
  for(const p of gangs)if(p.active&&!p.dead&&p.hostile)b.push({x:p.x,z:p.z,c:'#ff3b3b',s:'•',small:1})}
 
 // ---------- economy: battery, property income, partner gifts ----------
@@ -6733,7 +6748,7 @@ function buildExtras(){
 function resetExtras(){pl.garage=[];pl.props={};pl.stashes=[];pl.best={};pl.medals={};pl.focusCD=0;ensurePl();
  G.batt=100;G.exp=null;G.expCool=25;G.incT=0;G.giftT=0;endJob();heliReset();refreshStashes();refreshProps();for(const p of gangs)p.kill()}
 function afterLoadReset(){endJob();heliReset();refreshStashes();refreshProps();for(const p of gangs)p.kill()}
-const EXT={heli,gangs,gators,stashes,GAS,PROPS,RACES,BOAT_SPOTS,cctv,DEALER,get EXPORT(){return EXPORT},get SJ(){return SJ},startRace,startTaxi,startGatorHunt,buyVehicle,takeOut,storeCar,openShop,onR,nearSpot,useSpot,robStore,findWater,roadSpotNear,spawnBoat,damageHeli,hurtGator,showBanner,cycleStation,maxHp,tierOf,addRep,updateJob,newExport};
+const EXT={heli,helis,gangs,gators,stashes,GAS,PROPS,RACES,BOAT_SPOTS,cctv,DEALER,get EXPORT(){return EXPORT},get SJ(){return SJ},startRace,startTaxi,startGatorHunt,buyVehicle,takeOut,storeCar,openShop,onR,nearSpot,useSpot,robStore,findWater,roadSpotNear,spawnBoat,damageHeli,hurtGator,showBanner,cycleStation,maxHp,tierOf,addRep,updateJob,newExport};
 
 // ================= BOOT =================
 // POLICE_CHASE_V2 --------------------------------------------------------------------------------------------------
