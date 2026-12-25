@@ -3,7 +3,8 @@
  * Pedestrians, drivers, gang members and the player's own character talk out loud: reactions when they are hit,
  * run over or shot at, road rage, turf taunts, witnesses, idle chatter and the player's own muttering. Every line is
  * original and written for an adult-rated crime game, so the characters swear. Each line is shown as a subtitle and
- * spoken with the browser's speech synthesis, with a pitch / speed per speaker so people sound different.
+ * spoken with a recorded clip (assets/voices/NN.mp3, numbered in the order the lines appear in L; keep them in step).
+ * Clean lines, or a clip that fails to load, use the browser's speech synthesis instead.
  *
  *   VCTalk.say(kind, { who: 'speaker id (stable per person)', name: 'label', mood: 'ped'|'gang'|'driver'|'player' })
  *   VCTalk.swearing = false   -> the clean versions of every line (also: ?clean in the URL, or localStorage vcSwear = '0')
@@ -84,21 +85,44 @@
     const b = box(); b.innerHTML = '<span style="color:' + color + '">' + clean(name) + ':</span> ' + clean(text); b.style.display = 'block';
     clearTimeout(subT); subT = setTimeout(() => { b.style.display = 'none'; }, Math.max(2600, text.length * 75));
   }
+  // PED_VOICE_CLIPS_V1: WebAudio, so clips still play on iOS after the first tap
+  const CLIPS = new URL('../assets/voices/', (document.currentScript && document.currentScript.src) || location.href + 'js/').href;
+  const LINES = [].concat.apply([], Object.keys(L).map(k => L[k])).map(p => p[0]);
+  const AC = window.AudioContext || window.webkitAudioContext, buffers = {}; let actx = null, playing = null, talkId = 0;
+  const context = () => { if (!actx && AC) actx = new AC(); if (actx && actx.state !== 'running') actx.resume().catch(() => {}); return actx; };
+  const stop = () => { talkId++; if (playing) { try { playing.stop(); } catch (e) {} playing = null; } if (synth) try { synth.cancel(); } catch (e) {} };
+  function load(n) {
+    if (!buffers[n]) buffers[n] = fetch(CLIPS + String(n).padStart(2, '0') + '.mp3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(b => new Promise((ok, no) => actx.decodeAudioData(b, ok, no))).catch(e => { delete buffers[n]; throw e; });
+    return buffers[n];
+  }
   function speak(who, text) {
-    if (!voice || !synth) return;
+    if (!voice) return;
+    stop();
+    const n = LINES.indexOf(text) + 1;
+    if (!n || !context()) return synthSpeak(who, text);
+    const id = talkId, asked = performance.now();
+    load(n).then(buf => {
+      if (id !== talkId || performance.now() - asked > 2000) return; // a newer line, or too late to match the subtitle
+      const src = actx.createBufferSource(), gain = actx.createGain(); src.buffer = buf; gain.gain.value = .85;
+      src.connect(gain); gain.connect(actx.destination); src.start(); playing = src;
+    }).catch(() => { if (id === talkId) synthSpeak(who, text); });
+  }
+  function synthSpeak(who, text) {
+    if (!synth) return;
     try {
       const h = hash(who), u = new SpeechSynthesisUtterance(text);
       if (voices.length) u.voice = voices[h % voices.length];
       u.pitch = .7 + (h % 70) / 100; u.rate = .95 + ((h >> 5) % 25) / 100; u.volume = .85;
-      synth.cancel(); synth.speak(u);
+      synth.speak(u);
     } catch (e) {}
   }
-  const unlock = () => { try { if (synth && !unlock.d) { unlock.d = 1; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } } catch (e) {} };
+  const unlock = () => { try { context(); if (synth && !unlock.d) { unlock.d = 1; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } } catch (e) {} };
   window.addEventListener('pointerdown', unlock, { passive: true }); window.addEventListener('keydown', unlock);
 
   window.VCTalk = {
     get swearing() { return swearing; }, set swearing(v) { swearing = !!v; try { localStorage.setItem('vcSwear', swearing ? '1' : '0'); } catch (e) {} },
-    get voice() { return voice; }, set voice(v) { voice = !!v; try { localStorage.setItem('vcTalkVoice', voice ? '1' : '0'); } catch (e) {} if (!voice && synth) try { synth.cancel(); } catch (e) {} },
+    get voice() { return voice; }, set voice(v) { voice = !!v; try { localStorage.setItem('vcTalkVoice', voice ? '1' : '0'); } catch (e) {} if (!voice) stop(); },
     // returns true when a line was spoken (rate limited: per kind and overall)
     say(kind, o) {
       o = o || {}; const arr = L[kind]; if (!arr) return false;
