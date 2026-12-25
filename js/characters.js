@@ -72,6 +72,14 @@
       shoes: { color: 0x0f0f10, sole: 0x0f0f10 },
       extras: ['policecap', 'badge', 'dutybelt', 'radio', 'shades'], realistic: true, 
     },
+    swat: { // SWAT_AIR_V1
+      name: 'SWAT', role: 'Police',
+      skin: 0xc68642, hair: 0x1d1410, hairStyle: 'buzz',
+      top: { kind: 'uniform', color: 0x1a1d23 },
+      legs: { kind: 'trousers', color: 0x121419 },
+      shoes: { color: 0x0b0b0c, sole: 0x0b0b0c },
+      extras: ['helmet', 'vest', 'dutybelt', 'radio'], realistic: true,
+    },
     harbor: {
       name: 'Harbor King', role: 'Gang',
       skin: 0x8d5524, hair: 0x120c08, hairStyle: 'buzz',
@@ -611,6 +619,11 @@
       add(headP, box(0.032, 0.036, 0.008), m.metal, 0, 0.3, 0.12);
       add(headP, new T.TorusGeometry(0.113, 0.006, 6, 28), m.dark, 0, 0.262, -0.004, 1, 1, 1).rotation.x = Math.PI / 2;
     }
+    if (ex.includes('helmet')) { // SWAT_AIR_V1
+      const hm = mat(0x14171c, 0.45);
+      add(headP, new T.SphereGeometry(0.14, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hm, 0, 0.21, -0.004, 1, 1.05, 1.08);
+      add(headP, box(0.17, 0.045, 0.02), m.dark, 0, 0.185, 0.125);
+    }
     if (ex.includes('backcap')) {
       const c = mat(0x121212, 0.7);
       add(headP, ball(0.112, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), c, 0, 0.225, -0.004, HX + 0.04, 0.78, 1.1);
@@ -739,6 +752,7 @@
     if (ex.includes('necklace')) { add(spine, new T.TorusGeometry(0.056, 0.002, 6, 24), m.metal, 0, 0.555, 0.02, 1, 1.25, 1).rotation.x = 1.15; add(spine, ball(0.006), m.metal, 0, 0.51, 0.1); }
     if (ex.includes('chain')) add(spine, new T.TorusGeometry(0.07, 0.006, 6, 28), m.metal, 0, 0.545, 0.03, 1, 1.4, 1).rotation.x = 1.2;
     if (ex.includes('badge')) { const bx = -0.09; add(spine, ball(0.024, 6, 4), m.metal, bx, 0.43, surfZ(0.43, bx, loose) + 0.006, 0.9, 1.1, 0.25); }
+    if (ex.includes('vest')) for (const sz of [1, -1]) add(spine, box(0.25, 0.27, 0.05), m.dark, 0, 0.36, sz * (surfZ(0.36, 0, loose) + 0.004)); // SWAT_AIR_V1
     if (ex.includes('radio')) { const rx = 0.11; add(spine, box(0.04, 0.065, 0.025), m.dark, rx, 0.47, surfZ(0.47, rx, loose) + 0.01); add(spine, lathe([[0.003, 0], [0.003, 0.05]], 6), m.dark, rx + 0.012, 0.5, surfZ(0.47, rx, loose) + 0.01); }
     if (ex.includes('dutybelt')) {
       add(hips, new T.CylinderGeometry(wr + 0.012, wr + 0.012, 0.05, 24), m.dark, 0, 0.07, 0, 1, 1, 0.72);
