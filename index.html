@@ -4834,7 +4834,7 @@ class Ped{
  constructor(cop,gang){this.cop=cop;this.gang=!!gang;this.h=makeHuman(cop?copOpts():gang?gangOpts():randomHumanOpts());this.h.visible=false;world.add(this.h);this.active=false;this.dead=false;this.state='idle';this.x=this.z=this.y=0;this.vx=this.vz=0;this.dir=0;this.hp=100;this.t=0;this.tx=0;this.tz=0;this.fireT=0;this.speed=1.4;this.bust=0;this.scale=1}
  init(x,z){this.active=true;this.dead=false;this.x=x;this.z=z;this.y=heightAt(x,z);this.vx=this.vz=0;this.hp=this.cop?110:70;this.state='walk';this.t=0;this.h.visible=true;this.h.rotation.set(0,0,0);this.h.userData.dead=0;this.fireT=Math.random();this.bust=0;this.foe=null;this.hothead=false;this.punchT=0;
   if(this.gang){const o=gangOpts();setHumanLook(this.h,o);this.scale=1;this.h.scale.setScalar(1);this.hp=90;this.hostile=false;this.speed=1.2+Math.random()*.4;this.gun=Math.random()<.35?'smg':'pistol'}
-  else if(!this.cop){const o=randomHumanOpts(x,z);setHumanLook(this.h,o);this.speed=1.1+Math.random()*.7;this.scale=.93+Math.random()*.12;this.h.scale.setScalar(this.scale)}else{setHumanLook(this.h,copOpts());this.scale=1;this.h.scale.setScalar(1)}
+  else if(!this.cop){const o=randomHumanOpts(x,z);setHumanLook(this.h,o);this.speed=1.2+Math.random()*1.1;/* BUSY_PEDS_V1: wider pace range, some strollers and some brisk walkers */this.scale=.93+Math.random()*.12;this.h.scale.setScalar(this.scale)}else{setHumanLook(this.h,copOpts());this.scale=1;this.h.scale.setScalar(1)}
   this.dir=Math.random()*TAU;this.pick()}
  kill(){this.active=false;this.h.visible=false}
  pick(){ // wander: continue along current heading, sometimes turn
@@ -4898,19 +4898,20 @@ function hurtPed(p,d,sx,sz,src,byP){if(p.dead)return;p.hp-=d;
  else if(src==='car'){p.state='down';p.t=1.5+Math.random()*2;let dx=p.x-sx,dz=p.z-sz;const l=Math.hypot(dx,dz)||1;p.vx=dx/l*4;p.vz=dz/l*4;p.fx=sx;p.fz=sz}
  else if(!p.cop){if(byP&&src==='punch'&&!p.gang&&(p.foe==='player'||Math.random()<.3)){p.state='fight';p.foe='player';p.fightT=Math.max(p.fightT||0,15)}else p.flee(sx,sz,10)}
  if(src==='gun'||src==='punch')for(const o of peds)if(o.active&&!o.dead&&o!==p&&!o.cop&&(o.x-p.x)**2+(o.z-p.z)**2<400)o.flee(p.x,p.z,9)}
-function activatePed(x,z,cop){const pool=cop?cops:peds;let p=pool.find(q=>!q.active);if(!p){if(pool.length>=(cop?14:46))return null;p=new Ped(cop);pool.push(p)}p.init(x,z);if(cop){p.state='chase';p.speed=6}else if(!p.gang&&Math.random()<(G.hotheadChance??.01)){p.hothead=true;p.fightIn=4+Math.random()*12}return p}
+function activatePed(x,z,cop){const pool=cop?cops:peds;let p=pool.find(q=>!q.active);if(!p){if(pool.length>=(cop?14:96))return null;p=new Ped(cop);pool.push(p)}p.init(x,z);if(cop){p.state='chase';p.speed=6}else if(!p.gang&&Math.random()<(G.hotheadChance??.01)){p.hothead=true;p.fightIn=4+Math.random()*12}return p}
 // population around the player
 let popT=0;const SW=1.4;
 function pickSidewalk(){ // random sidewalk spot near the player
- const range=115;let tries=0;
- while(tries++<8){const r=roads[Math.floor(Math.random()*roads.length)];if(r.type==='hwy')continue;
+ const range=100;let tries=0;
+ while(tries++<14){const r=roads[Math.floor(Math.random()*roads.length)];if(r.type==='hwy')continue;
   let p,lat;if(r.o==='h'){if(Math.abs(r.c-pl.z)>range)continue;p=pl.x+(Math.random()*2-1)*range;if(p<r.a||p>r.b)continue;}else{if(Math.abs(r.c-pl.x)>range)continue;p=pl.z+(Math.random()*2-1)*range;if(p<r.a||p>r.b)continue}
   const side=Math.random()<.5?-1:1,off=r.type==='dirt'?r.hw+1:r.hw+SW,x=r.o==='h'?p:r.c+side*off,z=r.o==='h'?r.c+side*off:p;
-  if(Math.hypot(x-pl.x,z-pl.z)<32)continue;if(heightAt(x,z)<WL+.2)continue;let bad=false;for(const c of queryCols(x,z,.6))if(circleBox([x,z],.5,c))bad=true;if(!bad)return[x,z]}
+  if(Math.hypot(x-pl.x,z-pl.z)<22)continue;if(heightAt(x,z)<WL+.2)continue;let bad=false;for(const c of queryCols(x,z,.6))if(circleBox([x,z],.5,c))bad=true;if(!bad)return[x,z]}
  return null}
 function updatePopulation(dt){popT-=dt;if(popT>0)return;popT=.35;
- const target=[16,26,36,44][G.quality]??36;/* MIAMI_TRAFFIC_V1: Ultra (quality 3) used to get no entry here, so nothing spawned */let n=0;for(const p of peds)if(p.active)n++;
- if(n<target){const s=pickSidewalk();if(s)activatePed(s[0],s[1],false)}
+ const target=[28,44,62,80][G.quality]??62;/* MIAMI_TRAFFIC_V1: Ultra (quality 3) used to get no entry here, so nothing spawned */let n=0;for(const p of peds)if(p.active)n++;
+ /* BUSY_PEDS_V1: refill up to 6 walkers per tick (was 1), so sidewalks fill fast at low fps; first tick after a load fills much more */
+ {const burst=G._pedFilled?6:24;G._pedFilled=true;for(let k=0;k<burst&&n<target;k++){const s=pickSidewalk();if(s&&activatePed(s[0],s[1],false))n++}}
  gangPopulation();
  // traffic & parked
  let tc=0,pc=0;for(const c of cars){if(c.mode==='traffic')tc++;else if(c.mode==='parked'&&!c.owned&&!c.keep)pc++}
