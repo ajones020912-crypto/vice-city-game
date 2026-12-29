@@ -7,7 +7,7 @@ using UnityEngine;
 // original stations. In the browser build those are the same full song rotations as the browser game (js/radio-songs.js,
 // composed in code, played by the page with a now-playing card); in the editor a loop is composed and synthesized here.
 // Hand-picked country streams (Kickin' Country, Outlaw Country, Country Gold, bluegrass...) follow SomaFM on the dial.
-// Q changes station while you drive or steer a boat; a live station that can't be reached is skipped. Silent on foot.
+// Q changes station (tap) or opens the wheel (hold), on foot or in any vehicle; a live station that can't be reached is skipped.
 public class Radio : MonoBehaviour
 {
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -135,7 +135,7 @@ public class Radio : MonoBehaviour
     public void Select(int d)
     {
         dial = Mathf.Clamp(d, 0, DialSize - 1);
-        if (wasIn) { Tune(); Announce(); } else GameState.Toast("📻 " + (Name(dial) ?? "Radio off") + " · plays in vehicles", 2200);
+        if (wasIn) { Tune(); Announce(); } else GameState.Toast("📻 " + (Name(dial) ?? "Radio off"), 2200);
     }
 
     void Awake()
@@ -172,8 +172,7 @@ public class Radio : MonoBehaviour
 
     void Update()
     {
-        var car = Vehicles.Instance ? Vehicles.Instance.PlayerCar : null;
-        bool inVeh = car != null && GameState.alive;
+        bool inVeh = GameState.alive;   // the radio plays anywhere: on foot, in vehicles, boats and aircraft
         if (inVeh && Input.GetKeyDown(KeyCode.Q)) qHeld = 0;
         if (qHeld >= 0)
         {

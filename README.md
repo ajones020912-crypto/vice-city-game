@@ -75,17 +75,15 @@ Open the phone with **P**. Its apps include:
 - **Texts, Profile, Weather, Jobs, and Save** — check messages and player information, see conditions, access activities, and save.
 
 ### Radio
-Four original in-game radio stations play procedurally generated audio:
-- NEON FM
-- Palm Beat 98
-- Bass Coast
-- Gulf Lo-Fi
+The radio plays anywhere: on foot, in any vehicle, boat or aircraft (press **T** in the browser game, **Q** in Unity to change station). Only nightclub and restaurant interiors pause it, because they play their own songs.
+
+Six original stations each play three full songs in rotation, composed in code (`js/radio-songs.js`, no audio files): NEON FM 89.7 (synthwave), PALM BEAT 98 (reggaeton), BASS COAST 105 (Miami bass), GULF LO-FI 92 (chillhop), CALLE SOL 101 (salsa) and MIRRORBALL 106 (disco). Real internet stations follow on the dial, including twelve country stations.
 
 ### Soundtrack
-An original score plays alongside the radio, synthesized live in the browser by `js/soundtrack.js` (no audio files):
+An original score plays when the radio is off, synthesized live in the browser by `js/soundtrack.js` (no audio files):
 - **Neon Overture** on the title screen.
-- **Sunlit Boulevard** (day), **Midnight Causeway** (night) and **Grassrun Shuffle** (bayou) underneath the city when you're on foot.
-- **Six Stars** during police chases at 2+ stars, getting busier as the wanted level rises, and **Coastal Clash** during the race. The car radio pauses for these and comes back after.
+- **Sunlit Boulevard** (day), **Midnight Causeway** (night) and **Grassrun Shuffle** (bayou) underneath the city.
+- **Six Stars** during police chases at 2+ stars, getting busier as the wanted level rises, and **Coastal Clash** during the race. The radio pauses for these and comes back after.
 - Short cues for WASTED and BUSTED.
 - Press **N** to turn the soundtrack off or on.
 
