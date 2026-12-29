@@ -204,7 +204,7 @@ window.vcCar=function(json){const c=JSON.parse(json);if(!c)return;const mph=Math
  $('#vcGear').textContent=c.rev?'R':km<1?'N':km<25?'1':km<50?'2':km<85?'3':km<125?'4':'5';
  $('#vcCarHp').textContent='Car '+Math.round(c.hp)+'%';};
 window.vcToast=toast;
-// ---- radio wheel (Radio.cs): hold Q in a vehicle, point at a station, let go
+// ---- radio wheel (Radio.cs): hold Q (on foot or in a vehicle), point at a station, let go
 const initials=n=>{const w=String(n).replace(/[^A-Za-z0-9 ]/g,' ').split(/\s+/).filter(x=>x&&!/^\d/.test(x));return(w.length>1?w[0][0]+w[1][0]:(w[0]||'—').slice(0,2)).toUpperCase()};
 let rwLast='';window.vcRadioWheel=json=>{if(json===rwLast)return;rwLast=json;const d=JSON.parse(json),box=$('#vcRadio'),ring=box.querySelector('.ring');
  box.classList.toggle('on',!!d.open);if(!d.open)return;{const car=document.getElementById('vcRadioCar');if(car)car.classList.remove('on')}const N=d.items.length;

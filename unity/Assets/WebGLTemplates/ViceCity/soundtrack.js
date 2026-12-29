@@ -527,7 +527,7 @@
     if (SJ && SJ.kind === 'race') return 'race';
     if (pl.wanted >= 2) return 'chase';
     if (pl.inside) { const raw=pl.inside.door&&pl.inside.door.kind, kind=VENUE_KIND[raw]||raw, list=venueSongs(kind); return list?list[venueSelection[kind]||0][0]:null; }
-    if (pl.car && (G.station ?? -1) >= 0) return null; // the radio has the car
+    if ((G.station ?? -1) >= 0) return null; // the radio has the score (on foot and in vehicles)
     const zone = G.zoneName ? G.zoneName(pl.x, pl.z) : '';
     if (zone === 'GRASSRUN BAYOU') return 'bayou';
     const night = G.clock >= 20 || G.clock < 5.5;
@@ -550,7 +550,7 @@
     if(G.pl&&G.pl.inside&&G.pl.inside.door){const raw=G.pl.inside.door.kind,kind=VENUE_KIND[raw]||raw,list=venueSongs(kind);activeVenueKind=kind;if(list){if(!venuePanel){venuePanel=document.createElement('div');venuePanel.style.cssText='position:fixed;right:14px;bottom:14px;z-index:10000;display:none;gap:7px;align-items:center;flex-wrap:wrap;max-width:310px;padding:10px 12px;border:1px solid #ffffff55;border-radius:12px;background:#071426ed;color:white;font:12px Arial,sans-serif';venueLabel=document.createElement('div');venueLabel.style.cssText='width:100%;font-weight:bold';venueNext=document.createElement('button');venueNext.textContent='Next track';venueDownload=document.createElement('button');venueDownload.textContent='Download WAV';for(const b of [venueNext,venueDownload])b.style.cssText='border:1px solid #ffffff55;border-radius:7px;padding:7px 9px;background:#183b58;color:white;cursor:pointer';venueNext.onclick=()=>{const k=activeVenueKind,ls=venueSongs(k);if(!ls)return;venueSelection[k]=((venueSelection[k]||0)+1)%ls.length;current=null;update();};venueDownload.onclick=async()=>{const k=activeVenueKind,ls=venueSongs(k);if(!ls)return;const id=ls[venueSelection[k]||0][0];venueDownload.disabled=true;venueDownload.textContent='Rendering…';try{const buf=await renderOffline(id,48),wav=audioBufferToWav(buf),url=URL.createObjectURL(new Blob([wav],{type:'audio/wav'})),a=document.createElement('a');a.href=url;a.download=id+'.wav';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}catch(err){console.warn(err);if(G.toast)G.toast('WAV export failed in this browser',2000);}finally{venueDownload.disabled=false;venueDownload.textContent='Download WAV';};};venuePanel.append(venueLabel,venueNext,venueDownload);document.body.appendChild(venuePanel);}venueLabel.textContent='♫ '+(kind==='nightclub'?'AFTERGLOW NIGHTCLUB':'RESTAURANT MUSIC')+' · '+list[venueSelection[kind]||0][1];venuePanel.style.display='flex';}else if(venuePanel)venuePanel.style.display='none';}else if(venuePanel)venuePanel.style.display='none';
     const want = choose(G);
     const loud = want === 'chase' || want === 'race';
-    holdRadio(G, !!(loud && G.pl && G.pl.car));
+    holdRadio(G, !!(loud && G.pl));
     if (want === 'chase') engine.intensity = Math.min(1, Math.max(0.2, (G.pl.wanted - 1) / 5));
     // quieter underscore on foot, full level for title / chase / race
     const level = want === 'title' || loud ? 1 : 0.55;
