@@ -13,7 +13,7 @@ await p.evaluate(()=>document.getElementById('start').click());await p.waitForTi
 await p.addScriptTag({path:path.join(__dirname,'node_modules/three/examples/js/exporters/GLTFExporter.js')});
 const net=await p.evaluate(()=>{const G=window.__vc,X=G.__exp,R=X.roads,N=X.nodes;const ri=new Map(R.map((r,i)=>[r,i])),ni=new Map(N.map((n,i)=>[n,i]));
  const r2=v=>Math.round(v*1000)/1000;
- const roads=R.map(r=>({o:r.o,c:r2(r.c),a:r2(r.a),b:r2(r.b),w:r2(r.w),type:r.type,sig:!!r.sig,cross:r.cross.filter(c=>ni.has(c.node)&&ri.has(c.other)).map(c=>({p:r2(c.p),n:ni.get(c.node),o:ri.get(c.other)}))}));
+ const roads=R.map(r=>({o:r.o,c:r2(r.c),a:r2(r.a),b:r2(r.b),w:r2(r.w),type:r.type,sig:!!r.sig,...(r.lift?{lo:r.lift.lo,hi:r.lift.hi,rise:r.lift.rise,approach:r.lift.approach}:{}),cross:r.cross.filter(c=>ni.has(c.node)&&ri.has(c.other)).map(c=>({p:r2(c.p),n:ni.get(c.node),o:ri.get(c.other)}))}));
  const nodes=N.map(n=>({x:r2(n.x),z:r2(n.z),sig:!!n.sig,off:r2(Number.isFinite(n.off)?n.off:0),h:ri.has(n.h)?ri.get(n.h):-1,v:ri.has(n.v)?ri.get(n.v):-1,e:n.edges.filter(e=>ni.has(e.to)&&ri.has(e.road)).flatMap(e=>[ni.get(e.to),ri.get(e.road),e.dir,r2(e.len)])}));
  // traffic-light heads, same placement as buildSignals()
  const heads=[];for(const nd of (G.sigNodes||[])){if(!ni.has(nd))continue;for(const axis of['h','v'])for(const dir of[1,-1]){if(!X.sigHeadNeeded(nd,axis,dir))continue;
@@ -22,6 +22,7 @@ const net=await p.evaluate(()=>{const G=window.__vc,X=G.__exp,R=X.roads,N=X.node
  const shore=[];for(let x=-8000;x<=8000;x+=20)shore.push(r2(X.shoreZ(x)));
  return {roads,nodes,heads,regions:X.REGIONS.map(r=>({n:r[0],x0:r[1],z0:r[2],x1:r[3],z1:r[4]})),shore:{x0:-8000,dx:20,z:shore},lim:X.LIM,cyc:X.CYC}});
 fs.writeFileSync(path.join(OUT,'roads.json'),JSON.stringify(net));console.log('roads',net.roads.length,'nodes',net.nodes.length,'heads',net.heads.length);
+if(process.env.ROADS_ONLY){await b.close();return}
 // avenues.json: the downtown diagonals, roundabout and bayfront drive (AvenueTraffic.cs drives them)
 const av=await p.evaluate(()=>window.__vc.__exp.dt2);if(av)fs.writeFileSync(path.join(OUT,'avenues.json'),JSON.stringify(av));console.log('avenues',!!av);
 const exportGlb=async(fnSrc,arg)=>p.evaluate(async([src,arg])=>{const fn=eval(src);const g=fn(arg);const sc=new THREE.Scene();sc.add(g);sc.updateMatrixWorld(true);

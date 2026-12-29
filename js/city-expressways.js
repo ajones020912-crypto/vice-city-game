@@ -29,12 +29,12 @@
   const north=ribbon('i1','Vice City Expressway',[[-220,-420],[20,-420],[245,-420],[410,-420],[660,-420],[890,-420],[1170,-420],[1500,-420]],22,cityGrade);
   const cross=ribbon('gulf','Gulf Expressway',[[380,-955],[380,-745],[380,-550],[380,-420],[380,-220],[380,25],[380,160],[380,282]],27,gulfGrade);
   const link=(a,b)=>(s,len)=>mix(a+.066,b+.066,smooth((s-38)/(len-76)));
-  function offRamp(number,name,parent,start,end,side,wide,final,target){
+  function offRamp(number,name,parent,start,end,side,wide,final,target,lap){
    const horizontal=parent.id==='i1',base=horizontal?-420:380,lo=horizontal?parent.points[0].x:parent.points[0].z;
    const dir=Math.sign(end-start),lead=horizontal?7.5:10.5,length=Math.abs(end-start);
-   // land beside the street as a slip lane (overlapping its near edge), not on its centre line
+   // NO_OVERLAP_V1: land beside the street as a slip lane, edge to edge, never on top of it
    const [to,tc]=target,street=roads.find(r=>r.o===to&&Math.abs(r.c-tc)<.8&&r.a<end-6&&r.b>end+6);
-   if(street)final=Math.max(wide,final-street.w/2);
+   if(street){final-=street.w/2+8.2/2-lap;wide=Math.min(wide,final);}
    const main=p=>(horizontal?cityGrade:gulfGrade)(p-lo,parent.length);
    const points=[];let routeLength=0;
    for(let i=0,n=Math.ceil(length/3);i<=n;i++){
@@ -50,19 +50,23 @@
    }
    return {id:`exit-${number}`,name,width:8.2,length:routeLength,points,ramp:true,exit:{number,parent:parent.id,dir,before:Math.abs(start-lo)-dir*52,target}};
   }
+  // edge to edge with the street first; if that landing has no solid ground, lap the street's edge (4.1 m) instead
+  const ramps=lap=>[
+   offRamp('1A','Bay Causeway',north,20,275,-1,22,80,['h',-500,275],lap),
+   offRamp('1A','Bay Causeway',north,100,430,-1,25,80,['h',-500,430],lap),
+   offRamp('1A','Bay Causeway',north,40,220,-1,16,80,['h',-500,220],lap),
+   offRamp('1B','Downtown',north,1150,895,1,22,60,['h',-360,895],lap),
+   offRamp('1B','Downtown',north,830,575,1,19,60,['h',-360,575],lap),
+   offRamp('1B','Downtown',north,1100,890,1,22,60,['h',-360,890],lap),
+   offRamp('2A','Southside',cross,-165,165,1,34,40,['v',420,165],lap),
+   offRamp('2A','Southside',cross,-95,235,1,34,40,['v',420,235],lap),
+   offRamp('2A','Southside',cross,-105,120,1,25,40,['v',420,120],lap)
+  ];
   return [
    north,cross,
    ribbon('nw','North connector',[[170,-413],[235,-412],[333,-376],[368,-312],[372,-260],[373,-235]],8,link(13,24),true),
    ribbon('se','South connector',[[388,-640],[390,-600],[397,-559],[425,-500],[484,-454],[564,-434],[670,-427],[710,-427]],8,link(24,13),true),
-   offRamp('1A','Bay Causeway',north,20,275,-1,22,80,['h',-500,275]),
-   offRamp('1A','Bay Causeway',north,100,430,-1,25,80,['h',-500,430]),
-   offRamp('1A','Bay Causeway',north,40,220,-1,16,80,['h',-500,220]),
-   offRamp('1B','Downtown',north,1150,895,1,22,60,['h',-360,895]),
-   offRamp('1B','Downtown',north,830,575,1,19,60,['h',-360,575]),
-   offRamp('1B','Downtown',north,1100,890,1,22,60,['h',-360,890]),
-   offRamp('2A','Southside',cross,-165,165,1,34,40,['v',420,165]),
-   offRamp('2A','Southside',cross,-95,235,1,34,40,['v',420,235]),
-   offRamp('2A','Southside',cross,-105,120,1,25,40,['v',420,120])
+   ...ramps(0),...ramps(4.1)
   ];
  }
  function build(api){
