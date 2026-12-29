@@ -6210,13 +6210,16 @@ let radioTO=null;
 // RADIO_COVERS_V1: album-style covers (js/radio-covers.js), three at a time with the station you're on in the middle
 const RADIO_COLS=['#ff4fa3','#3fe0ff','#ffb347','#7dffc8','#c77dff','#ff7849','#ffd23f','#5ce1e6','#ff6f91','#9aa7ff'];
 function radioEntry(i){if(i<0)return{n:'Radio off',g:''};const s=audio.ST[i];return{n:s.name,g:s.genre||'',c:s.color||RADIO_COLS[i%RADIO_COLS.length]}}
-// RADIO_DJ_V1: the DJ (js/radio-dj.js) only talks while a station is really playing in a vehicle; synth stations duck via the radio bus
-window.VC_DJ_AUDIBLE=()=>!!pl.car&&G.state==='play'&&pl.alive&&G.station>=0;
+// RADIO_DJ_V1: the DJ (js/radio-dj.js) only talks while a station is really playing; synth stations duck via the radio bus
+// RADIO_ANYWHERE_V1: the radio plays on foot, in cars, boats and aircraft, and in shops; only the nightclub / restaurant interiors
+// (which play their own songs) pause it
+const radioPlays=()=>G.state==='play'&&pl.alive&&!(pl.inside&&pl.inside.door&&window.VCSoundtrack&&VCSoundtrack.VENUE_SONGS&&VCSoundtrack.VENUE_SONGS[pl.inside.door.kind]);
+window.VC_DJ_AUDIBLE=()=>radioPlays()&&G.station>=0;
 window.VC_DJ_DUCK=f=>{try{audio.duckRadio(f)}catch(e){}};
 function showRadioName(extra){if(window.VCRadioCovers){const n=audio.ST.length,cur=G.station,prev=cur<0?n-1:cur-1,next=cur+1>=n?-1:cur+1,e=radioEntry(cur);
   if(extra)e.g=(e.g?e.g+' · ':'')+extra.trim().replace(/^\(|\)$/g,'');VCRadioCovers.show(radioEntry(prev),e,radioEntry(next),showRadioName.dir||0);showRadioName.dir=0;if(window.VCRadioDJ)VCRadioDJ.tuned(e.n,(audio.ST[cur]&&audio.ST[cur].genre)||'');return}
  const el=$('#radioName');el.textContent=G.station<0?'📻 RADIO OFF':'📻 '+audio.ST[G.station].name+(extra||'');el.style.opacity=1;clearTimeout(radioTO);radioTO=setTimeout(()=>el.style.opacity=0,2600)}
-function cycleStation(){showRadioName.dir=1;G.station=G.station+1>=audio.ST.length?-1:G.station+1;audio.setStation(G.station);showRadioName(pl.car||G.station<0?'':'  (plays in vehicles)')}
+function cycleStation(){showRadioName.dir=1;G.station=G.station+1>=audio.ST.length?-1:G.station+1;audio.setStation(G.station);showRadioName()}
 
 // ---------- post fx / time scale ----------
 function updateFx(rdt){audio.setPaused(G.state==='paused');const f=G.fx;
@@ -6224,7 +6227,7 @@ function updateFx(rdt){audio.setPaused(G.state==='paused');const f=G.fx;
  f.gray=lerp(f.gray,G.state==='dead'?1:0,Math.min(1,rdt*2.5));
  G.lightning=Math.max(0,(G.lightning||0)-rdt*2.2);if(G.lightning>.3&&Math.random()<.12)G.lightning*=.45;
  if(pl.focusCD>0)pl.focusCD-=rdt;
- audio.radioTick(!!pl.car&&G.state==='play'&&pl.alive);
+ audio.radioTick(radioPlays());
  audio.heli(G.state==='play'?helis.reduce((m,h)=>h.active?Math.max(m,clamp(1-hyp(h.x,h.z,pl.x,pl.z)/260,0,1)):m,0):0)}
 
 // ---------- geometry helpers ----------
@@ -7197,7 +7200,7 @@ async function boot(){
   if(app==='map'){closePhone();G.mapOpen=true;$('#mapfull').style.display='grid';focusMapOnPlayer();drawMap();return}
   if(app==='close'){closePhone();return}
   if(app==='radio'){
-   panel.innerHTML=`<h4>📻 RADIO</h4><div class="ph-msg">Stations play while you're in a vehicle. T cycles them.</div>`+audio.ST.map((s,i)=>`<button class="${G.station===i?'':'alt'}" data-st="${i}">${s.name} · ${s.genre}</button>`).join('')+`<button class="${G.station<0?'':'alt'}" data-st="-1">Radio off</button><button class="alt" id="phRadBack">Back</button>`;
+   panel.innerHTML=`<h4>📻 RADIO</h4><div class="ph-msg">Stations play wherever you are. T cycles them.</div>`+audio.ST.map((s,i)=>`<button class="${G.station===i?'':'alt'}" data-st="${i}">${s.name} · ${s.genre}</button>`).join('')+`<button class="${G.station<0?'':'alt'}" data-st="-1">Radio off</button><button class="alt" id="phRadBack">Back</button>`;
    panel.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{G.station=+b.dataset.st;audio.setStation(G.station);showRadioName();phoneOpenApp('radio')});
    $('#phRadBack').onclick=back;return}
   if(app==='jobs'){renderJobsApp(panel,back);return}
