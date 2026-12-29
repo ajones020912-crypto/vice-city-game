@@ -32,9 +32,9 @@
   function offRamp(number,name,parent,start,end,side,wide,final,target){
    const horizontal=parent.id==='i1',base=horizontal?-420:380,lo=horizontal?parent.points[0].x:parent.points[0].z;
    const dir=Math.sign(end-start),lead=horizontal?7.5:10.5,length=Math.abs(end-start);
-   // land beside the street as a slip lane (overlapping its near edge), not on its centre line
+   // NO_OVERLAP_V1: land beside the street as a slip lane, edge to edge, never on top of it
    const [to,tc]=target,street=roads.find(r=>r.o===to&&Math.abs(r.c-tc)<.8&&r.a<end-6&&r.b>end+6);
-   if(street)final=Math.max(wide,final-street.w/2);
+   if(street){final-=street.w/2+8.2/2;wide=Math.min(wide,final);}
    const main=p=>(horizontal?cityGrade:gulfGrade)(p-lo,parent.length);
    const points=[];let routeLength=0;
    for(let i=0,n=Math.ceil(length/3);i<=n;i++){

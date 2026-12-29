@@ -353,7 +353,7 @@ small{color:#b9cce0}
 <script src="js/liquor-stores.js?v=2"></script>
 <script src="js/police-interiors.js?v=1"></script>
 <script src="js/more-interiors.js?v=1"></script>
-<script src="js/city-expressways.js?v=5"></script>
+<script src="js/city-expressways.js?v=6"></script>
 <script src="js/hq-trees.js?v=1"></script>
 <script src="js/grass.js?v=5"></script>
 <script src="js/radio-songs.js?v=1"></script>
@@ -1453,6 +1453,12 @@ function dt2CutRoads(){
     for(const [a,b] of segs){if(b<=lo||a>=hi){ns.push([a,b]);continue}if(a<lo)ns.push([a,lo]);if(b>hi)ns.push([hi,b])}segs=ns}}
   if(segs.length===1&&segs[0][0]===r.a&&segs[0][1]===r.b){out.push(r);continue}
   for(const [a,b] of segs)if(b-a>2)out.push(Object.assign({},r,{a,b,cross:[]}))}
+ roads.length=0;roads.push(...out);dt2CutShore()}
+// NO_OVERLAP_V1: drop the stretches of east-west street that the curving bayfront drive runs along
+function dt2CutShore(){const b=dt2Blvd(),out=[];for(const r of roads){if(r.o!=='h'||r.type!=='city'){out.push(r);continue}
+  const reach=DT2.bhw+r.w/2-.5,hit=[];for(let i=1;i<b.length;i++){const [ax,az]=b[i-1],[bx,bz]=b[i];if(Math.abs((az+bz)/2-r.c)<reach&&bx>r.a&&ax<r.b){const last=hit[hit.length-1];if(last&&ax<=last[1]+60)last[1]=bx;else hit.push([ax,bx])}}
+  if(!hit.length){out.push(r);continue}
+  let a=r.a;for(const [x0,x1] of hit){if(x0-a>20)out.push(Object.assign({},r,{a,b:x0,cross:[]}));a=Math.max(a,x1)}if(r.b-a>20)out.push(Object.assign({},r,{a,b:r.b,cross:[]}))}
  roads.length=0;roads.push(...out)}
 function dt2ClearParcels(){for(let i=parcels.length-1;i>=0;i--){const p=parcels[i];let hit=false;
   for(const pk of DT2.parks){const [x0,z0,x1,z1]=dt2ParkBox(pk);if(p.cx>x0&&p.cx<x1&&p.cz>z0&&p.cz<z1){hit=true;break}}
@@ -1552,15 +1558,15 @@ function defineRoads(){
  for(const z of nz)if(z<1080)addRoad('h',z,-1500,220,15,'city',true);
  for(const x of nx)if(x<220)addRoad('v',x,-1380,1080,15,'city',true);
  for(const z of nz)if(z<420)addRoad('h',z,-240,1560,15,'city',true);
- for(const x of nx)if(x>=-240&&x<=1560)addRoad('v',x,-1380,360,15,'city',true);
- addRoad('h',360,-1500,120,26,'hwy');
- addRoad('v',240,-1380,360,24,'hwy');
+ for(const x of nx)if(x>=-240&&x<=1560)addRoad('v',x,-1380,340,15,'city',true);
+ addRoad('h',340,-1500,-1400,28,'hwy');   // NO_OVERLAP_V1: was a second highway at z=360 on top of this one
+ addRoad('v',240,-1380,340,24,'hwy');
  addRoad('h',-420,-240,1560,24,'hwy');
  // CITY_BLOCKS_60_V1: blocks back to 60 m (yesterday's size). Two narrower side streets run inside every 180 m block in
  // each direction, over the same district extents; lines that would sit on a highway are skipped. No signals on them.
  {const onHwy=(o,c)=>roads.some(q=>q.type==='hwy'&&q.o===o&&Math.abs(q.c-c)<25),done=new Set(),side=(o,c,a,b)=>{const k=o+c+':'+a+':'+b;if(done.has(k)||onHwy(o,c))return;done.add(k);addRoad(o,c,a,b,12,'city',false)};
   for(let j=0;j<nz.length-1;j++)for(const d of[60,120]){const z=nz[j]+d;if(z<1080)side('h',z,-1500,220);if(z<420)side('h',z,-240,1560)}
-  for(let i=0;i<nx.length-1;i++)for(const d of[60,120]){const x=nx[i]+d;if(x<220)side('v',x,-1380,1080);if(x>=-240&&x<=1560)side('v',x,-1380,360)}}
+  for(let i=0;i<nx.length-1;i++)for(const d of[60,120]){const x=nx[i]+d;if(x<220)side('v',x,-1380,1080);if(x>=-240&&x<=1560)side('v',x,-1380,340)}}
 
  // VICE_CITY_SHORELINE_STREETS_V3: trim the city grid to the actual coastline,
  // not to an invented offshore oval. This leaves the downtown grid dense while streets
@@ -2782,6 +2788,10 @@ defineRoads=function(){
    g.lo=Math.min(g.lo,lo);g.hi=Math.max(g.hi,hi);g.w=Math.max(g.w,r.w);g.hw=Math.max(g.hw,r.hw);
    if(r.type==='hwy'||(r.type==='city'&&g.type==='dirt'))g.type=r.type;g.sig=g.sig||!!r.sig;
   }
+  // NO_OVERLAP_V1: a later segment can bridge two groups, so join groups until none on the same line touch
+  for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;j++){const g=groups[i],q=groups[j];
+   if(g.o!==q.o||Math.abs(g.c-q.c)>=1.25||q.lo>g.hi+1.5||q.hi<g.lo-1.5)continue;
+   g.lo=Math.min(g.lo,q.lo);g.hi=Math.max(g.hi,q.hi);g.w=Math.max(g.w,q.w);g.hw=Math.max(g.hw,q.hw);if(q.type==='hwy'||(q.type==='city'&&g.type==='dirt'))g.type=q.type;g.sig=g.sig||q.sig;groups.splice(j,1);j=i}
   roads.length=0;for(const g of groups)roads.push({...g.base,c:g.c,a:g.lo,b:g.hi,w:g.w,hw:g.hw,type:g.type,sig:g.sig,cross:[]});
  }
  // Coastal sampling leaves some paved T-junctions a few metres short of the centerline.
