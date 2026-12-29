@@ -576,7 +576,21 @@ function updateUltraReflections(){
  for(const o of hide)o.visible=true;
  for(const m of ultraMats())if(m.envMap!==ultraCubeRT.texture){m.envMap=ultraCubeRT.texture;m.needsUpdate=true} // paint created since
 }
+// PERF_LOD_V1: every mesh is its own draw call and a full street had several thousand. Far cars and people drop their
+// small parts and stop casting shadows. Parts are switched with layers, so game logic that toggles .visible is untouched.
+function lodParts(root){const parts=[];root.traverse(m=>{if(!m.isMesh||!m.geometry)return;const g=m.geometry;if(!g.boundingBox)g.computeBoundingBox();const b=g.boundingBox;
+  parts.push({m,shadow:m.castShadow,size:Math.hypot((b.max.x-b.min.x)*m.scale.x,(b.max.y-b.min.y)*m.scale.y,(b.max.z-b.min.z)*m.scale.z)})});return parts.sort((a,b)=>b.size-a.size)}
+function lodApply(o,root,x,z,near,far,keep){const d=Math.hypot(x-camera.position.x,z-camera.position.z),was=o.lodLv||0;
+ const lv=d>far+(was>1?-5:5)?2:d>near+(was>0?-5:5)?1:0; // 5 m of slack so parts don't flicker at the boundary
+ if(lv===was)return;o.lodLv=lv;const parts=o.lodList||(o.lodList=lodParts(root));
+ for(let i=0;i<parts.length;i++){const p=parts[i],show=lv===0||i<keep.n||(lv===1&&p.size>=keep.size);p.m.layers.set(show?0:1);p.m.castShadow=p.shadow&&lv===0}}
+const LOD_CAR={n:3,size:1.2},LOD_PED={n:6,size:.22};
+function updateLod(){
+ for(const c of cars)if(!c.t.aircraft&&!c.t.boat)lodApply(c,c.g,c.x,c.z,55,130,LOD_CAR);
+ for(const list of[peds,cops,gangs])for(const p of list)if(p.active)lodApply(p,p.h,p.x,p.z,30,65,LOD_PED);
+}
 function renderFrame(){
+ updateLod();
  window.VCTrees&&VCTrees.update(camera,G.quality,G.time||0,scene.fog.far);
  if(window.VCRefl)VCRefl.render(); // REFLECTIONS_V1: mirrored pass for water and wet streets (Medium and up)
  if(G.quality<2){renderer.render(scene,camera);return}
@@ -4117,7 +4131,9 @@ class Car{
  }
 }
 function spawnCar(tk,x,z,h,mode='parked',color){const t=CAR_TYPES[tk],c=new Car(tk,color??pick2(t.colors),x,z,h,mode);cars.push(c);c.place();return c}
-function removeCar(c){const i=cars.indexOf(c);if(i>=0)cars.splice(i,1);world.remove(c.g);if(pl.car===c)pl.car=null}
+// PERF_LOD_V1: free the GPU memory of geometry only this car used (police, taxi, SWAT and coupe parts are built per car)
+function freeCarGeometry(c){const used=new Set();for(const o of cars)o.g.traverse(m=>{if(m.geometry)used.add(m.geometry)});c.g.traverse(m=>{if(m.geometry&&!used.has(m.geometry))m.geometry.dispose()})}
+function removeCar(c){const i=cars.indexOf(c);if(i>=0){cars.splice(i,1);freeCarGeometry(c)}world.remove(c.g);if(pl.car===c)pl.car=null}
 const _p2=[0,0];
 function carCircles(c,out){const t=c.t,sn=Math.sin(c.h),cs=Math.cos(c.h),o=t.L/2-.95;out[0]=[c.x+sn*o,c.z+cs*o];out[1]=[c.x,c.z];out[2]=[c.x-sn*o,c.z-cs*o];return out}
 const _cc=[null,null,null];
