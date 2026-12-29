@@ -54,6 +54,7 @@ public static class ViceCityBootstrap
         if (Realism.On) new GameObject("Trees").AddComponent<TreeField>();
         new GameObject("Grass").AddComponent<GrassField>();
         new GameObject("Expressways").AddComponent<Expressways>();
+        new GameObject("US1").AddComponent<Us1>();
         new GameObject("Weather").AddComponent<Weather>();
         new GameObject("PoliceChase").AddComponent<PoliceChase>();
         new GameObject("SideJobs").AddComponent<SideJobs>();
