@@ -339,6 +339,7 @@ small{color:#b9cce0}
 <div id="mpLobby" class="mp-screen" style="display:none"><div class="mp-card"><button id="mpBack" class="mp-back">← BACK</button><div class="home-kicker">ONLINE SESSION</div><h2>PLAY ONLINE</h2><label for="mpName">PLAYER NAME</label><input id="mpName" maxlength="16" value="Player" autocomplete="nickname"><div class="mp-actions"><button id="mpHost">JOIN WORLD</button></div><div id="mpOnline" class="mp-room" style="display:block">Players online: …</div><div id="mpStatus" class="mp-status">Everyone joins the same shared city. No codes needed.</div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="js/building-detail.js?v=1"></script>
+<script src="js/storefronts.js?v=1"></script>
 <script src="js/night-lights.js?v=2"></script>
 <script src="js/reflections.js?v=1"></script>
 <script src="js/characters.js"></script>
@@ -4092,7 +4093,8 @@ document.addEventListener('mousemove',e=>{if(mouseLocked&&G.state==='play'&&!G.p
 renderer.domElement.addEventListener('mousedown',e=>{if(e.button===0&&mouseLocked&&G.state==='play'&&!G.phoneOpen&&!G.mapOpen&&!G.mugging)mouseDown=true});addEventListener('mouseup',e=>{if(e.button===0)mouseDown=false});
 renderer.domElement.addEventListener('click',()=>{if(G.state==='play'&&!mouseLocked)requestGameMouseLock()});
 let intentionalMouseUnlock=false;function releaseGameMouse(){mouseDown=false;for(const k in keys)keys[k]=false;if(mouseLocked){intentionalMouseUnlock=true;document.exitPointerLock?.()}else{mousePrompt.textContent='Click to lock mouse and look around';refreshMousePrompt()}}
-document.addEventListener('pointerlockchange',()=>{const was=mouseLocked;mouseLocked=document.pointerLockElement===renderer.domElement;mouseDown=false;const intentional=intentionalMouseUnlock;intentionalMouseUnlock=false;if(was&&!mouseLocked&&!intentional&&G.state==='play'&&!G.mapOpen&&!G.phoneOpen)pauseGame(true);refreshMousePrompt()});
+document.addEventListener('pointerlockchange',()=>{const was=mouseLocked;mouseLocked=document.pointerLockElement===renderer.domElement;mouseDown=false;const intentional=intentionalMouseUnlock;intentionalMouseUnlock=false;if(mouseLocked&&G.state==='shop'){document.exitPointerLock?.();return} // SHOP_MOUSE_V1
+ if(was&&!mouseLocked&&!intentional&&G.state==='play'&&!G.mapOpen&&!G.phoneOpen)pauseGame(true);refreshMousePrompt()});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);pU.vh.value=innerHeight*renderer.getPixelRatio()});
 
 // ================= ENTITY LISTS =================
@@ -6808,6 +6810,7 @@ function buildExtras(){
  buildCCTV();buildStashes();buildHeli();
  if(window.VCBuildingDetail){try{VCBuildingDetail.build({T,bakeG,GEO,BLD,hash2})}catch(e){console.warn('BDET build failed',e)}} // BUILDING_DETAIL_V1
  if(window.VCNightLights){try{VCNightLights.build({bakeG,GEO,BLD,hash2})}catch(e){console.warn('NIGHT build failed',e)}} // NIGHT_LIGHTS_V1
+ if(window.VCStorefronts){try{G.storefronts=VCStorefronts.build({T,bakeG,GEO,doors,MATS,defMat,heightAt,queryCols})}catch(e){console.warn('STOREFRONT build failed',e)}} // STOREFRONT_V1
  finalizeBatches();
  if(window.VCBuildingDetail){try{VCBuildingDetail.attach({MATS,world,scene,G})}catch(e){console.warn('BDET attach failed',e)}}
  if(window.VCNightLights){try{VCNightLights.attach({world,streetLampSites})}catch(e){console.warn('NIGHT attach failed',e)}}

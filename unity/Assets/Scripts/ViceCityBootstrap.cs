@@ -61,6 +61,8 @@ public static class ViceCityBootstrap
         new GameObject("AirTraffic").AddComponent<AirTraffic>();
         new GameObject("AvenueTraffic").AddComponent<AvenueTraffic>();
         new GameObject("BuildingDetail").AddComponent<BuildingDetail>();   // parapets, ledges, balconies, roof gear
+        var fronts = new GameObject("Storefronts").AddComponent<BuildingDetail>();   // shop fronts at every store door
+        fronts.file = "storefronts.bin"; fronts.yOffset = 5;
         new GameObject("NightLights").AddComponent<NightLights>();         // halos, roofline neon, streetlight lights
         new GameObject("Properties").AddComponent<Properties>();
         new GameObject("Cutscene").AddComponent<Cutscene>();
