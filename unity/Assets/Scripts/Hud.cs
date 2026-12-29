@@ -108,7 +108,7 @@ public class Hud : MonoBehaviour
         GUI.Label(new Rect(x, y, w, 20), "<color=#ff83bd>V I C E   C I T Y</color>  <color=#c8d6e2>·</color> <color=#ff83bd>" + GameState.charName + "</color>", title);
         y += 22;
         int hh = Mathf.FloorToInt(GameState.clock), mm = Mathf.FloorToInt(GameState.clock % 1 * 60);
-        GUI.Label(new Rect(x, y, w, 20), "Cash: $" + GameState.cash + "    Time: " + hh.ToString("00") + ":" + mm.ToString("00"), txt); y += 22;
+        GUI.Label(new Rect(x, y, w, 20), "Cash: $" + GameState.cash + "    Time: " + hh.ToString("00") + ":" + mm.ToString("00") + (TrafficAI.RushK(GameState.clock) > 0 ? "  Rush hour" : ""), txt); y += 22;
         GUI.Label(new Rect(x, y, w, 20), "Vehicle: " + (car != null ? car.sim.t.name : "On foot"), txt); y += 22;
         GUI.Label(new Rect(x, y, w, 20), "Rep: " + GameState.rep + " · " + GameState.Tier(GameState.rep) + " · Profile: " + GameState.profile, txt); y += 30;
         // health
@@ -290,7 +290,7 @@ public class Hud : MonoBehaviour
         var sb = new System.Text.StringBuilder(512);
         sb.Append("{\"char\":").Append(HudBridge.Q(GameState.charName))
           .Append(",\"cash\":").Append(GameState.cash)
-          .Append(",\"time\":").Append(HudBridge.Q(hh.ToString("00") + ":" + mm.ToString("00")))
+          .Append(",\"time\":").Append(HudBridge.Q(hh.ToString("00") + ":" + mm.ToString("00") + (TrafficAI.RushK(GameState.clock) > 0 ? "  Rush hour" : "")))
           .Append(",\"vehicle\":").Append(HudBridge.Q(car != null ? car.sim.t.name : "On foot"))
           .Append(",\"rep\":").Append(HudBridge.Q(GameState.rep + " · " + GameState.Tier(GameState.rep)))
           .Append(",\"profile\":").Append(HudBridge.Q(GameState.profile))
