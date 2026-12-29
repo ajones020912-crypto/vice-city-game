@@ -200,7 +200,7 @@ public static class TrafficAI
         static bool Static(CarController o) => o.dead || o.mode == "wreck" || (o.mode == "parked" && o.occ == null && o.sim.Speed < .5f);
         foreach (var o in Vehicles.Instance.cars)
         {
-            if (o == cc || o.dead) continue;
+            if (o == cc || o.dead || Mathf.Abs(o.sim.y - c.y) > 2.5f) continue;
             float before = gap;
             bool s = Static(o);
             if (Chk(o.sim.x, o.sim.z, o.sim.t.L / 2, o.sim.t.W / 2, s ? .2f : .5f) && s && gap < before && gap < blockGap) { blocker = o; blockGap = gap; }
@@ -218,6 +218,7 @@ public static class TrafficAI
             foreach (var q in Vehicles.Instance.cars)
             {
                 if (q == cc || q == o || q.dead) continue;
+                if (Mathf.Abs(q.sim.y - c.y) > 2.5f) continue;   // one of us is on a bridge above the other
                 float qx = q.sim.x - c.x, qz = q.sim.z - c.z, along = (qx * sx + qz * sz) / sl, across = Mathf.Abs(qx * sz - qz * sx) / sl;
                 if (along > 0 && along < sl + 4 && across < t.W / 2 + q.sim.t.W / 2 + (Static(q) ? .1f : .6f)) gap = Mathf.Min(gap, along - q.sim.t.L / 2 - t.L / 2);
             }
