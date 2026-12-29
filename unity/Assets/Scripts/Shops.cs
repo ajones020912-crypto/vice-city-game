@@ -233,6 +233,7 @@ public class Shops : MonoBehaviour
         GUI.Label(new Rect(r.x + 20, r.y + 14, pw - 40, 32), Hud.Clean(title ?? kind), titleS);
         GUI.Label(new Rect(r.x + 20, r.y + 48, pw - 40, 20), "Cash: $" + GameState.cash, cashS);
         GUI.Label(new Rect(r.x + 20, r.y + 48, pw - 40, 20), "Esc / E to close", closeS);
+        if (GUI.Button(new Rect(r.xMax - 104, r.y + 14, 88, 28), "Leave", btnS)) Close();
         var items = Items();
         float rowH = 58, inner = items.Count * (rowH + 6);
         scroll = GUI.BeginScrollView(new Rect(r.x + 14, r.y + 76, pw - 28, ph - 90), scroll, new Rect(0, 0, pw - 48, inner));
