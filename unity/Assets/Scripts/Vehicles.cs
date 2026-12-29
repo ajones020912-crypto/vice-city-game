@@ -377,9 +377,13 @@ public class Vehicles : MonoBehaviour
         int tc = 0, pc = 0;
         foreach (var c in cars) { if (c.mode == "traffic") tc++; else if (c.mode == "parked" && !c.keep) pc++; }
         int q = Mathf.Clamp(GameState.quality, 0, 3);
-        int tt = new[] { 20, 36, 52, 66 }[q], pt = new[] { 12, 22, 30, 36 }[q];
+        int tt = Mathf.RoundToInt(new[] { 20, 36, 52, 66 }[q] * TrafficAI.TrafficMul(GameState.clock)), pt = new[] { 12, 22, 30, 36 }[q];
         for (int k = 0; k < 3 && tc < tt; k++) if (SpawnTraffic(false, px, pz) != null) tc++;
         for (int k = 0; k < 2 && pc < pt; k++) if (SpawnTraffic(true, px, pz) != null) pc++;
+        // RUSH_HOUR_V1: thin the extra cars out of sight once rush hour ends
+        if (tc > tt)
+            foreach (var c in cars)
+                if (c.mode == "traffic" && !c.keep && c.ai != null && TrafficAI.OutOfView(c.sim.x, c.sim.z, px, pz, 60, 120)) { c.ai.remove = true; break; }
         for (int i = cars.Count - 1; i >= 0; i--)
         {
             var c = cars[i]; if (c == PlayerCar) continue;
@@ -568,7 +572,7 @@ public class Vehicles : MonoBehaviour
             else { if (Mathf.Abs(r.c - px) > range) continue; p = pz + (UnityEngine.Random.value * 2 - 1) * range; if (p < r.a + 15 || p > r.b - 15) continue; }
             int dir = UnityEngine.Random.value < .5f ? 1 : -1, lane = r.type == "hwy" ? (UnityEngine.Random.value < .5f ? 0 : 1) : 0;
             Vector2 pos; float h = r.h ? (dir > 0 ? Mathf.PI / 2 : -Mathf.PI / 2) : (dir > 0 ? 0 : Mathf.PI);
-            if (parked) { if (r.type == "hwy") continue; float side = UnityEngine.Random.value < .5f ? -1 : 1, lat = r.c + side * (r.hw - 1.25f); pos = r.h ? new Vector2(p, lat) : new Vector2(lat, p); }
+            if (parked) { if (r.type == "hwy") continue; float side = UnityEngine.Random.value < .5f ? -1 : 1, lat = r.c + side * (r.hw - 1.05f); pos = r.h ? new Vector2(p, lat) : new Vector2(lat, p); }
             else pos = RoadNet.LanePt(r, dir, lane, p);
             if (Vector2.Distance(pos, new Vector2(px, pz)) < (parked ? 35 : 75)) continue;
             if (CarSim.Surface(pos.x, pos.y) < CarSim.WaterLevel + .3f) continue;

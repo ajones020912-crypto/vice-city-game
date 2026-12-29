@@ -12,12 +12,24 @@ public static class TrafficAI
     public class AI
     {
         public RS rs; public readonly List<Pt> route = new List<Pt>();
-        public float vmax, rev, stuck, tPlan;
+        public float vmax, rev, stuck, tPlan, jam;
         public List<RoadNet.Node> path;
         // police (spawnCopCar / the cop branch of controlAI)
         public bool cop, offduty, patrol, direct, unloaded, remove;
         // POLICE_CHASE_V2: search-zone sweep point; fleeing suspects run red lights and push through gaps
         public Vector2? sweep; public float sweepT; public bool flee;
+    }
+
+    // RUSH_HOUR_V1: heavier, slower traffic 06:30-09:30 and 16:00-19:00, quiet roads late at night
+    public static float RushK(float h) => Mathf.Max(0, Mathf.Min(1, (h - 6.5f) * 2, (9.5f - h) * 2), Mathf.Min(1, (h - 16) * 2, (19 - h) * 2));
+    public static float TrafficMul(float h) => h >= 23 || h < 5 ? .5f : 1 + .35f * RushK(h);
+
+    public static bool OutOfView(float x, float z, float px, float pz, float near, float far)
+    {
+        float d = Mathf.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz)); if (d > far) return true;
+        var cam = Camera.main; if (d <= near || !cam) return false;
+        var f = cam.transform.forward; var p = cam.transform.position;
+        return (x + p.x) * -f.x + (z - p.z) * f.z < 0;   // game x is mirrored in the Unity world
     }
 
     // ---- pickTurn
@@ -103,7 +115,7 @@ public static class TrafficAI
     {
         var ai = cc.ai; var c = cc.sim; if (ai == null) return;
         var t = c.t; float sn = Mathf.Sin(c.h), cs = Mathf.Cos(c.h);
-        float vmax = ai.vmax, tx = 0, tz = 0; bool direct = false;
+        float vmax = ai.cop || ai.flee ? ai.vmax : ai.vmax * (1 - .15f * RushK(GameState.clock)), tx = 0, tz = 0; bool direct = false;
         // police behaviour: patrol until you are wanted, then route to you with A* and drive straight at you when close;
         // on foot within 16 m the car stops and the officers get out
         if (ai.cop)
@@ -177,11 +189,11 @@ public static class TrafficAI
         // obstacle avoidance
         float gap = 99, rng = 8 + c.vf * 1.3f;
         CarController blocker = null; float blockGap = 99;
-        bool Chk(float ox, float oz, float hl, float hw)
+        bool Chk(float ox, float oz, float hl, float hw, float m = .5f)
         {
             float dx = ox - c.x, dz = oz - c.z; if (dx * dx + dz * dz > (rng + 8) * (rng + 8)) return false;
             float lf = dx * sn + dz * cs, ll = dx * cs - dz * sn;
-            if (lf > 0 && lf < rng + hl + t.L / 2 && Mathf.Abs(ll) < t.W / 2 + hw + .5f) { float g = lf - hl - t.L / 2; if (g < gap) gap = g; return true; }
+            if (lf > 0 && lf < rng + hl + t.L / 2 && Mathf.Abs(ll) < t.W / 2 + hw + m) { float g = lf - hl - t.L / 2; if (g < gap) gap = g; return true; }
             return false;
         }
         // parked cars and wrecks don't move: drive round them instead of queueing behind them for ever
@@ -190,7 +202,8 @@ public static class TrafficAI
         {
             if (o == cc || o.dead) continue;
             float before = gap;
-            if (Chk(o.sim.x, o.sim.z, o.sim.t.L / 2, o.sim.t.W / 2) && Static(o) && gap < before && gap < blockGap) { blocker = o; blockGap = gap; }
+            bool s = Static(o);
+            if (Chk(o.sim.x, o.sim.z, o.sim.t.L / 2, o.sim.t.W / 2, s ? .2f : .5f) && s && gap < before && gap < blockGap) { blocker = o; blockGap = gap; }
         }
         if (blocker != null && Mathf.Abs(blockGap - gap) < .01f && !direct)
         {
@@ -206,7 +219,7 @@ public static class TrafficAI
             {
                 if (q == cc || q == o || q.dead) continue;
                 float qx = q.sim.x - c.x, qz = q.sim.z - c.z, along = (qx * sx + qz * sz) / sl, across = Mathf.Abs(qx * sz - qz * sx) / sl;
-                if (along > 0 && along < sl + 4 && across < t.W / 2 + q.sim.t.W / 2 + .6f) gap = Mathf.Min(gap, along - q.sim.t.L / 2 - t.L / 2);
+                if (along > 0 && along < sl + 4 && across < t.W / 2 + q.sim.t.W / 2 + (Static(q) ? .1f : .6f)) gap = Mathf.Min(gap, along - q.sim.t.L / 2 - t.L / 2);
             }
         }
         if (Peds.Instance) foreach (var p in Peds.Instance.peds) if (p.active && !p.dead) Chk(p.x, p.z, .3f, .35f);
@@ -231,6 +244,9 @@ public static class TrafficAI
         // stuck recovery
         if (vmax > 3 && c.Speed < .6f && gap > 5) { ai.stuck += dt; if (ai.stuck > 2.2f) { ai.rev = 1.1f; ai.stuck = -1; } }
         else if (c.Speed > 1.5f) ai.stuck = 0;
+        // JAM_FIX_V1: clear a traffic car that has been wedged for ages, but only out of sight
+        ai.jam = c.Speed < .6f ? ai.jam + dt : 0;
+        if (cc.mode == "traffic" && ai.jam > 35 && OutOfView(c.x, c.z, px, pz, 30, 80)) ai.remove = true;
     }
 
     public static float Wrap(float a) { while (a > Mathf.PI) a -= Mathf.PI * 2; while (a < -Mathf.PI) a += Mathf.PI * 2; return a; }
