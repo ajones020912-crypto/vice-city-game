@@ -6,7 +6,7 @@ using UnityEngine;
 // that license their own music; the browser's <audio> element plays the stream through RadioBridge.jslib), then six
 // original stations. In the browser build those are the same full song rotations as the browser game (js/radio-songs.js,
 // composed in code, played by the page with a now-playing card); in the editor a loop is composed and synthesized here.
-// Country stations from the Radio Browser directory follow SomaFM on the dial.
+// Hand-picked country streams (Kickin' Country, Outlaw Country, Country Gold, bluegrass...) follow SomaFM on the dial.
 // Q changes station while you drive or steer a boat; a live station that can't be reached is skipped. Silent on foot.
 public class Radio : MonoBehaviour
 {
@@ -52,6 +52,19 @@ public class Radio : MonoBehaviour
         new Live { name = "Sonic Universe", genre = "Jazz · SomaFM", color = "#4fc3c8", url = "https://ice4.somafm.com/sonicuniverse-128-mp3" },
         new Live { name = "Metal Detector", genre = "Metal · SomaFM", color = "#d6d6d6", url = "https://ice2.somafm.com/metal-128-mp3" },
         new Live { name = "Boot Liquor", genre = "Country & Americana · SomaFM", color = "#e8a25a", url = "https://ice6.somafm.com/bootliquor-128-mp3" },
+        // country: hand-picked streams (checked live), ordered so stations on the same server stay apart on the dial
+        new Live { name = "KICKIN' COUNTRY", genre = "Modern country · Country", color = "#e8a25a", url = "https://listen.181fm.com/181-kickincountry_128k.mp3" },
+        new Live { name = "OUTLAW COUNTRY", genre = "Outlaw & honky tonk · Country", color = "#d9774b", url = "https://r.bgp.rodeo/listen/outlaw/radio.mp3" },
+        new Live { name = "COUNTRY GOLD", genre = "Classic country · Country", color = "#f2c46b", url = "https://bigrradio.cdnstream1.com/5110_128" },
+        new Live { name = "HOTMIX COUNTRY HITS", genre = "Country hits · Country", color = "#ff9f43", url = "https://streaming.hotmixradio.com/hotmix-country-hits-en-mp3" },
+        new Live { name = "THE OUTLAW", genre = "Legends & young guns · Country", color = "#c9824a", url = "https://live.amperwave.net/direct/saga-wzidhd3mp3-ibc2" },
+        new Live { name = "TRADITIONAL COUNTRY", genre = "Classic country · Country", color = "#e0b36a", url = "https://us2.maindigitalstream.com/ssl/7713" },
+        new Live { name = "NEW COUNTRY", genre = "Country hits · Country", color = "#ff8f5a", url = "https://bigrradio.cdnstream1.com/5113_128" },
+        new Live { name = "BLUEGRASS JAMBOREE", genre = "Bluegrass · Country", color = "#9bd16a", url = "https://the-bluegrass-jamboree.radiocult.fm/stream" },
+        new Live { name = "CLASSIC COUNTRY JUNCTION", genre = "Classic country · Country", color = "#d6a15a", url = "https://ccjunction.duckdns.org/listen/classic_country_junction/radio.mp3" },
+        new Live { name = "RADIO COUNTRY LIVE", genre = "Country hits · Country", color = "#f2a65a", url = "https://streaming.radiostreamlive.com/radiocountrylive_devices" },
+        new Live { name = "COUNTRYHITS.FM", genre = "Country hits · Country", color = "#e8794a", url = "https://country-high.rautemusik.fm/" },
+        new Live { name = "FRONT PORCH", genre = "Bluegrass & folk · Country", color = "#b5c96a", url = "https://listen.181fm.com/181-frontporch_128k.mp3" },
     };
 
     // Country: the most-voted country stations from the Radio Browser directory (radio-browser.info), fetched at
@@ -70,7 +83,6 @@ public class Radio : MonoBehaviour
         yield return FetchGenre("rock", "Rock", 2, new[] { "#e94f37", "#9aa7ff" });
         yield return FetchGenre("80s", "80s hits", 1, new[] { "#ff4fa3" });
         yield return FetchGenre("jazz", "Jazz", 1, new[] { "#4fc3c8" });
-        yield return FetchGenre("country", "Country", 3, new[] { "#e8a25a", "#d9774b", "#f2c46b" });
         PreloadAll();
     }
     static string Host(string url) { try { return new System.Uri(url).Host; } catch { return url; } }
