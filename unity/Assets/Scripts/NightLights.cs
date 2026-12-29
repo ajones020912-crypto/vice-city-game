@@ -41,7 +41,7 @@ public class NightLights : MonoBehaviour
         // game -> Unity: x flips
         lamps = new Vector3[nl];
         var hp = new List<Vector3>(); var hs = new List<float>(); var hc = new List<Color32>();
-        var warm = new Color32(255, 199, 128, 255);
+        var warm = new Color32(140, 109, 70, 255);   // streetlight halos, toned down
         for (int i = 0; i < nl; i++)
         {
             float x = F(), y = F(), z = F();
@@ -164,7 +164,7 @@ public class NightLights : MonoBehaviour
             var l = pool[k];
             if (best[k] < 0) { l.enabled = false; continue; }
             l.enabled = true; l.transform.position = lamps[best[k]] - new Vector3(0, .9f, 0);
-            l.intensity = 2.4f * night;
+            l.intensity = 1.6f * night;
         }
     }
 }

@@ -339,7 +339,7 @@ small{color:#b9cce0}
 <div id="mpLobby" class="mp-screen" style="display:none"><div class="mp-card"><button id="mpBack" class="mp-back">← BACK</button><div class="home-kicker">ONLINE SESSION</div><h2>PLAY ONLINE</h2><label for="mpName">PLAYER NAME</label><input id="mpName" maxlength="16" value="Player" autocomplete="nickname"><div class="mp-actions"><button id="mpHost">JOIN WORLD</button></div><div id="mpOnline" class="mp-room" style="display:block">Players online: …</div><div id="mpStatus" class="mp-status">Everyone joins the same shared city. No codes needed.</div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="js/building-detail.js?v=1"></script>
-<script src="js/night-lights.js?v=1"></script>
+<script src="js/night-lights.js?v=2"></script>
 <script src="js/reflections.js?v=1"></script>
 <script src="js/characters.js"></script>
 <script src="js/reference-characters.js?v=lucia-restored-1"></script>
@@ -6125,7 +6125,7 @@ function simulate(dt){updateWaypoint();updateBreakin(dt);updateFlightHud();updat
  pl.lastHit+=dt;
 }
 function envLighting(dt){
- skyT-=dt;if(skyT<=0){skyT=.2;skyUpdate(G.clock);G.hemiBase=hemi.intensity;const n=SK.night;for(const m of emis)m.emissiveIntensity=.04+n*1.5;emis.lamp.emissiveIntensity=.1+n*2.6;emis.pool.opacity=n*.55;beamMat.opacity=.04+n*.11;headOn.emissiveIntensity=1.6+n*1.4;if(window.VCNightLights)VCNightLights.tick(n,G.quality>=2&&hdrOK,G.clock,renderer.domElement.height,camera.fov);
+ skyT-=dt;if(skyT<=0){skyT=.2;skyUpdate(G.clock);G.hemiBase=hemi.intensity;const n=SK.night;for(const m of emis)m.emissiveIntensity=.04+n*1.5;emis.lamp.emissiveIntensity=.1+n*1.4;emis.pool.opacity=n*.38;beamMat.opacity=.04+n*.11;headOn.emissiveIntensity=1.6+n*1.4;if(window.VCNightLights)VCNightLights.tick(n,G.quality>=2&&hdrOK,G.clock,renderer.domElement.height,camera.fov);
   // wet night roads: lower roughness, higher metalness + env reflections
   for(const m of roadMats){
    const br=m.userData.baseRough??.85,bm=m.userData.baseMetal??.04,be=m.userData.baseEnv??.35;

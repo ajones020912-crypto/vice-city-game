@@ -115,12 +115,12 @@
  function tick(n,hdr,clock,viewH,fov){
   const k=Math.max(0,Math.min(1,(n-.08)/.6)),s=k*k*(3-2*k);
   for(const m of facadeMats)m.emissiveIntensity=.04+n*(hdr?3.1:2.1);
-  if(lampMat)lampMat.emissiveIntensity=.1+n*(hdr?7:3);
+  if(lampMat)lampMat.emissiveIntensity=.1+n*(hdr?2.4:1.4);
   for(const m of neonMats)m.color.setScalar(1+s*(hdr?2.4:0));
   // lights out: none before 23:00, up to 35% of windows dark around 03:00, all back on by 06:00
   const h=clock==null?22:clock,late=h>=23?(h-23)/4:h<3?(h+1)/4:h<6?(6-h)/3:0;winU.off.value=Math.max(0,Math.min(1,late))*.35;
   const scale=(viewH||720)/2/Math.tan((fov||60)*Math.PI/360);
-  for(const p of[haloLamp,haloNeon])if(p){p.visible=s>.01;p.material.uniforms.night.value=s;p.material.uniforms.scale.value=scale;p.material.uniforms.gain.value=hdr?1:.7}
+  for(const p of[haloLamp,haloNeon])if(p){p.visible=s>.01;p.material.uniforms.night.value=s;p.material.uniforms.scale.value=scale;p.material.uniforms.gain.value=(hdr?1:.7)*(p===haloLamp?.45:1)}
  }
 
  window.VCNightLights={neon,defineMats,build,attach,tick,stats:S.stats,data:S};
