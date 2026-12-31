@@ -33,6 +33,7 @@ Shader "ViceCity/Water"
             float4 _SkyTop, _SkyHor, _SunDir, _FogColor;
             float _FogNear, _FogFar, _WS, _Night;
             sampler2D _VCReflTex; float4x4 _VCReflVP; float _VCReflOn;   // globals from PlanarReflection
+            float4 _VCDuskA; float _VCOvercast;   // globals from Weather
 
             struct v2f { float4 pos : SV_POSITION; float3 wp : TEXCOORD0; };
 
@@ -89,6 +90,13 @@ Shader "ViceCity/Water"
                 float a = clamp(max(0.42 + d * 0.7 + fres * 0.3, surf * 0.85), 0.0, 0.96);
                 float fd = length(camPos - wp);
                 col = lerp(col, _FogColor.xyz, smoothstep(_FogNear, _FogFar, fd));
+                // GOLDEN_HOUR_V1: a glittering road of light on the sea, from the shore to the setting sun
+                float3 sd = normalize(_SunDir.xyz);
+                float golden = smoothstep(-0.07, -0.045, sd.y) * (1.0 - smoothstep(0.15, 0.4, sd.y)) * smoothstep(0.3, 0.7, -sd.z) * (1.0 - _VCOvercast * 0.9);
+                float az = max(dot(normalize(-v.xz + 1e-4), normalize(sd.xz + 1e-4)), 0.0);
+                float spark = smoothstep(-0.1, 0.9, g.x * 0.7 + g.y * 0.7 + sin(p.x * 1.7 + t * 2.1) * sin(p.y * 1.9 - t * 1.7) * 0.6);
+                float3 duskC = _VCDuskA.a > 0 ? _VCDuskA.rgb : float3(1.0, 0.5, 0.22);
+                col += lerp(duskC, float3(1.0, 0.85, 0.55), 0.3) * golden * (pow(az, 70.0) * (0.3 + 1.5 * spark) + pow(az, 8.0) * 0.12) * (1.0 - 0.5 * smoothstep(_FogNear, _FogFar, fd));
                 return float4(col, a);
             }
             ENDCG

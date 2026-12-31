@@ -89,6 +89,13 @@ Shader "ViceCity/SkyHDRI"
                 col += float3(0.7, 0.75, 0.9) * _VCFlash * (0.4 + 0.6 * up);
                 // the sun disc (its colour already fades as it sets)
                 col += (1 - _VCOvercast) * (1 - cl * .9) * _SunCol.rgb * (smoothstep(0.99985, 0.99995, sd) * 60 + pow(saturate(sd), 600) * 3) * _Exposure * smoothstep(-0.03, 0.02, sunD.y);
+                // GOLDEN_HOUR_V1: a big evening sun with a warm halo, cut off by the horizon as it drops into the sea
+                float golden = smoothstep(-0.07, -0.045, sunD.y) * (1 - smoothstep(0.15, 0.4, sunD.y)) * smoothstep(0.3, 0.7, -sunD.z) * (1 - _VCOvercast * 0.9);
+                float3 sq = d - sunD; sq.y *= 1.15;
+                float disc = smoothstep(0.04, 0.035, length(sq)) * smoothstep(-0.001, 0.002, d.y) * golden * (1 - cl * 0.6);
+                float3 discC = lerp(duskA * float3(1, 0.8, 0.7), float3(1, 0.8, 0.45), smoothstep(0.0, 0.22, sunD.y));
+                col += discC * pow(saturate(sd), 160) * golden * 0.6 * smoothstep(-0.02, 0.02, d.y);
+                col = lerp(col, discC * 4.5, disc);
                 return float4(col, 1);
             }
             ENDCG
