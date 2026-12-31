@@ -211,7 +211,7 @@ public class Vehicles : MonoBehaviour
         var paint = GameState.Hex(color);
         foreach (var r in holder.GetComponentsInChildren<Renderer>())
             foreach (var m in r.materials)
-                if (m.name.StartsWith("paint")) { if (m.HasProperty("baseColorFactor")) m.SetColor("baseColorFactor", paint); if (m.HasProperty("_Color")) m.SetColor("_Color", paint); }
+                if (m.name.StartsWith("paint")) { if (m.HasProperty("baseColorFactor")) m.SetColor("baseColorFactor", paint); if (m.HasProperty("_Color")) m.SetColor("_Color", paint); CarController.Clearcoat(m); }
         return holder.gameObject;
     }
 

@@ -93,8 +93,18 @@ public class CarController : MonoBehaviour
                 {
                     if (m.HasProperty("baseColorFactor")) m.SetColor("baseColorFactor", paint);
                     if (m.HasProperty("_Color")) m.SetColor("_Color", paint);
+                    Clearcoat(m);
                 }
         }
+    }
+
+    // CAR_CLEARCOAT_V1: a high-gloss lacquer finish. glTFast's built-in shader has no second coat layer, so the paint
+    // itself is made smooth enough to mirror the sky.
+    public static void Clearcoat(Material m)
+    {
+        if (m.HasProperty("roughnessFactor")) m.SetFloat("roughnessFactor", .08f);
+        if (m.HasProperty("metallicFactor")) m.SetFloat("metallicFactor", .35f);
+        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", .92f);
     }
 
     // ---- dents (port of the browser's crumpleParts / crumpleCrash): the body panels bend in at the contact point,
