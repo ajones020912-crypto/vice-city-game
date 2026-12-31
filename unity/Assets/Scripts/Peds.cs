@@ -9,7 +9,7 @@ using UnityEngine;
 //   1.1 s = BUSTED), at two or more they shoot from up to 28 m;
 // - Harbor Kings gang members roam Port Calusa and open fire when you come within 16 m or hurt one of them.
 // Game coordinates throughout (Unity x = -game x).
-public class Peds : MonoBehaviour
+public partial class Peds : MonoBehaviour
 {
     public static Peds Instance { get; private set; }
     public Transform player;
@@ -21,6 +21,7 @@ public class Peds : MonoBehaviour
         public string state = "idle", gun;
         public float x, y, z, vx, vz, dir, hp, t, tx, tz, speed = 1.4f, scale = 1, fx, fz, punchT, fireT, bust;
         public HumanModels.Look look;
+        public Walk walk = new Walk();   // CROWD_V1 (PedCrowd.cs)
     }
     public readonly List<Ped> peds = new List<Ped>();
     float popT, gangWarn, arrestWarn, idleTalkT = 8f;
@@ -61,7 +62,8 @@ public class Peds : MonoBehaviour
         int target = new[] { 16, 26, 36, 44 }[Mathf.Clamp(GameState.quality, 0, 3)], n = 0, g = 0;
         foreach (var p in peds) { if (!p.active) continue; if (p.gang) { if (!p.dead) g++; } else if (!p.cop) n++; }
         if (Vehicles.InsideInterior) return;
-        if (n < target) { var s = PickSidewalk(); if (s.HasValue) Activate(s.Value.x, s.Value.y); }
+        target = Mathf.RoundToInt(target * Density());
+        if (n < target) { var s = PickSidewalk(); if (s.HasValue) { var p = Activate(s.Value.x, s.Value.y); if (p != null) Group(p, target - n - 1); } }
         if (RoadNet.ZoneName(PX, PZ) == "PORT CALUSA" && g < 6)
         {
             var q = PickSidewalk();
@@ -153,7 +155,7 @@ public class Peds : MonoBehaviour
         else { p.speed = 1.1f + Random.value * .7f; p.scale = .93f + Random.value * .12f; p.gun = null; }
         p.go.transform.localScale = Vector3.one * p.scale; p.go.SetActive(true);
         if (p.rig) p.rig.SetVisible(true);
-        p.dir = Random.value * Mathf.PI * 2; Pick(p);
+        p.dir = Random.value * Mathf.PI * 2; ResetWalk(p); Pick(p);
     }
 
     public void Kill(Ped p) { p.active = false; p.mission = false; p.go.SetActive(false); }
@@ -161,6 +163,7 @@ public class Peds : MonoBehaviour
 
     void Pick(Ped p)
     {
+        if (CrowdPick(p)) return;
         float a = p.dir + (Random.value < .3f ? (Random.value - .5f) * 2.4f : (Random.value - .5f) * .5f), d = 10 + Random.value * 24;
         p.tx = p.x + Mathf.Sin(a) * d; p.tz = p.z + Mathf.Cos(a) * d; p.t = d / p.speed + 2;
     }
@@ -179,6 +182,7 @@ public class Peds : MonoBehaviour
         float px = PX, pz = PZ, d2 = (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz);
         if (d2 > 150 * 150 && !p.mission) { Kill(p); return; }
         bool visible = d2 < 125 * 125, aim = false;
+        CrowdThink(p, dt);
         if (p.punchT > 0) p.punchT -= dt;
         if (p.dead)
         {
@@ -214,7 +218,7 @@ public class Peds : MonoBehaviour
                 {
                     var c = cc.sim; if (c.Speed < 2 || Mathf.Abs(c.y - p.y) > 4) continue;
                     float rx = p.x - c.x, rz = p.z - c.z;
-                    if (rx * rx + rz * rz < 64) { float f = rx * c.vx + rz * c.vz; if (f > 0 && Mathf.Sqrt(rx * rx + rz * rz) < 7) { Flee(p, c.x, c.z, 3); break; } }
+                    if (rx * rx + rz * rz < 64) { float f = rx * c.vx + rz * c.vz; if (f > 0 && Mathf.Sqrt(rx * rx + rz * rz) < 7 && Mathf.Abs(rx * c.vz - rz * c.vx) < 2.4f * c.Speed) { Flee(p, c.x, c.z, 3); break; } }
                 }
         }
         else if (p.state == "chase") { CopUpdate(p, dt); aim = p.aimNow; }
@@ -228,6 +232,7 @@ public class Peds : MonoBehaviour
             p.x = fx; p.z = fz; p.y = H(p.x, p.z);
             if (p.y < CarSim.WaterLevel - 1) { p.hp = 0; Die(p, 0, 0, "water"); }
         }
+        CrowdAfter(p, dt);
         // render
         var tr = p.go.transform;
         tr.position = new Vector3(-p.x, p.y, p.z);

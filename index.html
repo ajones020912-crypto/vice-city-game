@@ -360,6 +360,7 @@ small{color:#b9cce0}
 <script src="js/radio-songs.js?v=1"></script>
 <script src="js/phone-handset.js?v=1"></script>
 <script src="js/weather.js?v=1"></script>
+<script src="js/crowd.js?v=1"></script>
 <script>// VC_FULL_MAP_ZOOM_4X_V1
 (()=>{'use strict';
 if(!window.THREE){document.querySelector('.card').innerHTML='<h2>Could not load 3D engine</h2><p>Check your internet connection and reload.</p>';return;}
@@ -4913,7 +4914,7 @@ class Ped{
   else if(this.state==='walk'){let dx=this.tx-this.x,dz=this.tz-this.z;const l=Math.hypot(dx,dz);this.t-=dt;if(l<1.5||this.t<0){this.pick();dx=this.tx-this.x;dz=this.tz-this.z}
    const L=Math.hypot(dx,dz)||1;sp=this.speed;this.vx=dx/L*sp;this.vz=dz/L*sp;this.dir=Math.atan2(dx,dz);
    // avoid cars about to hit us
-   for(const c of cars){if(c.speed<2||Math.abs((c.y||0)-(this.y||0))>4)continue;const rx=this.x-c.x,rz=this.z-c.z;if(rx*rx+rz*rz<64){const f=rx*c.vx+rz*c.vz;if(f>0&&Math.hypot(rx,rz)<7){this.flee(c.x,c.z,3);break}}}}
+   for(const c of cars){if(c.speed<2||Math.abs((c.y||0)-(this.y||0))>4)continue;const rx=this.x-c.x,rz=this.z-c.z;if(rx*rx+rz*rz<64){const f=rx*c.vx+rz*c.vz;if(f>0&&Math.hypot(rx,rz)<7&&Math.abs(rx*c.vz-rz*c.vx)<2.4*Math.hypot(c.vx,c.vz)){/* CROWD_V1: only cars actually coming at them, not ones passing by */this.flee(c.x,c.z,3);break}}}}
   else if(this.state==='chase'){sp=this.copUpdate(dt);aim=this.aimNow}
   else if(this.state==='gang'){sp=this.gangUpdate(dt);aim=this.aimNow}
   else if(this.state==='fight'){sp=this.fightUpdate(dt)}
@@ -4975,9 +4976,9 @@ const rushK=h=>Math.max(0,Math.min(1,(h-6.5)*2,(9.5-h)*2),Math.min(1,(h-16)*2,(1
 const trafficMul=h=>h>=23||h<5?.5:1+.35*rushK(h);
 function outOfView(c,near,far){const d=Math.hypot(c.x-pl.x,c.z-pl.z);if(d>far)return true;const f=camera.getWorldDirection(new T.Vector3());return d>near&&(c.x-camera.position.x)*f.x+(c.z-camera.position.z)*f.z<0}
 function updatePopulation(dt){popT-=dt;if(popT>0)return;popT=.35;
- const target=[28,44,62,80][G.quality]??62;/* MIAMI_TRAFFIC_V1: Ultra (quality 3) used to get no entry here, so nothing spawned */let n=0;for(const p of peds)if(p.active)n++;
+ const target=Math.round(([28,44,62,80][G.quality]??62)*(window.VCCrowd?VCCrowd.density():1)); /* CROWD_V1 *//* MIAMI_TRAFFIC_V1: Ultra (quality 3) used to get no entry here, so nothing spawned */let n=0;for(const p of peds)if(p.active)n++;
  /* BUSY_PEDS_V1: refill up to 6 walkers per tick (was 1), so sidewalks fill fast at low fps; first tick after a load fills much more */
- {const burst=G._pedFilled?6:24;G._pedFilled=true;for(let k=0;k<burst&&n<target;k++){const s=pickSidewalk();if(s&&activatePed(s[0],s[1],false))n++}}
+ {const burst=G._pedFilled?6:24;G._pedFilled=true;for(let k=0;k<burst&&n<target;k++){const s=pickSidewalk();const p=s&&activatePed(s[0],s[1],false);if(p){n++;if(window.VCCrowd)n+=VCCrowd.group(p,target-n)}}}
  gangPopulation();
  // traffic & parked
  let tc=0,pc=0;for(const c of cars){if(c.mode==='traffic')tc++;else if(c.mode==='parked'&&!c.owned&&!c.keep)pc++}
@@ -8254,6 +8255,8 @@ const speedingNativeNewGame=newGame;newGame=function(){resetSpeedingEnforcement(
 window.VCLiquor.install({T,G,pl,INT,INTKINDS,SHOP_ITEMS,SHOP_NAMES,doors,BLD,roads,world,renderer,signTex,ensureSafeForcedShop,heightAt,zoneName,toast,showPrompt,...LIQUOR_POLICE,getPlayer:()=>plH,openShop:(k)=>openShop(k),exitInterior:()=>exitInterior(),hooks:{get forceShopDoors(){return forceShopDoors;},set forceShopDoors(value){forceShopDoors=value;},get simulate(){return simulate;},set simulate(value){simulate=value;},get animHuman(){return animHuman;},set animHuman(value){animHuman=value;},get stepCar(){return stepCar;},set stepCar(value){stepCar=value;},get applySave(){return applySave;},set applySave(value){applySave=value;},get newGame(){return newGame;},set newGame(value){newGame=value;},get respawn(){return respawn;},set respawn(value){respawn=value;}},testHooks:()=>({enterInterior:(d)=>enterInterior(d),exitInterior:()=>exitInterior(),closeShop:()=>closeShop(),saveGame:(m)=>saveGame(m),readSave:()=>readSave(),applySave:(d)=>applySave(d),drawMap:()=>drawMap(),drawMini:()=>drawMini(),nativeBlips:()=>blips(),keys})});
 // MORE_INTERIORS_V1: bank, hotel, mansion, studio, arcade + police station rooms (js/more-interiors.js, js/police-interiors.js)
 if(window.VCMoreInt)window.VCMoreInt.install({T,G,pl,INT,INTKINDS,SHOP_ITEMS,SHOP_NAMES,STORE_MAP_ICONS,doors,BLD,roads,shopFaceFor,attachSafeShopEntrance,footprintHitsRoad,toast,showPrompt,showBanner,addRep,addCrime,clearWanted,saveGame,loadedFirearm,actionProgress,hideActionProgress,closeShop,audio,interiorLight,exitInterior:()=>exitInterior(),get rndState(){return _s},set rndState(v){_s=v},hooks:{get forceShopDoors(){return forceShopDoors},set forceShopDoors(v){forceShopDoors=v},get simulate(){return simulate},set simulate(v){simulate=v}}});
+// CROWD_V1: sidewalks, crosswalks, groups and chatting for pedestrians (js/crowd.js); wraps Ped last
+if(window.VCCrowd)window.VCCrowd.install({Ped,activatePed,sigState,roads,peds,cars,pl,G,WX});
 boot().catch(err=>{console.error('boot failed',err);const sb=document.getElementById('start');if(sb){sb.disabled=false;if(/LOADING/.test(sb.textContent))sb.textContent='SINGLEPLAYER'}const lm=document.getElementById('loadmsg');if(lm)lm.innerHTML='<small style="color:#ff8">Boot error — check console.</small>'})}catch(err){console.error('boot failed',err);const lm=document.getElementById('loadmsg');if(lm)lm.innerHTML='<small style="color:#ff8">Boot error — check console. You can still try Singleplayer.</small>'}
 // Expose for menu handlers
 window.G=G;window.begin=begin;window.mpActive=typeof mpActive!=='undefined'?mpActive:false;
