@@ -431,7 +431,7 @@ public class Vehicles : MonoBehaviour
         string[] kinds = { "sports", "sedan", "suv", "rareCoupe" }; int[] cols = { 0x1c1c22, 0xe03030, 0xf2f2f2, 0x2b4bd8 };
         for (int tries = 0; tries < 40; tries++)
         {
-            var r = roads[UnityEngine.Random.Range(0, roads.Length)]; if (r.type == "dirt" || r.Lifted) continue;
+            var r = roads[UnityEngine.Random.Range(0, roads.Length)]; if (r.type == "dirt") continue;
             float cc = r.h ? pz : px, pp = r.h ? px : pz; if (Mathf.Abs(r.c - cc) > maxD) continue;
             float p = pp + (UnityEngine.Random.value * 2 - 1) * maxD; if (p < r.a + 15 || p > r.b - 15) continue;
             int dir = UnityEngine.Random.value < .5f ? 1 : -1, lane = r.type == "hwy" ? 1 : 0;
@@ -471,7 +471,7 @@ public class Vehicles : MonoBehaviour
             foreach (var c in cars) if ((c.sim.x - pos.x) * (c.sim.x - pos.x) + (c.sim.z - pos.y) * (c.sim.z - pos.y) < 64) { busy = true; break; }
             if (busy) continue;
             float h = r.h ? (dir > 0 ? Mathf.PI / 2 : -Mathf.PI / 2) : (dir > 0 ? 0 : Mathf.PI);
-            var car = Spawn("police", Convert.ToInt32(types["police"].colors[0], 16), pos.x, r.LiftY(p), pos.y, h, "cop");
+            var car = Spawn("police", Convert.ToInt32(types["police"].colors[0], 16), pos.x, 0, pos.y, h, "cop");
             if (car == null) return null;
             car.occ = "cop"; car.cops = 2; car.keep = false;
             car.ai = new TrafficAI.AI { rs = new TrafficAI.RS { road = r, dir = dir, lane = lane, s = p }, vmax = 30, cop = true };
@@ -587,7 +587,7 @@ public class Vehicles : MonoBehaviour
             if (!types.TryGetValue(tk, out var t)) continue;
             int color = tk != "taxi" && tk != "rareCoupe" && UnityEngine.Random.value < .33f ? PASTEL[UnityEngine.Random.Range(0, PASTEL.Length)]
                 : Convert.ToInt32(t.colors[UnityEngine.Random.Range(0, t.colors.Length)], 16);
-            var car = Spawn(tk, color, pos.x, r.LiftY(p), pos.y, h, parked ? "parked" : "traffic");
+            var car = Spawn(tk, color, pos.x, 0, pos.y, h, parked ? "parked" : "traffic");
             if (parked) car.hp *= .8f + UnityEngine.Random.value * .2f;
             if (!parked)
             {
