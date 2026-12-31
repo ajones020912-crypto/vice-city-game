@@ -701,14 +701,19 @@ void main(){vec2 uv=wp.xz/(ws*2.)+.5;vec4 dt=texture2D(depthTex,uv);float d=forc
  vec3 n=normalize(vec3(-g.x*.11,1.,-g.y*.11));vec3 v=normalize(cameraPosition-wp);
  float fres=pow(1.-max(dot(n,v),0.),4.)*.85+.05;
  vec3 shallow=mix(vec3(.12,.72,.76),vec3(.22,.36,.2),sw),deep=mix(vec3(.02,.17,.34),vec3(.08,.2,.14),sw);
- vec3 base=mix(shallow,deep,smoothstep(0.,.9,d))*(1.-night*.82);
+ // COAST_SURF_V1: pale aqua over the sand bar, turquoise, then deep blue
+ vec3 base=mix(shallow,deep,smoothstep(.3,1.,d));base=mix(vec3(.42,.86,.74),base,max(smoothstep(.02,.32,d),sw))*(1.-night*.82);
  vec3 r=reflect(-v,n);vec3 refl=mix(skyHor,skyTop,pow(clamp(r.y,0.,1.),.5));
  // REFLECTIONS_V1: the mirrored city, rippled by the wave normal; the sky gradient fills in at the picture's edges
  if(reflOn>.5){vec4 rc=reflMat*vec4(wp,1.);float rk=clamp(40./length(cameraPosition-wp),.12,1.);vec2 ruv=rc.xy/rc.w+n.xz*vec2(.25,-.25)*rk;float e=smoothstep(0.,.05,ruv.y)*smoothstep(1.,.95,ruv.y)*smoothstep(0.,.03,ruv.x)*smoothstep(1.,.97,ruv.x);refl=mix(refl,texture2D(reflTex,ruv).rgb,e);fres=fres*.9+.06;}
  vec3 col=mix(base,refl,fres);
  vec3 hv=normalize(sunDir+v);col+=pow(max(dot(n,hv),0.),220.)*vec3(1.,.9,.7)*2.2*(1.-night);
- float foam=smoothstep(.1,.0,d)*(.55+.45*sin(p.x*.7+p.y*.55+t*2.+g.x*5.))*(1.-sw*.7);col=mix(col,vec3(.95),foam*.6);
- float a=clamp(.42+d*.7+fres*.3,0.,.96);
+ float foam=smoothstep(.1+.05*sin(t*.9+p.x*.05+p.y*.04),.0,d)*(.55+.45*sin(p.x*.7+p.y*.55+t*2.+g.x*5.))*(1.-sw*.7);
+ // breaker lines roll in toward the beach, broken up along the shore
+ float crest=pow(max(sin(d*16.+t*1.6+sin(p.x*.045)*1.3+sin(p.y*.038)*1.3),0.),10.);
+ float surf=forceDepth<0.?crest*smoothstep(.03,.14,d)*(1.-smoothstep(.35,.85,d))*(.65+.35*sin(p.x*.9+g.y*4.)*sin(p.y*.8+g.x*4.))*(1.-sw):0.;
+ foam=max(foam,surf);col=mix(col,vec3(.95)*(1.-night*.75),foam*.7);
+ float a=clamp(max(.42+d*.7+fres*.3,surf*.85),0.,.96);
  float fd=length(cameraPosition-wp);col=mix(col,fogColor,smoothstep(fogNear,fogFar,fd));
  gl_FragColor=vec4(col,a);
  #include <tonemapping_fragment>
@@ -7408,7 +7413,12 @@ const baseCityTerrain=buildTerrainMesh;buildTerrainMesh=function(){const before=
  float sandy=1.-smoothstep(cityWater+.7,cityWater+2.5,cityWorld.y);
  float rocky=max(smoothstep(8.,20.,cityWorld.y),smoothstep(.1,.45,citySlope));
  diffuseColor.rgb*=mix(vec3(1.),mix(mix(grassD,sandD,sandy),rockD,rocky)*1.55,.62);
-`)};m.customProgramCacheKey=()=> 'vice-city-terrain-city-v2';m.needsUpdate=true};
+ // COAST_SURF_V1: wind ripples on dry sand and a darker wet strip along the waterline
+ float beach=smoothstep(.02,.1,vColor.r-vColor.g)*step(vColor.b,vColor.g)*sandy;
+ float ripple=sin(cityWorld.x*2.3+sin(cityWorld.z*.7)*2.+cityWorld.z*.9);
+ float wetSand=beach*(1.-smoothstep(cityWater+.14,cityWater+.3,cityWorld.y+.025*sin(cityWorld.x*.21)*sin(cityWorld.z*.17)));
+ diffuseColor.rgb*=(1.+.07*ripple*beach*(1.-wetSand))*mix(vec3(1.),vec3(.66,.62,.58),wetSand);
+`)};m.customProgramCacheKey=()=> 'vice-city-terrain-city-v3';m.needsUpdate=true};
 const baseCityHumanMat=humanMat;humanMat=function(kind,hex){const m=baseCityHumanMat(kind,hex);if(kind==='shirt'||kind==='pants')applyCitySurface(m,'fabric',.16);return m};applyCitySurface(plH.userData.m.shirt,'fabric',.16);applyCitySurface(plH.userData.m.pants,'fabric',.16);
 const baseCityQuality=setQuality;setQuality=function(q){baseCityQuality(q);scene.traverse(o=>{if(!o.isMesh)return;for(const m of(Array.isArray(o.material)?o.material:[o.material])){if(!m||!m.userData.cityDetailMaps)continue;const d=m.userData.cityDetailMaps;m.normalMap=q===0?null:d.normal;m.roughnessMap=q===0?null:d.roughness;m.needsUpdate=true}})};
 
