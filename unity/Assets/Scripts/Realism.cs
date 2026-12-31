@@ -191,7 +191,12 @@ public class Realism : MonoBehaviour
         float th = (hour - 6f) / 12f * Mathf.PI;
         var south = Vector3.Cross(dayEast, Vector3.up).normalized;
         float ti = Tilt * Mathf.Deg2Rad;
-        return (Mathf.Cos(th) * dayEast + Mathf.Sin(th) * (Mathf.Cos(ti) * Vector3.up + Mathf.Sin(ti) * south)).normalized;
+        var d = (Mathf.Cos(th) * dayEast + Mathf.Sin(th) * (Mathf.Cos(ti) * Vector3.up + Mathf.Sin(ti) * south)).normalized;
+        // GOLDEN_HOUR_V1: through the afternoon the sun swings round to set over the ocean (-z), then eases back overnight
+        float hh = hour < 12 ? hour + 24 : hour, sea = Smooth(13, 17.5f, hh) * (1 - Smooth(22, 28, hh));
+        var flat = new Vector3(d.x, 0, d.z);
+        flat = Vector3.Slerp(flat.sqrMagnitude > 1e-6f ? flat.normalized : Vector3.back, Vector3.back, sea);
+        return flat * Mathf.Sqrt(Mathf.Max(0, 1 - d.y * d.y)) + Vector3.up * d.y;
     }
 
     void Update()
@@ -237,7 +242,11 @@ public class Realism : MonoBehaviour
             RenderSettings.fogColor = Color.Lerp(nightFog, dayFog, dayF);
             RenderSettings.reflectionIntensity = Mathf.Lerp(.25f, 1f, dayF);
             Shader.SetGlobalFloat("_VCNight", night);
-            if (WorldLoader.WaterMat) WorldLoader.WaterMat.SetFloat("_Night", Mathf.Clamp01(night * 1.1f));
+            if (WorldLoader.WaterMat)
+            {
+                WorldLoader.WaterMat.SetFloat("_Night", Mathf.Clamp01(night * 1.1f));
+                WorldLoader.WaterMat.SetVector("_SunDir", new Vector3(-sunDir.x, sunDir.y, sunDir.z));   // game axes
+            }
         }
         if (skyMat)
         {
