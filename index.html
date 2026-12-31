@@ -4338,6 +4338,17 @@ function stepAircraftWreck(c,dt){
   if(Math.hypot(c.vx,c.vz)>2&&Math.random()<dt*30)emit(c.x+(Math.random()-.5)*3,gnd,c.z+(Math.random()-.5)*3,(Math.random()-.5)*5,2,(Math.random()-.5)*5,.4,.15,.03,SPK,FIRE2,9,1)}
  c.x+=c.vx*dt;c.z+=c.vz*dt;c.y+=(c.vy||0)*dt;c.as=Math.hypot(c.vx,c.vz);c.pitch=-c.ap;c.roll=c.bank;c.age+=dt;
 }
+const TYRE=[.8,.8,.82],TYRE2=[.55,.55,.58],MIST=[.78,.82,.88];
+function tyreFx(c,dt,sn,cs,vf,vl){
+ const drift=Math.abs(vl)>3.2&&Math.abs(vf)>4,wet=(WX.wet||0)>.25&&Math.abs(vf)>9?WX.wet:0;
+ if(!drift&&!wet)return;if(Math.abs(c.x-camera.position.x)>80||Math.abs(c.z-camera.position.z)>80)return;
+ const back=c.t.wb*.5+.15,half=c.t.W*.42,R=()=>Math.random()-.5;
+ for(const s of[-1,1]){const x=c.x-sn*back+cs*half*s,z=c.z-cs*back-sn*half*s;
+  if(drift&&!wet&&Math.random()<dt*22)emit(x+R()*.2,c.y+.2,z+R()*.2,c.vx*.12+R()*1.6,.5+Math.random()*.7,c.vz*.12+R()*1.6,1+Math.random()*.7,.4,2.6,TYRE,TYRE2,-.2,.42);
+  if(wet){const k=Math.min(1,Math.abs(vf)/28)*wet;
+   if(Math.random()<dt*20*k)emit(x,c.y+.25,z,c.vx*.35+R()*1.5,.6+Math.random(),c.vz*.35+R()*1.5,.6,.35,1.9,MIST,MIST,.6,.3*k);
+   if(Math.random()<dt*24*k)emit(x,c.y+.15,z,c.vx*.4+R()*2.5,1.5+Math.random()*2,c.vz*.4+R()*2.5,.45,.06,.04,[.85,.9,.95],[.75,.82,.9],9,.7)}}
+}
 function touchdownFx(c,sink){const sn=Math.sin(c.h),cs=Math.cos(c.h);
  for(const s of[-1,1])for(let i=0;i<4+sink*3;i++)emit(c.x+cs*s*1.2,c.y-.85,c.z-sn*s*1.2,(Math.random()-.5)*2-c.vx*.1,.5+Math.random(),(Math.random()-.5)*2-c.vz*.1,.9,.4,1.8,[.85,.85,.85],[.6,.6,.62],-.2,.5)}
 function animateAircraft(c,ctlP,ctlR,dt){const v=c.v;if(!v)return;
@@ -4435,17 +4446,6 @@ function stepCar(c,dt){
  if(!c.dead&&water<=.1)tyreFx(c,dt,sn,cs,vf,vl);
  if(c.hp<40&&!c.dead&&Math.random()<dt*10*(1-c.hp/40)){emit(c.x+sn*1.8,c.y+1,c.z+cs*1.8,0,1.5,0,1.6,.4,1.8,SMK,SMK2,-.6,.6)}
  if(c.fire>0){c.fire-=dt;emit(c.x+(Math.random()-.5)*1.5,c.y+.8,c.z+(Math.random()-.5)*1.5,0,2+Math.random()*2,0,.6,.7,.2,FIRE,FIRE2,-1,.8);if(Math.random()<dt*8)emit(c.x,c.y+1.4,c.z,0,2,0,2,.8,2.5,SMK,SMK2,-.6,.5)}
-}
-const TYRE=[.8,.8,.82],TYRE2=[.55,.55,.58],MIST=[.78,.82,.88];
-function tyreFx(c,dt,sn,cs,vf,vl){
- const drift=Math.abs(vl)>3.2&&Math.abs(vf)>4,wet=(WX.wet||0)>.25&&Math.abs(vf)>9?WX.wet:0;
- if(!drift&&!wet)return;if(Math.abs(c.x-camera.position.x)>80||Math.abs(c.z-camera.position.z)>80)return;
- const back=c.t.wb*.5+.15,half=c.t.W*.42,R=()=>Math.random()-.5;
- for(const s of[-1,1]){const x=c.x-sn*back+cs*half*s,z=c.z-cs*back-sn*half*s;
-  if(drift&&!wet&&Math.random()<dt*22)emit(x+R()*.2,c.y+.2,z+R()*.2,c.vx*.12+R()*1.6,.5+Math.random()*.7,c.vz*.12+R()*1.6,1+Math.random()*.7,.4,2.6,TYRE,TYRE2,-.2,.42);
-  if(wet){const k=Math.min(1,Math.abs(vf)/28)*wet;
-   if(Math.random()<dt*20*k)emit(x,c.y+.25,z,c.vx*.35+R()*1.5,.6+Math.random(),c.vz*.35+R()*1.5,.6,.35,1.9,MIST,MIST,.6,.3*k);
-   if(Math.random()<dt*24*k)emit(x,c.y+.15,z,c.vx*.4+R()*2.5,1.5+Math.random()*2,c.vz*.4+R()*2.5,.45,.06,.04,[.85,.9,.95],[.75,.82,.9],9,.7)}}
 }
 function carImpact(c,imp){
  const dmg=(imp-2.5)*(c.mode==='player'?3:2.6);damageCar(c,dmg,'crash');
