@@ -178,15 +178,16 @@ const API={
  // sunset phase helpers (shared by sky() and clockRate())
  _phases(el){return{golden:sst(.34,.08,el)*sst(-.04,.06,el),sunset:Math.exp(-(((el-.005)/.075)**2)),after:sst(.02,-.03,el)*sst(-.2,-.08,el)}},
  // slow the clock while the sun is near the horizon so sunrises and sunsets last longer
- clockRate(){return 1-.45*Math.exp(-(((W.elev||0)/.13)**2))},
+ clockRate(){const e=W.elev||0;return W.evening?1-.7*Math.exp(-((e/.22)**2)):1-.45*Math.exp(-((e/.13)**2))}, // GOLDEN_HOUR_V1: a longer evening
  // called at the end of skyUpdate(): tint sky/sun/fog for clouds, rain, fog and the day's sunset
  sky(o){
-  if(!C)return;const{SK,skyU,sun,hemi,fog,renderer}=o,el=SK.sunDir.y;W.elev=el;
+  if(!C)return;const{SK,skyU,sun,hemi,fog,renderer}=o,el=SK.sunDir.y;W.elev=el;W.evening=SK.clock>=12;
   const evening=SK.clock>=12,key=W.day*2+(evening?1:0),P=PALETTES[Math.floor(hash(key*7+3)*PALETTES.length)];
   let k=.65+.7*hash(key*13+5);const fresh=W.sinceRain<160&&W.cloud<.7;if(fresh)k*=1.4;
   W.sunsetName=P.name;
   const ph=API._phases(el),cover=W.cloud,day=SK.day;
   const glow=k*(ph.golden*.32+ph.sunset*1.05+ph.after*.75)*(1-cover*.72);W.glow=glow;
+  if(skyU.golden)skyU.golden.value*=1-sst(.3,.9,cover)*.9; // GOLDEN_HOUR_V1: overcast hides the sun
   mix3(tA,P.A,P.B,ph.after*.55);mix3(tB,P.B,P.B,0);mix3(tL,GOLD,P.L,Math.min(1,ph.sunset+ph.after));
   if(skyU.duskA){skyU.duskA.value.setRGB(tA[0],tA[1],tA[2]);skyU.duskB.value.setRGB(tB[0],tB[1],tB[2]);skyU.cloudLit.value.setRGB(tL[0],tL[1],tL[2]);
    skyU.glow.value=glow;skyU.cover.value=cover;skyU.storm.value=W.storm}

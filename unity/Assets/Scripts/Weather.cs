@@ -50,7 +50,7 @@ public class Weather : MonoBehaviour
     public static Color DuskA = Palettes[0].A, DuskB = Palettes[0].B, CloudLit = Palettes[0].L;
     public static float GlowK = 1;   // the day's sunset strength (with the after-rain boost)
     // slows the clock while the sun is near the horizon so sunrises and sunsets last longer (GameState.Tick)
-    public static float ClockRate { get { float h = GameState.clock; float e = Mathf.Sin((h - 6f) / 12f * Mathf.PI) * .9f; return 1 - .45f * Mathf.Exp(-(e / .13f) * (e / .13f)); } }
+    public static float ClockRate { get { float h = GameState.clock; float e = Mathf.Sin((h - 6f) / 12f * Mathf.PI) * .9f; float w = h >= 12 ? .22f : .13f; return 1 - (h >= 12 ? .7f : .45f) * Mathf.Exp(-(e / w) * (e / w)); } }
     Mesh rainMesh; Material rainMat;
     AudioSource rainSrc, thunderSrc; AudioClip thunderClip;
 
