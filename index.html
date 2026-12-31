@@ -348,6 +348,7 @@ small{color:#b9cce0}
 <script src="js/supercar.js"></script>
 <script src="js/sport-suv.js"></script>
 <script src="js/suv-details-live.js?v=2"></script>
+<script src="js/car-kit.js?v=2"></script>
 <script src="js/punch-visual-fix.js?v=1"></script>
 <script src="js/one-hand-hit.js?v=1"></script>
 <script src="js/gun-animation.js?v=1"></script>
@@ -3132,8 +3133,8 @@ function paintMat(hex){
  if(!paintCache[hex]){
   const map=carPaintTex(hex);
   paintCache[hex]=new T.MeshPhysicalMaterial({
-   map,color:0xffffff,metalness:.32,roughness:.25,clearcoat:1,clearcoatRoughness:.11,
-   envMapIntensity:1.25,reflectivity:1
+   map,color:0xffffff,metalness:.32,roughness:.34,clearcoat:1,clearcoatRoughness:.025, // CAR_CLEARCOAT_V1: a sharp glossy coat over a softer base paint
+   envMapIntensity:1.5,reflectivity:1
   });
  }
  return paintCache[hex];
@@ -3604,11 +3605,12 @@ function makeCarVisual(tk,color){
  if(CAR_TYPES[tk].boat)return makeBoatVisual(tk,color);
  const t=CAR_TYPES[tk],gs=carGeos(tk),g=new T.Group(),ch=new T.Group();g.add(ch);
  const pm=paintMat(color);
- const sg=tk==='sports'&&window.VCSupercar?window.VCSupercar.geos(T,t):tk==='suv'&&window.VCSportSUV?window.VCSportSUV.geos(T,t):null; // faceted supercar (supercar.js) / low-poly SUV (sport-suv.js)
- const body=new T.Mesh(sg?sg.body:gs.body,pm),gh=new T.Mesh(sg?sg.gh:gs.gh,glassMat),trim=new T.Mesh(sg?sg.trim:gs.trim,trimMat),head=new T.Mesh(sg?sg.head:gs.head,headMat),tail=new T.Mesh(sg?sg.tail:gs.tail,tailOff),beam=new T.Group();
- for(const m of[body,gh,trim])m.castShadow=true;body.receiveShadow=true;ch.add(body,gh,trim,head,tail);
+ const sg=(window.VCCarKit&&window.VCCarKit.geos(T,t,tk))||(tk==='sports'&&window.VCSupercar?window.VCSupercar.geos(T,t):tk==='suv'&&window.VCSportSUV?window.VCSportSUV.geos(T,t):null); // every road car is kit-built (CAR_KIT_V1, car-kit.js); supercar.js / sport-suv.js are fallbacks
+ const kit=sg&&sg.kit;
+ const body=new T.Mesh(sg?sg.body:gs.body,pm),gh=new T.Mesh(sg?sg.gh:gs.gh,sg&&sg.glass||glassMat),trim=new T.Mesh(sg?sg.trim:gs.trim,trimMat),head=new T.Mesh(sg?sg.head:gs.head,headMat),tail=new T.Mesh(sg?sg.tail:gs.tail,tailOff),beam=new T.Group();
+ for(const m of[body,gh,trim])m.castShadow=true;if(kit)gh.renderOrder=1;body.receiveShadow=true;ch.add(body,gh,trim,head,tail);
  for(const side of[-1,1]){const cone=new T.Mesh(gs.beam,beamMat);cone.position.x=side*.72;beam.add(cone)}beam.visible=false;beam.position.y=.7;g.add(beam);
- const rev=[];if(!t.aircraft&&!t.boat)for(const side of[-1,1]){const r=new T.Mesh(revGeo,revOff);if(tk==='suv'&&sg)r.position.set(side*.46,.94,-t.L/2-.018);else if(sg)r.position.set(side*.32,.58,-t.L/2-.02);else r.position.set(side*(t.W/2-.72),.78,-t.L/2-.065);ch.add(r);rev.push(r)}
+ const rev=[];if(!t.aircraft&&!t.boat)for(const side of[-1,1]){const r=new T.Mesh(revGeo,revOff);if(kit)r.position.set(side*sg.rev[0],sg.rev[1],sg.rev[2]);else if(tk==='suv'&&sg)r.position.set(side*.46,.94,-t.L/2-.018);else if(sg)r.position.set(side*.32,.58,-t.L/2-.02);else r.position.set(side*(t.W/2-.72),.78,-t.L/2-.065);ch.add(r);rev.push(r)}
  let bar=null;
  if(tk==='police'||tk==='airportPolice'){const bg=new T.BoxGeometry(1.2,.14,.3),mr=new T.MeshBasicMaterial({color:0xff1010,toneMapped:false}),mb=new T.MeshBasicMaterial({color:0x1030ff,toneMapped:false});
   const a=new T.Mesh(bg,mr),b=new T.Mesh(bg,mb);a.scale.x=b.scale.x=.5;a.position.set(.32,t.gh[2][1]+.1,t.gh[2][0]-.4);b.position.set(-.32,t.gh[2][1]+.1,t.gh[2][0]-.4);ch.add(a,b);bar=[a,b];
@@ -3616,16 +3618,16 @@ function makeCarVisual(tk,color){
     const ck=new T.CanvasTexture(cv);ck.encoding=T.sRGBEncoding;const tv=document.createElement('canvas');tv.width=512;tv.height=64;const y=tv.getContext('2d');y.fillStyle='#1d3fa8';y.font='bold 44px Arial';y.textAlign='center';y.textBaseline='middle';y.fillText('AIRPORT POLICE',256,34);
     const tt=new T.CanvasTexture(tv);tt.encoding=T.sRGBEncoding;makeCarVisual.apMats={ck:new T.MeshStandardMaterial({map:ck,roughness:.45}),tt:new T.MeshBasicMaterial({map:tt,transparent:true,depthWrite:false})}}
    const M=makeCarVisual.apMats;for(const s of[-1,1]){const band=new T.Mesh(new T.PlaneGeometry(t.L*.92,.32),M.ck);band.position.set(s*(t.W/2+.012),.62,0);band.rotation.y=s*Math.PI/2;ch.add(band);
-    const tl=new T.Mesh(new T.PlaneGeometry(2.6,.32),M.tt);tl.position.set(s*(t.W/2+.016),.98,-.2);tl.rotation.y=s*Math.PI/2;ch.add(tl)}}
-  else{const sb=new T.BoxGeometry(t.W+.02,.6,t.L*.5);const stripe=new T.Mesh(sb,new T.MeshStandardMaterial({color:0x10151c,roughness:.45,metalness:.2}));stripe.position.set(0,.62,-.1);stripe.scale.set(.985,1,1);ch.add(stripe);
+    const tl=new T.Mesh(new T.PlaneGeometry(2.6,.32),M.tt);tl.position.set(s*(t.W/2+.016),kit?.72:.98,-.2);tl.rotation.y=s*Math.PI/2;ch.add(tl)}}
+  else if(!kit){const sb=new T.BoxGeometry(t.W+.02,.6,t.L*.5);const stripe=new T.Mesh(sb,new T.MeshStandardMaterial({color:0x10151c,roughness:.45,metalness:.2}));stripe.position.set(0,.62,-.1);stripe.scale.set(.985,1,1);ch.add(stripe);
   const d1=new T.Mesh(new T.BoxGeometry(t.W-.1,.22,t.L*.28),new T.MeshStandardMaterial({color:0x10151c,roughness:.45,metalness:.2}));d1.position.set(0,1.0,-.2);ch.add(d1)}}
  if(tk==='swat'){ // SWAT_AIR_V1: light bar, side lettering and a push bar
   const bg=new T.BoxGeometry(.6,.14,.3),a=new T.Mesh(bg,new T.MeshBasicMaterial({color:0xff1010,toneMapped:false})),b=new T.Mesh(bg,new T.MeshBasicMaterial({color:0x1030ff,toneMapped:false}));a.position.set(.34,2.24,.8);b.position.set(-.34,2.24,.8);ch.add(a,b);bar=[a,b];
   if(!makeCarVisual.swatMat){const tv=document.createElement('canvas');tv.width=256;tv.height=64;const y=tv.getContext('2d');y.fillStyle='#f4f6f8';y.font='bold 52px Arial';y.textAlign='center';y.textBaseline='middle';y.fillText('SWAT',128,34);const tt=new T.CanvasTexture(tv);tt.encoding=T.sRGBEncoding;makeCarVisual.swatMat=new T.MeshBasicMaterial({map:tt,transparent:true,depthWrite:false})}
-  for(const s of[-1,1]){const tl=new T.Mesh(new T.PlaneGeometry(2,.5),makeCarVisual.swatMat);tl.position.set(s*(t.W/2+.09),.9,-.6);tl.rotation.y=s*Math.PI/2;ch.add(tl)}
+  for(const s of[-1,1]){const tl=new T.Mesh(new T.PlaneGeometry(2,.5),makeCarVisual.swatMat);tl.position.set(s*(t.W/2+(kit?.02:.09)),.9,-.6);tl.rotation.y=s*Math.PI/2;ch.add(tl)}
   const pb=new T.Mesh(new T.BoxGeometry(t.W+.1,.4,.14),trimMat);pb.position.set(0,.62,t.L/2+.1);ch.add(pb)}
  if(tk==='taxi'){const s=new T.Mesh(new T.BoxGeometry(.7,.22,.3),new T.MeshStandardMaterial({color:0xfff2a0,emissive:0xffe066,emissiveIntensity:.95,roughness:.4}));s.position.set(0,t.gh[2][1]+.12,t.gh[2][0]-.4);ch.add(s)}
- const wheels=[],isLowPolySuv=tk==='suv'&&window.VCSportSUV&&window.VCSportSUV.wheelGeo,gm=tk==='rareCoupe'?lowPolyWheelGeo(t.wr):isLowPolySuv?window.VCSportSUV.wheelGeo(T,t.wr):wheelGeo(t.wr),wm=isLowPolySuv?suvWheelMat:wheelMat;
+ const wheels=[],isLowPolySuv=tk==='suv'&&window.VCSportSUV&&window.VCSportSUV.wheelGeo,CK=window.VCCarKit,gm=CK?CK.wheelGeo(T,t.wr,tk):isLowPolySuv?window.VCSportSUV.wheelGeo(T,t.wr):wheelGeo(t.wr),wm=CK?CK.wheelMat(T):isLowPolySuv?suvWheelMat:wheelMat;
  for(const sz of[1,-1])for(const sx of[1,-1]){const piv=new T.Group();piv.position.set(sx*(t.W/2-.2),t.wr,sz*t.wb/2);const w=new T.Mesh(gm,wm);w.castShadow=true;if(sx<0)w.rotation.y=Math.PI;piv.add(w);ch.add(piv);wheels.push({piv,w,front:sz>0})}
  if(tk==='rareCoupe'){
   const mat=(hex,rough=.55,metal=.08)=>new T.MeshStandardMaterial({color:hex,roughness:rough,metalness:metal,flatShading:true});
