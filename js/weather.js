@@ -63,14 +63,14 @@ void main(){float speed=16.+seed.w*8.;vec3 c=seed.xyz*box;
  vec3 fall=normalize(vec3(wind.x,-speed,wind.z));
  vec3 wp=cameraPosition+c;
  vec3 toCam=normalize(cameraPosition-wp);vec3 side=normalize(cross(fall,toCam));
- float len=.55+seed.w*.45,wid=.014+.008*seed.z;
+ float len=(.55+seed.w*.45)*(.8+rain*.55),wid=.013+.01*seed.z*seed.z;
  wp+=fall*(corner.y-.5)*len+side*(corner.x-.5)*wid*2.;
  float d=length(c);
  vA=step(seed.w,rain)*clamp(1.-d/(box.x*.55),0.,1.)*clamp(d*.6,0.,1.);
  vUv=corner;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
   fragmentShader:`uniform float night,flash;uniform vec3 tint;varying vec2 vUv;varying float vA;
 void main(){float edge=1.-abs(vUv.x-.5)*2.;float tail=smoothstep(0.,.45,vUv.y)*smoothstep(1.,.7,vUv.y);
- vec3 col=tint*mix(1.,.32,night)+vec3(.8,.85,1.)*flash;gl_FragColor=vec4(col,.5*edge*tail*vA);
+ vec3 col=tint*mix(1.,.38,night)+vec3(.8,.85,1.)*flash+vec3(.12)*edge*edge*(1.-night*.7);gl_FragColor=vec4(col,(.42+.3*flash)*edge*tail*vA);
  #include <tonemapping_fragment>
  #include <encodings_fragment>
 }`});
@@ -79,18 +79,23 @@ void main(){float edge=1.-abs(vUv.x-.5)*2.;float tail=smoothstep(0.,.45,vUv.y)*s
 
 // ---------- splashes: little rings that open on the ground around you ----------
 function makeSplash(N){
- const corner=new Float32Array(N*8),center=new Float32Array(N*12),born=new Float32Array(N*4).fill(-99),pos=new Float32Array(N*12),idx=new Uint32Array(N*6);
- for(let i=0;i<N;i++){for(let k=0;k<4;k++){corner[(i*4+k)*2]=k===1||k===2?1:0;corner[(i*4+k)*2+1]=k>=2?1:0}const o=i*4;idx.set([o,o+1,o+2,o,o+2,o+3],i*6)}
- const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('corner',new T.BufferAttribute(corner,2));
+ const corner=new Float32Array(N*16),crown=new Float32Array(N*8),center=new Float32Array(N*24),born=new Float32Array(N*8).fill(-99),pos=new Float32Array(N*24),idx=new Uint32Array(N*12);
+ for(let i=0;i<N;i++){for(let k=0;k<8;k++){const q=k&3;corner[(i*8+k)*2]=q===1||q===2?1:0;corner[(i*8+k)*2+1]=q>=2?1:0;crown[i*8+k]=k>>2}for(let h=0;h<2;h++){const o=i*8+h*4;idx.set([o,o+1,o+2,o,o+2,o+3],i*12+h*6)}}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('corner',new T.BufferAttribute(corner,2));g.setAttribute('crown',new T.BufferAttribute(crown,1));
  const cA=new T.BufferAttribute(center,3),bA=new T.BufferAttribute(born,1);cA.setUsage(T.DynamicDrawUsage);bA.setUsage(T.DynamicDrawUsage);g.setAttribute('center',cA);g.setAttribute('born',bA);g.setIndex(new T.BufferAttribute(idx,1));
  const u={time:{value:0},night:{value:0},life:{value:.42}};
- const m=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
-  vertexShader:`uniform float time,life;attribute vec2 corner;attribute vec3 center;attribute float born;varying vec2 vUv;varying float vAge;
-void main(){float age=(time-born)/life;vAge=age;float r=.06+.22*clamp(age,0.,1.);vec3 wp=center+vec3((corner.x-.5)*2.*r,0.,(corner.y-.5)*2.*r);
+ const m=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,fog:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+  vertexShader:`uniform float time,life;attribute vec2 corner;attribute float crown;attribute vec3 center;attribute float born;varying vec2 vUv;varying float vAge,vCrown;
+void main(){float age=(time-born)/life;vAge=age;vCrown=crown;float t=clamp(age,0.,1.),r=.06+.22*t;vec3 wp=center+vec3((corner.x-.5)*2.*r,0.,(corner.y-.5)*2.*r);
+ if(crown>.5){vec3 side=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]));wp=center+side*(corner.x-.5)*(.08+.2*t)+vec3(0.,corner.y*.2*(1.-.5*t),0.);}
  vUv=corner*2.-1.;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);if(age<0.||age>1.)gl_Position=vec4(2.,2.,2.,1.);}`,
-  fragmentShader:`uniform float night;varying vec2 vUv;varying float vAge;
-void main(){float d=length(vUv);float ring=smoothstep(.2,0.,abs(d-.78))+smoothstep(.35,0.,d)*(1.-vAge)*.6;
- gl_FragColor=vec4(vec3(.8,.85,.92)*mix(1.,.35,night),ring*(1.-vAge)*.5);
+  fragmentShader:`uniform float night;varying vec2 vUv;varying float vAge,vCrown;
+void main(){float a;
+ if(vCrown>.5){float h=vUv.y*.5+.5,t=clamp(vAge,0.,1.);a=0.;
+  for(int i=0;i<3;i++){float f=float(i)-1.,up=sin(t*3.14159)*(.85-.25*abs(f));a+=smoothstep(.2,.02,length(vec2(vUv.x-f*(.2+.65*t),(h-up)*1.6)));}
+  a*=(1.-t)*.75;}
+ else{float d=length(vUv);a=(smoothstep(.2,0.,abs(d-.78))+smoothstep(.35,0.,d)*(1.-vAge)*.6)*(1.-vAge)*.5;}
+ gl_FragColor=vec4(vec3(.8,.85,.92)*mix(1.,.38,night),a);
  #include <tonemapping_fragment>
  #include <encodings_fragment>
 }`});
@@ -162,9 +167,9 @@ const API={
   if(rain){rain.mesh.visible=shown>.02;rain.u.time.value=time;rain.u.rain.value=Math.min(1,shown*1.08);rain.u.wind.value.set(W.wind.x,0,W.wind.z);const dr=rain.u.drift.value;dr.x=(dr.x+W.wind.x*dt)%4600;dr.z=(dr.z+W.wind.z*dt)%4600;rain.u.night.value=night;rain.u.flash.value=G.lightning||0}
   if(splash){splash.mesh.visible=shown>.05;splash.u.time.value=time;splash.u.night.value=night;
    if(shown>.05){const cam=C.camera.position,n=Math.ceil(splash.N*shown*dt/.42*1.2);let changed=false;
-    for(let j=0;j<n;j++){const i=splash.next;splash.next=(splash.next+1)%splash.N;if(time-splash.born[i]<.42)continue;
+    for(let j=0;j<n;j++){const i=splash.next;splash.next=(splash.next+1)%splash.N;if(time-splash.born[i*8]<.42)continue;
      const a=Math.random()*Math.PI*2,r=2+Math.sqrt(Math.random())*20,x=cam.x+Math.sin(a)*r,z=cam.z+Math.cos(a)*r,y=C.heightAt(x,z);
-     if(y<C.WL+.05)continue;for(let q=0;q<4;q++){splash.center.set([x,y+.05,z],(i*4+q)*3);splash.born[i*4+q]=time+Math.random()*.1}changed=true}
+     if(y<C.WL+.05)continue;const b=time+Math.random()*.1;for(let q=0;q<8;q++){splash.center.set([x,y+.05,z],(i*8+q)*3);splash.born[i*8+q]=b}changed=true}
     if(changed){splash.cA.needsUpdate=true;splash.bA.needsUpdate=true}}}
   // lightning: storms strike every few seconds; thunder comes later (and quieter) the farther away it hits
   boltT-=dt;

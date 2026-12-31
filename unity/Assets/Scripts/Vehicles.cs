@@ -532,12 +532,41 @@ public class Vehicles : MonoBehaviour
         if (PlayerCar == null && Mathf.Sqrt((PX - s.x) * (PX - s.x) + (PZ - s.z) * (PZ - s.z)) < 7) GameState.HurtPlayer(40);
     }
 
+    // tyre smoke from both rear wheels when sliding, road spray behind fast cars in the wet
+    static readonly Color TYRE = new Color(.8f, .8f, .82f), TYRE2 = new Color(.55f, .55f, .58f), MIST = new Color(.78f, .82f, .88f),
+        DROP = new Color(.85f, .9f, .95f), DROP2 = new Color(.81f, .84f, .9f);
+    void TyreEffects(CarController c, float dt, float sn, float cs)
+    {
+        var s = c.sim;
+        if (!types.TryGetValue(c.tk, out var t) || t.boat || t.aircraft) return;
+        if (t.wb <= 0) return;
+        float speed = Mathf.Abs(s.vf), wet = Weather.Wet > .25f && speed > 9 ? Weather.Wet : 0;
+        bool drift = Mathf.Abs(s.vl) > 3.2f && speed > 4;
+        if (!drift && wet <= 0) return;
+        var cam = Camera.main;
+        if (!cam || Mathf.Abs(-s.x - cam.transform.position.x) > 80 || Mathf.Abs(s.z - cam.transform.position.z) > 80) return;
+        float back = t.wb * .5f + .15f, half = t.W * .42f;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = s.x - sn * back + cs * half * side, z = s.z - cs * back - sn * half * side;
+            if (drift && wet <= 0 && UnityEngine.Random.value < dt * 22)
+                FX.Emit(x, s.y + .2f, z, s.vx * .12f + UnityEngine.Random.value - .5f, .5f + UnityEngine.Random.value * .7f, s.vz * .12f + UnityEngine.Random.value - .5f, 1 + UnityEngine.Random.value * .7f, .4f, 2.6f, TYRE, TYRE2, -.2f, .42f);
+            if (wet <= 0) continue;
+            float k = Mathf.Min(1, speed / 28) * wet;
+            if (UnityEngine.Random.value < dt * 20 * k)
+                FX.Emit(x, s.y + .25f, z, s.vx * .35f + UnityEngine.Random.value - .5f, .6f + UnityEngine.Random.value, s.vz * .35f + UnityEngine.Random.value - .5f, .6f, .35f, 1.9f, MIST, MIST, .6f, .3f * k);
+            if (UnityEngine.Random.value < dt * 24 * k)
+                FX.Emit(x, s.y + .15f, z, s.vx * .4f + (UnityEngine.Random.value - .5f) * 2.5f, 1.5f + UnityEngine.Random.value * 2, s.vz * .4f + (UnityEngine.Random.value - .5f) * 2.5f, .45f, .06f, .04f, DROP, DROP2, 9, .7f);
+        }
+    }
+
     // engine smoke below 40 HP, flames while a wreck burns, flashing lights on police cars that are on a call
     void CarEffects(CarController c, float dt)
     {
         var s = c.sim; float sn = Mathf.Sin(s.h), cs = Mathf.Cos(s.h);
         if (c.hp < 40 && !c.dead && UnityEngine.Random.value < dt * 10 * (1 - c.hp / 40))
             FX.Emit(s.x + sn * 1.8f, s.y + 1, s.z + cs * 1.8f, 0, 1.5f, 0, 1.6f, .4f, 1.8f, FX.SMK, FX.SMK2, -.6f, .6f);
+        if (!c.dead) TyreEffects(c, dt, sn, cs);
         if (c.fire > 0)
         {
             c.fire -= dt;

@@ -358,7 +358,7 @@ small{color:#b9cce0}
 <script src="js/grass.js?v=5"></script>
 <script src="js/radio-songs.js?v=1"></script>
 <script src="js/phone-handset.js?v=1"></script>
-<script src="js/weather.js?v=1"></script>
+<script src="js/weather.js?v=2"></script>
 <script>// VC_FULL_MAP_ZOOM_4X_V1
 (()=>{'use strict';
 if(!window.THREE){document.querySelector('.card').innerHTML='<h2>Could not load 3D engine</h2><p>Check your internet connection and reload.</p>';return;}
@@ -2985,23 +2985,59 @@ async function buildWorldStaged(after){const steps=worldSteps().concat(after),to
 
 
 // ================= PARTICLES =================
-const PN=900;
-const pU={vh:{value:innerHeight}};
+// PARTICLES_V2: one draw call, five looks picked from each emit()'s colours and gravity, so every caller keeps working:
+// 0 smoke/dust/steam puffs (ragged, turning, lit from above), 1 sparks (glowing streaks that bounce), 2 fire (glowing
+// flickering tongues), 3 water and glass drops (stretched, glinting), 4 solid chips (paint, blood).
+const PN=1600;
+const pNoise=(()=>{const N=64,d=new Uint8Array(N*N*4),lat=[];for(let i=0;i<256;i++)lat.push(Math.random());
+ const v=(x,y,c)=>{const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy),h=(a,b)=>lat[((a%c)*17+(b%c)*31)&255];return lerp(lerp(h(ix,iy),h(ix+1,iy),sx),lerp(h(ix,iy+1),h(ix+1,iy+1),sx),sy)};
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){const n=v(x/N*5,y/N*5,5)*.6+v(x/N*11,y/N*11,11)*.28+v(x/N*23,y/N*23,23)*.12,i=(y*N+x)*4;d[i]=d[i+1]=d[i+2]=n*255;d[i+3]=255}
+ const t=new T.DataTexture(d,N,N,T.RGBAFormat);t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=t.minFilter=T.LinearFilter;t.needsUpdate=true;return t})();
+const pU={vh:{value:innerHeight},night:{value:0},noise:{value:pNoise}};
 const pGeo=new T.BufferGeometry();
-const pPos=new Float32Array(PN*3),pSize=new Float32Array(PN),pAlpha=new Float32Array(PN),pCol=new Float32Array(PN*3);
-pGeo.setAttribute('position',new T.BufferAttribute(pPos,3));pGeo.setAttribute('size',new T.BufferAttribute(pSize,1));pGeo.setAttribute('alpha',new T.BufferAttribute(pAlpha,1));pGeo.setAttribute('pcol',new T.BufferAttribute(pCol,3));
+const pPos=new Float32Array(PN*3),pSize=new Float32Array(PN),pAlpha=new Float32Array(PN),pCol=new Float32Array(PN*3),pVel=new Float32Array(PN*3),pLook=new Float32Array(PN*3); // look: kind, seed, age 0..1
+for(const [n,a,k] of[['position',pPos,3],['size',pSize,1],['alpha',pAlpha,1],['pcol',pCol,3],['pvel',pVel,3],['look',pLook,3]])pGeo.setAttribute(n,new T.BufferAttribute(a,k).setUsage(T.DynamicDrawUsage));
 const pMat=new T.ShaderMaterial({uniforms:pU,transparent:true,depthWrite:false,
- vertexShader:`attribute float size;attribute float alpha;attribute vec3 pcol;varying float vA;varying vec3 vC;uniform float vh;void main(){vA=alpha;vC=pcol;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*vh*.5*projectionMatrix[1][1]/max(-mv.z,.1),256.);gl_Position=projectionMatrix*mv;}`,
- fragmentShader:`varying float vA;varying vec3 vC;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vC,smoothstep(.5,.15,d)*vA);}`});
+ blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor, // premultiplied: alpha 0 = pure glow
+ vertexShader:`attribute float size;attribute float alpha;attribute vec3 pcol;attribute vec3 pvel;attribute vec3 look;uniform float vh;
+varying float vA;varying vec3 vC;varying vec3 vL;varying vec2 vDir;varying vec2 vShape;
+void main(){vA=alpha;vC=pcol;vL=look;vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;
+ float px=size*vh*.5*projectionMatrix[1][1]/max(-mv.z,.1),len=0.;vDir=vec2(1.,0.);
+ if(look.x==1.||look.x==3.){vec4 b=projectionMatrix*(mv-vec4(mat3(viewMatrix)*pvel*(look.x==1.?.045:.025),0.));
+  vec2 d=(gl_Position.xy/max(gl_Position.w,.1)-b.xy/max(b.w,.1))*.5*vec2(vh*projectionMatrix[1][1]/projectionMatrix[0][0],vh);
+  len=min(length(d),b.w>.1?120.:0.);if(len>.5)vDir=d/length(d);}
+ float total=min(max(px,look.x==1.?2.:1.)+len,256.);vShape=vec2(total,max(total-len,1.));gl_PointSize=alpha>0.?total:0.;}`,
+ fragmentShader:`uniform float night;uniform sampler2D noise;varying float vA;varying vec3 vC;varying vec3 vL;varying vec2 vDir;varying vec2 vShape;
+void main(){vec2 p=gl_PointCoord-.5;p.y=-p.y;float k=vL.x,seed=vL.y,age=vL.z,a;vec3 col=vC;
+ if(k==1.||k==3.){vec2 q=p*vShape.x;float along=dot(q,vDir),across=dot(q,vec2(-vDir.y,vDir.x)),half_=(vShape.x-vShape.y)*.5,r=vShape.y*.5;
+  float d=length(vec2(max(abs(along)-half_,0.),across))/max(r,.5),head=clamp(along/max(vShape.x,1.)+.5,0.,1.);
+  if(k==1.){a=smoothstep(1.,.1,d)*vA*(.25+.75*head);gl_FragColor=vec4((col+vec3(1.,.9,.7)*smoothstep(.6,0.,d)*(1.-age))*a*1.8,a*.15);return;}
+  a=smoothstep(1.,.45,d)*vA*(.55+.45*head);col=col*mix(1.,.4,night)+smoothstep(.55,0.,d)*.18*(1.-night*.6);}
+ else if(k==4.){vec2 q=mat2(cos(seed*40.+age*14.),-sin(seed*40.+age*14.),sin(seed*40.+age*14.),cos(seed*40.+age*14.))*p;
+  a=step(max(abs(q.x),abs(q.y)*(1.3+seed)),.34)*vA;col*=(.75+.5*step(0.,q.y))*mix(1.,.45,night);}
+ else{float t=seed*6.28+age*(seed-.5)*3.,c=cos(t),s=sin(t);vec2 q=mat2(c,-s,s,c)*p;
+  float n=texture2D(noise,q*(k==2.?1.1:.75)+vec2(seed*7.,seed*3.-(k==2.?age*.9:age*.25))).r;
+  float d=length(p)*2.+(n-.5)*(k==2.?1.5:1.1+age*.6);a=smoothstep(1.,k==2.?.15:.25,d)*vA*smoothstep(.5,.38,length(p));
+  if(k==2.){col=mix(col,vec3(1.,.95,.7),smoothstep(.7,0.,d)*(1.-age));gl_FragColor=vec4(col*a*(1.15+n*.5),a*(.25+.5*age));return;}
+  col*=(.82+.36*n+p.y*.4)*mix(1.,.42,night);a*=.75+.5*n;a=min(a,1.);}
+ gl_FragColor=vec4(col*a,a);}`});
 const pPts=new T.Points(pGeo,pMat);pPts.frustumCulled=false;scene.add(pPts);
-const P={life:new Float32Array(PN),max:new Float32Array(PN),vx:new Float32Array(PN),vy:new Float32Array(PN),vz:new Float32Array(PN),s0:new Float32Array(PN),s1:new Float32Array(PN),g:new Float32Array(PN),a:new Float32Array(PN),c0:new Float32Array(PN*3),c1:new Float32Array(PN*3),n:0};
+const P={life:new Float32Array(PN),max:new Float32Array(PN),vx:new Float32Array(PN),vy:new Float32Array(PN),vz:new Float32Array(PN),s0:new Float32Array(PN),s1:new Float32Array(PN),g:new Float32Array(PN),a:new Float32Array(PN),c0:new Float32Array(PN*3),c1:new Float32Array(PN*3),floor:new Float32Array(PN),n:0};
 function emit(x,y,z,vx,vy,vz,life,s0,s1,c0,c1,grav=0,a=1){const i=P.n;P.n=(P.n+1)%PN;pPos[i*3]=x;pPos[i*3+1]=y;pPos[i*3+2]=z;P.vx[i]=vx;P.vy[i]=vy;P.vz[i]=vz;P.life[i]=life;P.max[i]=life;P.s0[i]=s0;P.s1[i]=s1;P.g[i]=grav;P.a[i]=a;
- P.c0[i*3]=c0[0];P.c0[i*3+1]=c0[1];P.c0[i*3+2]=c0[2];P.c1[i*3]=c1[0];P.c1[i*3+1]=c1[1];P.c1[i*3+2]=c1[2]}
-function updateParticles(dt){for(let i=0;i<PN;i++){if(P.life[i]<=0){pAlpha[i]=0;pSize[i]=0;continue}P.life[i]-=dt;const k=1-P.life[i]/P.max[i];
+ P.c0[i*3]=c0[0];P.c0[i*3+1]=c0[1];P.c0[i*3+2]=c0[2];P.c1[i*3]=c1[0];P.c1[i*3+1]=c1[1];P.c1[i*3+2]=c1[2];
+ const r=c0[0],g=c0[1],b=c0[2];
+ const k=c0===c1&&grav>=5?4:grav>1.5&&r>.8&&g>.8&&b>.8?3:r>.95&&g>.8&&b<.65?1:r>.9&&g>.6&&b<.4?2:grav>=5?4:0;
+ pLook[i*3]=k;pLook[i*3+1]=Math.random();
+ let fl=-1e9;if(k===1||k===4){const h=heightAt(x,z);if(y>h-.1&&y<h+6)fl=h+.03}P.floor[i]=fl} // sparks and chips bounce
+function updateParticles(dt){pU.night.value=SK.night||0;for(let i=0;i<PN;i++){if(P.life[i]<=0){pAlpha[i]=0;pSize[i]=0;continue}P.life[i]-=dt;const k=Math.min(1,1-P.life[i]/P.max[i]),kind=pLook[i*3];
   pPos[i*3]+=P.vx[i]*dt;pPos[i*3+1]+=P.vy[i]*dt;pPos[i*3+2]+=P.vz[i]*dt;P.vy[i]-=P.g[i]*dt;P.vx[i]*=1-.8*dt;P.vz[i]*=1-.8*dt;
-  pSize[i]=lerp(P.s0[i],P.s1[i],k);pAlpha[i]=P.a[i]*(1-k)*Math.min(1,k*8+.2);
+  if(pPos[i*3+1]<P.floor[i]&&P.vy[i]<0){pPos[i*3+1]=P.floor[i];P.vy[i]*=-.38;P.vx[i]*=.65;P.vz[i]*=.65}
+  pVel[i*3]=P.vx[i];pVel[i*3+1]=P.vy[i];pVel[i*3+2]=P.vz[i];pLook[i*3+2]=k;
+  // puffs swell quickly then slow down; they are ragged, so they are drawn a little larger than a plain disc
+  pSize[i]=lerp(P.s0[i],P.s1[i],kind===0?1-(1-k)*(1-k):k)*(kind===0?1.25:kind===2?1.2:1);
+  pAlpha[i]=P.a[i]*(kind===1||kind===4?Math.min(1,(1-k)*2.5):(1-k)*Math.min(1,k*8+.2));
   for(let c=0;c<3;c++)pCol[i*3+c]=lerp(P.c0[i*3+c],P.c1[i*3+c],k)}
- pGeo.attributes.position.needsUpdate=pGeo.attributes.size.needsUpdate=pGeo.attributes.alpha.needsUpdate=pGeo.attributes.pcol.needsUpdate=true}
+ for(const n of['position','size','alpha','pcol','pvel','look'])pGeo.attributes[n].needsUpdate=true}
 const SMK=[.35,.35,.37],SMK2=[.12,.12,.13],FIRE=[1,.75,.2],FIRE2=[.9,.15,.05],SPK=[1,.9,.5],DUST=[.75,.7,.6];
 function explosion(x,y,z,power=1){for(let i=0;i<40*power;i++){const a=mrand()*TAU,u=mrand()*2-1,s=Math.sqrt(1-u*u),sp=4+mrand()*8*power;emit(x,y+1,z,Math.cos(a)*s*sp,u*sp*.8+3,Math.sin(a)*s*sp,.7+mrand()*.7,1.5,3.5*power,FIRE,FIRE2,-2,.9)}
  for(let i=0;i<30;i++)emit(x+mrand()*2-1,y+1,z+mrand()*2-1,mrand()*4-2,3+mrand()*5,mrand()*4-2,2+mrand()*2,2,6,SMK,SMK2,-1.5,.7);
@@ -4396,9 +4432,20 @@ function stepCar(c,dt){
  // world bounds
  c.x=clamp(c.x,-WS+150,WS-150);c.z=clamp(c.z,-WS+150,WS-150);
  // tire smoke / drift
- if(!c.dead&&Math.abs(vl)>3.2&&Math.abs(vf)>4&&Math.random()<dt*28&&water<=.1){emit(c.x-sn*1.4,c.y+.2,c.z-cs*1.4,(Math.random()-.5)*1.5,.6,(Math.random()-.5)*1.5,1.1,.5,2,DUST,DUST,-.2,.5)}
+ if(!c.dead&&water<=.1)tyreFx(c,dt,sn,cs,vf,vl);
  if(c.hp<40&&!c.dead&&Math.random()<dt*10*(1-c.hp/40)){emit(c.x+sn*1.8,c.y+1,c.z+cs*1.8,0,1.5,0,1.6,.4,1.8,SMK,SMK2,-.6,.6)}
  if(c.fire>0){c.fire-=dt;emit(c.x+(Math.random()-.5)*1.5,c.y+.8,c.z+(Math.random()-.5)*1.5,0,2+Math.random()*2,0,.6,.7,.2,FIRE,FIRE2,-1,.8);if(Math.random()<dt*8)emit(c.x,c.y+1.4,c.z,0,2,0,2,.8,2.5,SMK,SMK2,-.6,.5)}
+}
+const TYRE=[.8,.8,.82],TYRE2=[.55,.55,.58],MIST=[.78,.82,.88];
+function tyreFx(c,dt,sn,cs,vf,vl){
+ const drift=Math.abs(vl)>3.2&&Math.abs(vf)>4,wet=(WX.wet||0)>.25&&Math.abs(vf)>9?WX.wet:0;
+ if(!drift&&!wet)return;if(Math.abs(c.x-camera.position.x)>80||Math.abs(c.z-camera.position.z)>80)return;
+ const back=c.t.wb*.5+.15,half=c.t.W*.42,R=()=>Math.random()-.5;
+ for(const s of[-1,1]){const x=c.x-sn*back+cs*half*s,z=c.z-cs*back-sn*half*s;
+  if(drift&&!wet&&Math.random()<dt*22)emit(x+R()*.2,c.y+.2,z+R()*.2,c.vx*.12+R()*1.6,.5+Math.random()*.7,c.vz*.12+R()*1.6,1+Math.random()*.7,.4,2.6,TYRE,TYRE2,-.2,.42);
+  if(wet){const k=Math.min(1,Math.abs(vf)/28)*wet;
+   if(Math.random()<dt*20*k)emit(x,c.y+.25,z,c.vx*.35+R()*1.5,.6+Math.random(),c.vz*.35+R()*1.5,.6,.35,1.9,MIST,MIST,.6,.3*k);
+   if(Math.random()<dt*24*k)emit(x,c.y+.15,z,c.vx*.4+R()*2.5,1.5+Math.random()*2,c.vz*.4+R()*2.5,.45,.06,.04,[.85,.9,.95],[.75,.82,.9],9,.7)}}
 }
 function carImpact(c,imp){
  const dmg=(imp-2.5)*(c.mode==='player'?3:2.6);damageCar(c,dmg,'crash');

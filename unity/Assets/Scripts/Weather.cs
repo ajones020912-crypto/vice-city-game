@@ -181,6 +181,24 @@ public class Weather : MonoBehaviour
         {
             Shader.SetGlobalVector("_VCRainBox", new Vector4(36, 22, 36, 0));
             Graphics.DrawMesh(rainMesh, Matrix4x4.identity, rainMat, 0, null, 0, null, false, false);
+            Splashes(cam, rainShown, dt);
+        }
+    }
+
+    // drops bouncing off the ground (and roofs) around the camera
+    static readonly Color SPLASH = new Color(.85f, .88f, .94f), SPLASH2 = new Color(.81f, .84f, .9f);
+    float splashDue;
+    void Splashes(Camera cam, float rain, float dt)
+    {
+        splashDue += Mathf.Min(dt, .05f) * 120 * rain;
+        while (splashDue >= 1)
+        {
+            splashDue -= 1;
+            float ang = Random.value * Mathf.PI * 2, r = 2 + Mathf.Sqrt(Random.value) * 16;
+            var from = cam.transform.position + new Vector3(Mathf.Sin(ang) * r, 8, Mathf.Cos(ang) * r);
+            if (!Physics.Raycast(from, Vector3.down, out var hit, 40, ~0, QueryTriggerInteraction.Ignore)) continue;
+            for (int i = 0; i < 2; i++)
+                FX.Emit(-hit.point.x, hit.point.y + .05f, hit.point.z, Random.value - .5f, .7f + Random.value * .8f, Random.value - .5f, .22f, .05f, .03f, SPLASH, SPLASH2, 8, .65f);
         }
     }
 
