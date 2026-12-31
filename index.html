@@ -6123,10 +6123,10 @@ function updateHUD(dt){hudT-=dt;
 // ================= INPUT HANDLING =================
 function pauseGame(on){if(G.state==='play'&&on){G.state='paused';mouseDown=false;for(const k in keys)keys[k]=false;$('#pause').style.display='block';$('#pQual').textContent='Quality: '+['Low','Medium','High','Ultra'][G.quality];if(mouseLocked)document.exitPointerLock?.()}else if(G.state==='paused'&&!on){G.state='play';$('#pause').style.display='none';requestGameMouseLock()}refreshMousePrompt()}
 
-// ULTRA_DYNRES_V1: Ultra drops render resolution when the GPU can't hold the frame cap, so the camera stays responsive
+// ULTRA_DYNRES_V1 + DYNRES_ALL_V1: every quality drops render resolution when the GPU can't hold the frame cap
 const ultraRes={max:1,cur:1,avg:33,t:0};
 function ultraAdapt(ms){
- if(G.quality<3||G.state!=='play'){ultraRes.avg=33;ultraRes.t=0;return}
+ if(G.state!=='play'){ultraRes.avg=33;ultraRes.t=0;return}
  ultraRes.avg+=(Math.min(ms,120)-ultraRes.avg)*.08;ultraRes.t+=ms;
  if(ultraRes.t<1500)return;
  let n=ultraRes.cur;
@@ -6134,7 +6134,7 @@ function ultraAdapt(ms){
  else if(ultraRes.avg<FRAME_MS*1.05&&n<ultraRes.max)n=Math.min(ultraRes.max,n+.1);
  if(n!==ultraRes.cur){ultraRes.cur=n;renderer.setPixelRatio(n);renderer.setSize(innerWidth,innerHeight);pU.vh.value=innerHeight*n;resizePost();ultraRes.t=-1000}else ultraRes.t=0;
 }
-function setQuality(q){G.quality=q;let pr=[.75,1,Math.min(devicePixelRatio,1.5),Math.min(devicePixelRatio,1.5)][q];if(q===3){ultraRes.max=ultraRes.cur=pr;ultraRes.avg=33;ultraRes.t=0}renderer.setPixelRatio(pr);renderer.setSize(innerWidth,innerHeight);pU.vh.value=innerHeight*pr;
+function setQuality(q){G.quality=q;let pr=[.75,1,Math.min(devicePixelRatio,1.5),Math.min(devicePixelRatio,1.5)][q];ultraRes.max=ultraRes.cur=pr;ultraRes.avg=33;ultraRes.t=0;renderer.setPixelRatio(pr);renderer.setSize(innerWidth,innerHeight);pU.vh.value=innerHeight*pr;
  sun.castShadow=q>0;sun.shadow.mapSize.set([512,1024,2048,4096][q],[512,1024,2048,4096][q]);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}renderer.shadowMap.needsUpdate=true;scene.fog.far=[900,1200,1600,2000][q];resizePost();setUltraReflections(q>=3);setUltraCarLights(q>=3)}
 function nearestDoor(){if(pl.inside||pl.car)return null;let b=null,bd=3.6;for(const d of doors){const q=Math.hypot(d.x-pl.x,d.z-pl.z);if(q<bd){bd=q;b=d}}return b}
 function onKey(k,e){
@@ -6317,6 +6317,15 @@ function updateSpeedo(c){const t=c.t,km=Math.max(0,Math.round(c.speed*3.6)),mph=
  if(L.hp!==hp){L.hp=hp;const e=$('#spHp');e.style.width=hp+'%';e.classList.toggle('low',hp<30)}}
 // Frame cap: the game updates and draws at most 30 times a second, on a fixed schedule so 60/120/144 Hz screens all get a steady 30.
 const FPS_CAP=30,FRAME_MS=1000/FPS_CAP;let nextFrameAt=0;
+// IDLE_SAVE_V1: behind the pause and shop menus the city stands still, so redraw it once a second (or at once if the
+// camera, quality or window size changes) instead of 30 times a second. Multiplayer keeps drawing: others still move.
+let idleKey='',idleDrawnAt=0;
+function skipIdleDraw(now){
+ if(mpActive||(G.state!=='paused'&&G.state!=='shop')){idleKey='';return false}
+ const c=camera,el=renderer.domElement,k=[G.quality,el.width,el.height,innerWidth,innerHeight,...c.position.toArray(),...c.quaternion.toArray(),c.fov].join();
+ if(k===idleKey&&now-idleDrawnAt<1000)return true;
+ idleKey=k;idleDrawnAt=now;return false;
+}
 function frame(now){requestAnimationFrame(frame);if(now<nextFrameAt-1.5)return;nextFrameAt=Math.max(nextFrameAt+FRAME_MS,now);const rdt=Math.min((now-last)/1000,.05);ultraAdapt(now-last);last=now;G.rdt=rdt;
  const dt=rdt*((pl.focusT>0&&G.state==='play')?.45:G.state==='dead'?.35:1);updateFx(rdt);
  try{
@@ -6326,9 +6335,11 @@ function frame(now){requestAnimationFrame(frame);if(now<nextFrameAt-1.5)return;n
   if(G.flash>0){G.flash-=dt}}
  else if(G.state==='intro'){try{G.introTick(rdt)}catch(e){console.error('intro',e);G.endIntro&&G.endIntro()}}
  else if(G.state==='menu'){G.time+=dt;G.clock=(G.clock+dt*.02)%24;const a=G.time*.08;camera.position.set(Math.sin(a)*70,28,40+Math.cos(a)*70);camera.lookAt(0,10,0);updateParticles(dt)}
+ if(!skipIdleDraw(now)){
  envLighting(G.state==='paused'||G.state==='shop'?0:dt);
  G.grass?.update(camera,G.time,G.quality,!!pl.inside,1,pl.car?null:[pl.x,pl.y||0,pl.z,1.1],pl.car?[pl.car.x,pl.car.y||0,pl.car.z,pl.car.t&&pl.car.t.W?pl.car.t.W*1.4:3]:null); // GRASS_V1
- renderFrame();mpTick(rdt);
+ renderFrame();}
+ mpTick(rdt);
  }catch(e){if(!G.err){G.err=e;console.error('frame error',e);G.state='paused';document.exitPointerLock?.();const b=document.createElement('div');b.style.cssText='position:fixed;inset:20% 10%;z-index:99999;background:#101827;color:white;padding:28px;border:2px solid #ff6070;border-radius:12px';b.textContent='The game encountered an error: '+String(e.message||e)+'. Reload to return to your last save.';const btn=document.createElement('button');btn.textContent='Reload game';btn.onclick=()=>location.reload();b.appendChild(btn);document.body.appendChild(b)}}}
 // ================= EXTENDED SYSTEMS =================
 // helpers
