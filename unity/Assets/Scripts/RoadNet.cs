@@ -12,15 +12,6 @@ public static class RoadNet
     {
         public string o, type; public float c, a, b, w; public bool sig; public Cross[] cross;
         [NonSerialized] public float hw; [NonSerialized] public int id; [NonSerialized] public bool h;
-        // HWY_LIFT_V1: set on a highway that rides an expressway between lo and hi (liftY in index.html)
-        public float lo, hi, rise, approach;
-        public bool Lifted => approach > 0;
-        public float LiftY(float p)
-        {
-            if (!Lifted) return 0;
-            float t = Mathf.Clamp01(Mathf.Min(p - lo, hi - p) / approach);
-            return .066f + rise * t * t * (3 - 2 * t);
-        }
     }
     [Serializable] public class Node
     {
