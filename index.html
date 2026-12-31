@@ -4912,6 +4912,9 @@ class Ped{
    const L=Math.hypot(dx,dz)||1;sp=this.speed;this.vx=dx/L*sp;this.vz=dz/L*sp;this.dir=Math.atan2(dx,dz);
    // avoid cars about to hit us
    for(const c of cars){if(c.speed<2||Math.abs((c.y||0)-(this.y||0))>4)continue;const rx=this.x-c.x,rz=this.z-c.z;if(rx*rx+rz*rz<64){const f=rx*c.vx+rz*c.vz;if(f>0&&Math.hypot(rx,rz)<7){this.flee(c.x,c.z,3);break}}}}
+  else if(this.state==='hail'){/* TAXI_FARES_V1: walk to the kerb, wait, then step to the taxi door */let dx=this.tx-this.x,dz=this.tz-this.z;const l=Math.hypot(dx,dz);this.t-=dt;
+   if(l>.4){sp=Math.max(1.6,this.speed);this.vx=dx/l*sp;this.vz=dz/l*sp;this.dir=Math.atan2(dx,dz)}else{this.vx=this.vz=0;this.dir=Math.atan2(this.fx-this.x,this.fz-this.z)}
+   if(this.t<0){this.state='walk';this.pick()}}
   else if(this.state==='chase'){sp=this.copUpdate(dt);aim=this.aimNow}
   else if(this.state==='gang'){sp=this.gangUpdate(dt);aim=this.aimNow}
   else if(this.state==='fight'){sp=this.fightUpdate(dt)}
@@ -5017,7 +5020,7 @@ function extendRoute(c){
  const ai=c.ai;let guard=0;
  while(ai.route.length<5&&guard++<8){const rs=ai.rs,r=rs.road,dir=rs.dir,cr=nextCross(r,dir,rs.s);
   const endS=cr?cr.p-dir*(cr.other.hw+3):(dir>0?r.b:r.a)-dir*10;let s=rs.s;
-  while((endS-s)*dir>13.5){s+=dir*13;const p=lanePt(r,dir,rs.lane,s);ai.route.push({x:p[0],z:p[1]})}
+  while((endS-s)*dir>13.5){s+=dir*13;const p=lanePt(r,dir,rs.lane,s);ai.route.push({x:p[0],z:p[1],rd:r,dir,lane:rs.lane})}
   const pe=lanePt(r,dir,rs.lane,endS);
   if(!cr){ // dead end: hairpin back onto the opposite lane
    const end=dir>0?r.b:r.a;ai.route.push({x:pe[0],z:pe[1],slow:true});
@@ -5070,6 +5073,50 @@ function spawnCopCar(tk='police'){
   const h=r.o==='h'?(dir>0?Math.PI/2:-Math.PI/2):(dir>0?0:Math.PI),car=spawnCar(tk,pos[0],pos[1],h,'cop');car.occ='cop';car.cops=tk==='swat'?4:2;car.keep=false;
   car.ai={rs:{road:r,dir,lane,s:p},route:[],vmax:30,path:null,rev:0,stuck:0,tPlan:0,cop:true};car.vx=Math.sin(h)*15;car.vz=Math.cos(h)*15;extendRoute(car);return car}
  return null}
+// LANE_CHANGE_V1: on the two-lane highways traffic overtakes slower cars (and now and then just swaps lanes) when the
+// other lane is clear, well before any junction. rt.rd/dir/lane (set in extendRoute) say which lane the car is on now.
+const alongOf=(r,x,z)=>r.o==='h'?x:z,latOf=(r,x,z)=>r.o==='h'?z:x;
+function roomAhead(r,dir,s){const cr=nextCross(r,dir,s);return((cr?cr.p:(dir>0?r.b:r.a))-s)*dir}
+function laneThink(c,dt){const ai=c.ai;ai.lcT=(ai.lcT??Math.random())-dt;if(ai.lcT>0)return;ai.lcT=.5;
+ const rt=ai.route[0];if(!rt||!rt.rd||rt.rd.type!=='hwy'||ai.fare&&ai.fare.phase!=='ride'||c.speed<5)return;
+ const r=rt.rd,dir=rt.dir,s=alongOf(r,c.x,c.z),lead=14+c.speed*.5;if(roomAhead(r,dir,s)<lead+55)return;
+ if(Math.abs(wrapA(c.h-(r.o==='h'?dir*Math.PI/2:dir>0?0:Math.PI)))>.2)return;
+ const lane=rt.lane?0:1,mine=laneLat(r,dir,rt.lane),other=laneLat(r,dir,lane),v=(r.o==='h'?c.vx:c.vz)*dir;let want=Math.random()<.04;
+ for(const o of cars){if(o===c)continue;const al=(alongOf(r,o.x,o.z)-s)*dir;if(al<-60||al>60)continue;const lat=latOf(r,o.x,o.z),ov=(r.o==='h'?o.vx:o.vz)*dir;
+  if(Math.abs(lat-other)<2.2&&al>-(12+Math.max(0,ov-v)*2)&&al<14+Math.max(0,v-ov)*2)return;   /* other lane taken */
+  if(Math.abs(lat-mine)<2.2&&al>0&&al<12+v*1.4&&ov<ai.vmax-3)want=true}
+ if(!want)return;
+ ai.route.length=0;ai.rs={road:r,dir,lane,s:s+dir*lead};extendRoute(c);ai.lcT=6+Math.random()*4}
+// TAXI_FARES_V1: AI taxis pull over for people who hail them, carry them a while and let them out further on
+function curbStop(c){const rt=c.ai.route[0];if(!rt||!rt.rd||rt.rd.type!=='city'||rt.rd.w<12)return null;
+ const r=rt.rd,dir=rt.dir,s=alongOf(r,c.x,c.z),p=s+dir*34;if(roomAhead(r,dir,s)<52||p<r.a+6||p>r.b-6)return null;
+ const side=r.o==='h'?dir:-dir,at=off=>r.o==='h'?{x:p,z:r.c+side*off}:{x:r.c+side*off,z:p},stop=at(r.hw-1.9),curb=at(r.hw+.5);
+ if(heightAt(curb.x,curb.z)<WL+.2)return null;for(const col of queryCols(curb.x,curb.z,.6))if(circleBox([curb.x,curb.z],.4,col))return null;
+ for(const o of cars)if(o!==c&&(o.x-stop.x)**2+(o.z-stop.z)**2<30)return null;
+ return{stop,curb,road:r,dir}}
+function hailPed(c,spot){const x=spot.curb.x,z=spot.curb.z;let p=null,bd=200;
+ for(const q of peds){if(!q.active||q.dead||q.gang||q.hothead||q.state!=='walk')continue;const d=(q.x-x)**2+(q.z-z)**2;if(d<bd&&Math.abs(latOf(spot.road,q.x,q.z)-latOf(spot.road,x,z))<3){bd=d;p=q}}
+ if(!p){if(!outOfView({x,z},0,45))return null;p=activatePed(x,z,false);if(!p)return null;p.hothead=false}
+ p.state='hail';p.ride=c;p.t=30;p.tx=x;p.tz=z;p.fx=spot.stop.x;p.fz=spot.stop.z;return p}
+function taxiFare(c,dt){const ai=c.ai;let f=ai.fare;
+ if(!f){ai.fareT=(ai.fareT??2+Math.random()*12)-dt;if(ai.fareT>0)return null;ai.fareT=1.5;
+  const spot=curbStop(c),ped=spot&&hailPed(c,spot);if(ped)ai.fare={phase:'pickup',spot,ped,t:22};return null}
+ const p=f.ped,gone=p&&(!p.active||p.dead||p.state!=='hail'||p.ride!==c);
+ const drop=()=>{if(p&&!gone){p.state='walk';p.pick()}ai.fare=null;ai.fareT=12+Math.random()*25;return null};
+ f.t-=dt;
+ if(f.phase==='ride'){if(f.t>0)return null;const spot=curbStop(c);if(spot){f.phase='dropoff';f.spot=spot;f.t=20}else f.t=1;return null}
+ if(f.phase==='board'){if(gone||f.t<=0)return drop();const dx=p.x-c.x,dz=p.z-c.z,d=Math.hypot(dx,dz)||1,k=(c.t.W/2+.35)/d;p.tx=c.x+dx*k;p.tz=c.z+dz*k;p.t=8;
+  if(d<c.t.W/2+1){p.kill();p.ride=null;ai.fare={phase:'ride',ped:null,t:30+Math.random()*40}}return{wait:true}}
+ if(f.phase==='pause'){if(f.t<=0)drop();return{wait:true}}
+ // pickup / dropoff: brake into the kerb
+ const sp=f.spot,al=(alongOf(sp.road,sp.stop.x,sp.stop.z)-alongOf(sp.road,c.x,c.z))*sp.dir;
+ if(f.phase==='pickup'&&gone)return drop();
+ if(al<-4||f.t<=0){if(f.phase==='dropoff'){f.phase='ride';f.t=8;return null}return drop()}
+ if(al<2.5&&c.speed<.8){
+  if(f.phase==='pickup'){f.phase='board';f.t=12;return{wait:true}}
+  const q=activatePed(sp.curb.x+(c.x-sp.stop.x),sp.curb.z+(c.z-sp.stop.z),false);if(q){q.hothead=false;q.dir=Math.atan2(sp.curb.x-sp.stop.x,sp.curb.z-sp.stop.z);q.pick()}
+  f.phase='pause';f.t=1.5;return{wait:true}}
+ return al<20?{x:sp.stop.x,z:sp.stop.z,vmax:Math.sqrt(Math.max(0,5*(al-1)))}:{vmax:9}}
 const sigRed=(n,axis)=>sigState(n,G.time,axis)!==2;
 function controlAI(c,dt){
  const ai=c.ai;if(!ai||c.dead)return;const inp=c.inp,t=c.t,sn=Math.sin(c.h),cs=Math.cos(c.h);
@@ -5087,14 +5134,17 @@ function controlAI(c,dt){
    const plWet=heightAt(pl.x,pl.z)<WL+.15;if(dp<45&&!ai.direct&&!plWet&&goal.seen){ai.direct=true}if(dp>70||plWet||!goal.seen)ai.direct=false;
    if(ai.direct){direct=true;tx=pl.x;tz=pl.z;copIntercept(c,dp,ai);if(ai.aim){tx=ai.aim.x;tz=ai.aim.z}const sw=c.tk==='swat';if(sw?dp<30&&(!pl.car||pl.car.speed<4):(!pl.car||stoppedForDUI())&&dp<16){vmax=0;if(c.speed<2&&!ai.unloaded){ai.unloaded=true;for(let i=0;i<c.cops;i++){const p=activatePed(c.x+Math.cos(c.h)*(2.5+i),c.z-Math.sin(c.h)*(2.5+i),true,sw);}c.cops=0;c.occ=null;ai.offduty=false;c.mode='cop';c.parkedCop=true}}}}}
  if(c.parkedCop){inp.thr=0;inp.hb=1;inp.steer=0;return}
- if(!direct){if(ai.route.length<5)extendRoute(c);let rt=ai.route[0];
+ if(!direct){if(ai.route.length<5)extendRoute(c);const civ=!ai.cop&&!ai.flee;if(civ)laneThink(c,dt);const fare=civ&&c.tk==='taxi'?taxiFare(c,dt):null;
+  if(fare&&fare.wait){inp.thr=0;inp.hb=1;inp.steer=0;ai.stuck=0;ai.jam=0;return}
+  let rt=ai.route[0];
   while(rt&&!rt.node&&Math.hypot(rt.x-c.x,rt.z-c.z)<5+c.speed*.18){ai.route.shift();rt=ai.route[0]}
   if(rt&&rt.node){const d=Math.hypot(rt.x-c.x,rt.z-c.z);const mustStop=rt.node.sig&&(!ai.cop&&!ai.flee||ai.offduty)&&sigRed(rt.node,rt.axis),passedStop=((rt.x-c.x)*sn+(rt.z-c.z)*cs)<-.5;
    if(passedStop||(d<2.2&&!mustStop)){ai.route.shift();rt=ai.route[0]}
    else if(mustStop){const brake=Math.sqrt(Math.max(0,2*4.5*(d-1.5)));vmax=Math.min(vmax,brake)}}
   if(!rt){inp.thr=0;inp.hb=1;return}
   if(rt.slow)vmax=Math.min(vmax,ai.cop?14:7.5);
-  tx=rt.x;tz=rt.z;const r2=ai.route[1];if(r2&&Math.hypot(rt.x-c.x,rt.z-c.z)<8){tx=lerp(rt.x,r2.x,.45);tz=lerp(rt.z,r2.z,.45)}}
+  tx=rt.x;tz=rt.z;const r2=ai.route[1];if(r2&&Math.hypot(rt.x-c.x,rt.z-c.z)<8){tx=lerp(rt.x,r2.x,.45);tz=lerp(rt.z,r2.z,.45)}
+  if(fare){vmax=Math.min(vmax,fare.vmax);if(fare.x!==undefined){tx=fare.x;tz=fare.z}}}
  // steering (pure pursuit)
  // obstacle avoidance
  let gap=99;const rng=8+c.vf*1.3;
