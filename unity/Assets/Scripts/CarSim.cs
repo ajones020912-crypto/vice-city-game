@@ -26,6 +26,9 @@ public class CarSim
     public float x, y, z, h, vx, vz, yr, steer, wheelRot, lastAcc, vf, vl;
     public float thr, steerIn, hb; // inputs
     public bool braking, playerDriven;
+    public CarFlip flip;           // CAR_FLIP_V1: set while the car is rolling or lying on its side or roof
+    public bool keepUpright;       // mission cars right themselves
+    public float landed;           // how hard a rolling car hit the ground in the last Step
     public float hit;              // hardest wall impact (m/s) in the last Step, for crash damage
     public float hitX, hitZ, hitNx, hitNz;
     public float tyreMul = 1;      // spike strips pop the tyres (PoliceChase): less grip and pull until repaired   // where it hit (game space) and the surface normal, for dents
@@ -289,6 +292,8 @@ public class CarSim
         if (t.boat) { BoatStep(dt); return; }
         if (t.aircraft && t.heli && !crashed) { HeliStep(dt); return; }
         if (t.aircraft) { if (!crashed) AirStep(dt); else { airspeed = Mathf.Max(0, airspeed - 12 * dt); vx *= .95f; vz *= .95f; y = Mathf.Max(Surface(x, z) + .3f, y - 9 * dt); x += vx * dt; z += vz * dt; } return; }
+        landed = 0;
+        if (flip != null) { flip.Step(this, dt); return; }
         float oldX = x, oldZ = z;
         float sn = Mathf.Sin(h), cs = Mathf.Cos(h);
         vf = vx * sn + vz * cs; vl = vx * cs - vz * sn;
@@ -359,6 +364,31 @@ public class CarSim
                     hit = Mathf.Max(hit, imp); float nl = nx * cs - nz * sn, off = (k - 1) * -(t.L / 2f - .95f);
                     yr += off * nl * imp * .035f;
                 }
+            }
+        }
+        x = Mathf.Clamp(x, -WorldHalf + 150f, WorldHalf - 150f);
+        z = Mathf.Clamp(z, -WorldHalf + 150f, WorldHalf - 150f);
+    }
+
+    // CAR_FLIP_V1: movement while rolling: slide, stay on the ground and bounce off walls, no tyres
+    public void SlideStep(float dt)
+    {
+        float oldX = x, oldZ = z, hw = t.W / 2f, r = hw + .08f;
+        x += vx * dt; z += vz * dt; h += yr * dt; vf = vx * Mathf.Sin(h) + vz * Mathf.Cos(h); vl = 0; braking = false; hit = 0;
+        Expressways.Edge(this, oldX, oldZ, hw);
+        float g = G(x, z); y = y < g ? g : Mathf.Lerp(y, g, Mathf.Min(1, dt * 10));
+        float above = y - Surface(x, z);
+        Circles();
+        for (int k = 0; k < 3; k++)
+        {
+            float px = circles[k, 0], pz = circles[k, 1];
+            foreach (var col in WorldColliders.Query(px, pz, r + 1f))
+            {
+                if (above > col.h - .2f) continue;
+                if (!WorldColliders.CircleBox(px, pz, r, col, out float nx, out float nz, out float pen)) continue;
+                x += nx * pen; z += nz * pen; px += nx * pen; pz += nz * pen;
+                float vn = vx * nx + vz * nz;
+                if (vn < 0) { vx -= 1.3f * vn * nx; vz -= 1.3f * vn * nz; if (-vn > hit) { hit = -vn; hitX = px - nx * r; hitZ = pz - nz * r; hitNx = nx; hitNz = nz; } }
             }
         }
         x = Mathf.Clamp(x, -WorldHalf + 150f, WorldHalf - 150f);

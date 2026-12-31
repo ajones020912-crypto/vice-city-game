@@ -23,6 +23,7 @@ public class CarController : MonoBehaviour
     struct Wheel { public Transform t; public Quaternion rest; }
     readonly List<Wheel> spin = new List<Wheel>(), steerPivots = new List<Wheel>();
     BoxCollider box;
+    Suspension susp;                  // SUSPENSION_V1: road cars only
     // motorbikes: lean into turns, and the front wheel lifts in a wheelie (0-1, set by Vehicles from Shift)
     public float wheelie; public float Lean { get; private set; } float prevH = 999;
 
@@ -73,6 +74,7 @@ public class CarController : MonoBehaviour
             else if (t.name.StartsWith("wheelpiv_") && t.name.EndsWith("_F")) steerPivots.Add(new Wheel { t = t, rest = t.localRotation });
             else if (t.name == "heli-rotor") rotorT = t; else if (t.name == "heli-trot") tailRotorT = t;   // HELI_JETSKI_V1
         }
+        if (sim != null && !sim.t.boat && !sim.t.aircraft && !sim.t.bike) susp = Suspension.Bind(transform, model);
         var paint = GameState.Hex(color);
         foreach (var r in model.GetComponentsInChildren<Renderer>())
         {
@@ -93,8 +95,18 @@ public class CarController : MonoBehaviour
                 {
                     if (m.HasProperty("baseColorFactor")) m.SetColor("baseColorFactor", paint);
                     if (m.HasProperty("_Color")) m.SetColor("_Color", paint);
+                    Clearcoat(m);
                 }
         }
+    }
+
+    // CAR_CLEARCOAT_V1: a high-gloss lacquer finish. glTFast's built-in shader has no second coat layer, so the paint
+    // itself is made smooth enough to mirror the sky.
+    public static void Clearcoat(Material m)
+    {
+        if (m.HasProperty("roughnessFactor")) m.SetFloat("roughnessFactor", .08f);
+        if (m.HasProperty("metallicFactor")) m.SetFloat("metallicFactor", .35f);
+        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", .92f);
     }
 
     // ---- dents (port of the browser's crumpleParts / crumpleCrash): the body panels bend in at the contact point,
@@ -256,8 +268,17 @@ public class CarController : MonoBehaviour
             transform.rotation *= Quaternion.Euler(0, 0, Lean * Mathf.Rad2Deg) * tilt;
         }
         if (box) { box.size = new Vector3(sim.t.W, sim.t.bike ? 1.1f : 1.4f, sim.t.L); box.center = new Vector3(0, sim.t.bike ? .55f : .75f, 0); }
+        if (sim.flip != null)
+        {   // CAR_FLIP_V1: roll about the middle of the body
+            float mid = CarFlip.HalfHeight(sim.t);
+            var roll = Quaternion.Euler(0, 0, -sim.flip.q * Mathf.Rad2Deg);
+            var pivot = new Vector3(0, mid, 0);
+            transform.position += Vector3.up * (sim.flip.y - mid) + transform.rotation * (pivot - roll * pivot);
+            transform.rotation *= roll;
+        }
         float spinDeg = sim.wheelRot * Mathf.Rad2Deg, steerDeg = -sim.steer * Mathf.Rad2Deg;
         foreach (var w in spin) w.t.localRotation = w.rest * Quaternion.Euler(spinDeg, 0, 0);
         foreach (var p in steerPivots) p.t.localRotation = p.rest * Quaternion.Euler(0, steerDeg, 0);
+        susp?.Update(transform, sim, dead || sim.flip != null);
     }
 }

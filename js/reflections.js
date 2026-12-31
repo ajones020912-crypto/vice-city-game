@@ -9,7 +9,8 @@
 //     probe in the specular term, so Fresnel and roughness still decide how much shows). Dry asphalt barely shows it;
 //     at night and when wet it reads as a sheen, and puddles become mirrors.
 // Road wetness (WX.wet, 0..1) rises while it rains (WX.rain) and dries over about a minute and a half after.
-// Wet roads get darker, glossier and grow puddles in world-space patches.
+// Wet roads get darker, glossier and grow puddles. PUDDLE_MASK_V1 decides where: along the gutters and in the wheel
+// ruts, hardly at all on the crown of the road, and only here and there on sidewalks.
 // Low quality keeps the old look (sky-only water, no extra pass). Surfaces far off the street level, such as the
 // elevated expressways, fade back to the sky probe because a mirror at y = 0 would be wrong for them.
 (function(){
@@ -119,18 +120,30 @@
  const PUDDLE_GLSL=`
   float vcH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float vcN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(vcH(i),vcH(i+vec2(1.,0.)),f.x),mix(vcH(i+vec2(0.,1.)),vcH(i+1.),f.x),f.y);}
-  float vcPuddle(vec2 p){return vcN(p*.11)*.6+vcN(p*.37+7.3)*.3+vcN(p*1.3)*.1;}`;
+  float vcPuddle(vec2 p){return vcN(p*.11)*.6+vcN(p*.37+7.3)*.3+vcN(p*1.3)*.1;}
+  // PUDDLE_MASK_V1: how readily water stands here, 0..1 (.5 leaves the noise alone). t runs 0..1 across the road and
+  // a is the world coordinate in the same direction, so their screen derivatives give the road's width in metres.
+  float vcRoadMask(float t,float a,vec2 p){
+   float w=(abs(dFdx(a))+abs(dFdy(a)))/max(abs(dFdx(t))+abs(dFdy(t)),1e-7);
+   float c=abs(t-.5)*w,edge=min(t,1.-t)*w;            // metres from the centre line and from the nearer kerb
+   float gutter=(1.-smoothstep(.4,1.8,edge))*(.7+.5*vcN(p*.25+3.1));
+   float rut=1.-smoothstep(.15,.55,abs(abs(mod(c,3.6)-1.8)-.85));   // two wheel tracks in every 3.6 m lane
+   float base=mix(.05,.35,smoothstep(.3,2.5,c));      // the crown sheds water
+   return clamp(max(max(base,rut*.75),gutter),0.,1.);
+  }`;
+ // which mask a surface gets, from userData.vcAcross: 'x' / 'y' is the uv axis running across a road
+ const MASK={x:'vcRoadMask(vcUv.x,vcWP.x,vcWP.xz)',y:'vcRoadMask(vcUv.y,vcWP.z,vcWP.xz)',walk:'.2'};
  function patchRoad(m){
   if(!m||m.userData.vcRefl)return;m.userData.vcRefl=true;
-  const prev=m.onBeforeCompile;
+  const prev=m.onBeforeCompile,axis=m.userData.vcAcross||'',mask=MASK[axis]||'.4';   // junctions and paint: even, patchy
   m.onBeforeCompile=function(sh,r){
    if(prev)prev.call(this,sh,r);
    Object.assign(sh.uniforms,U);
-   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vcWP;')
-    .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvcWP=(modelMatrix*vec4(transformed,1.)).xyz;');
-   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vcWP;uniform sampler2D reflTex;uniform mat4 reflMat;uniform float reflOn,reflY,wet,rTime;\n'+PUDDLE_GLSL)
+   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vcWP;varying vec2 vcUv;')
+    .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvcWP=(modelMatrix*vec4(transformed,1.)).xyz;vcUv=uv;');
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vcWP;varying vec2 vcUv;uniform sampler2D reflTex;uniform mat4 reflMat;uniform float reflOn,reflY,wet,rTime;\n'+PUDDLE_GLSL)
     // wet asphalt is darker; puddles darker still
-    .replace('#include <map_fragment>','#include <map_fragment>\nfloat vcPud=smoothstep(.62-.22*wet,.7-.22*wet,vcPuddle(vcWP.xz))*smoothstep(.15,.6,wet);\nfloat vcWet=clamp(wet*1.4,0.,1.);\ndiffuseColor.rgb*=1.-.38*vcWet-.2*vcPud;')
+    .replace('#include <map_fragment>','#include <map_fragment>\n#define VC_MASK '+mask+'\nfloat vcPud=smoothstep(.62-.22*wet,.7-.22*wet,vcPuddle(vcWP.xz)+(VC_MASK-.5)*.45)*smoothstep(.15,.6,wet);\nfloat vcWet=clamp(wet*1.4,0.,1.);\ndiffuseColor.rgb*=1.-.38*vcWet-.2*vcPud;')
     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,mix(.3,.06,vcPud),max(vcWet*.75,vcPud));')
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,max(max(vcPud,vcWet*.75),(1.-roughnessFactor)*.8)));   // a film of water smooths the asphalt grain')
     // the mirror replaces the sky probe in the specular term near street level, blurred by roughness
@@ -153,7 +166,7 @@
       }
      }`);
   };
-  m.customProgramCacheKey=()=>'vcRefl';
+  m.customProgramCacheKey=()=>'vcRefl'+axis;
   m.needsUpdate=true;
  }
 
