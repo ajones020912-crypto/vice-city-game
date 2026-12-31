@@ -348,7 +348,7 @@ small{color:#b9cce0}
 <script src="js/supercar.js"></script>
 <script src="js/sport-suv.js"></script>
 <script src="js/suv-details-live.js?v=2"></script>
-<script src="js/car-kit.js?v=1"></script>
+<script src="js/car-kit.js?v=2"></script>
 <script src="js/punch-visual-fix.js?v=1"></script>
 <script src="js/one-hand-hit.js?v=1"></script>
 <script src="js/gun-animation.js?v=1"></script>
@@ -3598,10 +3598,10 @@ function makeCarVisual(tk,color){
  if(CAR_TYPES[tk].boat)return makeBoatVisual(tk,color);
  const t=CAR_TYPES[tk],gs=carGeos(tk),g=new T.Group(),ch=new T.Group();g.add(ch);
  const pm=paintMat(color);
- const sg=tk==='sports'&&window.VCSupercar?window.VCSupercar.geos(T,t):tk==='suv'&&window.VCSportSUV?window.VCSportSUV.geos(T,t):window.VCCarKit?window.VCCarKit.geos(T,t,tk):null; // faceted supercar (supercar.js) / low-poly SUV (sport-suv.js) / kit-built sedan, taxi, police, van, SWAT (CAR_KIT_V1, car-kit.js)
+ const sg=(window.VCCarKit&&window.VCCarKit.geos(T,t,tk))||(tk==='sports'&&window.VCSupercar?window.VCSupercar.geos(T,t):tk==='suv'&&window.VCSportSUV?window.VCSportSUV.geos(T,t):null); // every road car is kit-built (CAR_KIT_V1, car-kit.js); supercar.js / sport-suv.js are fallbacks
  const kit=sg&&sg.kit;
- const body=new T.Mesh(sg?sg.body:gs.body,pm),gh=new T.Mesh(sg?sg.gh:gs.gh,glassMat),trim=new T.Mesh(sg?sg.trim:gs.trim,trimMat),head=new T.Mesh(sg?sg.head:gs.head,headMat),tail=new T.Mesh(sg?sg.tail:gs.tail,tailOff),beam=new T.Group();
- for(const m of[body,gh,trim])m.castShadow=true;body.receiveShadow=true;ch.add(body,gh,trim,head,tail);
+ const body=new T.Mesh(sg?sg.body:gs.body,pm),gh=new T.Mesh(sg?sg.gh:gs.gh,sg&&sg.glass||glassMat),trim=new T.Mesh(sg?sg.trim:gs.trim,trimMat),head=new T.Mesh(sg?sg.head:gs.head,headMat),tail=new T.Mesh(sg?sg.tail:gs.tail,tailOff),beam=new T.Group();
+ for(const m of[body,gh,trim])m.castShadow=true;if(kit)gh.renderOrder=1;body.receiveShadow=true;ch.add(body,gh,trim,head,tail);
  for(const side of[-1,1]){const cone=new T.Mesh(gs.beam,beamMat);cone.position.x=side*.72;beam.add(cone)}beam.visible=false;beam.position.y=.7;g.add(beam);
  const rev=[];if(!t.aircraft&&!t.boat)for(const side of[-1,1]){const r=new T.Mesh(revGeo,revOff);if(kit)r.position.set(side*sg.rev[0],sg.rev[1],sg.rev[2]);else if(tk==='suv'&&sg)r.position.set(side*.46,.94,-t.L/2-.018);else if(sg)r.position.set(side*.32,.58,-t.L/2-.02);else r.position.set(side*(t.W/2-.72),.78,-t.L/2-.065);ch.add(r);rev.push(r)}
  let bar=null;

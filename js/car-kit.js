@@ -3,29 +3,41 @@
  * Road cars assembled ("kitbashed") from one shared set of parts: lofted bodies with real wheel arches, a glasshouse
  * with pillars and a painted roof, grilles, lamp units, mirrors, door seams and handles, wipers, plates, exhausts,
  * and multi-spoke wheels with tyres, brake discs and calipers. Original designs, no real makes.
- * window.VCCarKit.geos(THREE, carType, key) -> { body, gh, trim, head, tail, rev } for sedan / taxi / police / van / swat
+ * window.VCCarKit.geos(THREE, carType, key) -> { body, gh, glass, trim, head, tail, rev } for every road car
  * window.VCCarKit.wheelGeo(THREE, radius, key), window.VCCarKit.wheelMat(THREE) -> wheels for any road car
  * Car space: y up from the ground, +z forward. Parts are merged, so a car keeps the same number of draw calls.
  */
 (function () {
   'use strict';
   const geoCache = new Map(), wheelCache = new Map();
-  let wheelMaterial = null;
+  let wheelMaterial = null, glassMaterial = null;
 
-  const BODY = { sedan: 'sedan', taxi: 'sedan', police: 'sedan', airportPolice: 'sedan', van: 'van', swat: 'van' };
+  const BODY = { sports: 'sports', rareCoupe: 'sports', suv: 'suv', sedan: 'sedan', taxi: 'sedan', police: 'sedan', airportPolice: 'sedan', van: 'van', swat: 'van' };
   // side view, front to back: top = [z, deck height, half width as a share of W/2], cabin = the four glass corners
   const SHAPES = {
     sedan: {
-      sill: 0.3,
-      top: [[2.38, 0.66, 0.8], [2.3, 0.75, 0.9], [2.05, 0.82, 0.96], [1.4, 0.89, 0.99], [0.85, 0.94, 0.99], [-1.45, 0.97, 0.99], [-2.05, 0.96, 0.96], [-2.3, 0.91, 0.91], [-2.38, 0.8, 0.84]],
-      cab: { z0: 0.92, z1: 0.24, z2: -0.82, z3: -1.52, y1: 1.44, y2: 1.45, top: 0.62 },
-      pillars: [-0.28], doors: [0.82, -0.26, -1.12], handles: [-0.05, -0.93], lamp: 0.69, tailY: 0.79,
+      sill: 0.29, fender: 0.02,
+      top: [[2.38, 0.64, 0.7], [2.34, 0.73, 0.82], [2.24, 0.79, 0.9], [2.0, 0.84, 0.96], [1.4, 0.9, 0.99], [0.85, 0.95, 1], [-0.5, 0.98, 1], [-1.45, 0.99, 0.99], [-2.0, 0.98, 0.96], [-2.24, 0.95, 0.91], [-2.34, 0.89, 0.85], [-2.38, 0.76, 0.76]],
+      cab: { z0: 0.95, z1: 0.16, z2: -0.8, z3: -1.66, y1: 1.43, y2: 1.43, top: 0.6 },
+      pillars: [-0.28], doors: [0.82, -0.26, -1.12], handles: [-0.05, -0.93], lamp: 0.66, tailY: 0.77, grille: 0.15,
+    },
+    sports: {
+      sill: 0.21, fender: 0.085,
+      top: [[2.2, 0.46, 0.66], [2.16, 0.53, 0.8], [2.02, 0.59, 0.9], [1.7, 0.7, 0.97], [1.3, 0.77, 1], [0.7, 0.8, 0.98], [-0.1, 0.83, 0.95], [-1.0, 0.89, 1], [-1.6, 0.92, 1], [-2.04, 0.91, 0.96], [-2.16, 0.86, 0.9], [-2.2, 0.72, 0.82]],
+      cab: { z0: 0.85, z1: 0.0, z2: -0.55, z3: -1.55, y1: 1.18, y2: 1.17, top: 0.55 },
+      pillars: [-0.62], doors: [0.72, -0.62], handles: [-0.4], lamp: 0.46, tailY: 0.72, grille: 0.05,
+    },
+    suv: {
+      sill: 0.38, fender: 0.03,
+      top: [[2.4, 0.82, 0.76], [2.36, 0.94, 0.86], [2.22, 1.02, 0.93], [1.9, 1.08, 0.97], [1.05, 1.14, 0.99], [-2.2, 1.16, 0.99], [-2.34, 1.12, 0.95], [-2.4, 0.98, 0.89]],
+      cab: { z0: 1.12, z1: 0.48, z2: -2.08, z3: -2.34, y1: 1.76, y2: 1.74, top: 0.76 },
+      pillars: [-0.22, -1.34], doors: [0.98, -0.2, -1.3], handles: [0.02, -1.08], lamp: 0.85, tailY: 0.98, grille: 0.22,
     },
     van: {
-      sill: 0.34,
-      top: [[2.52, 0.8, 0.84], [2.42, 0.95, 0.93], [2.15, 1.14, 0.97], [1.7, 1.27, 0.99], [-2.4, 1.32, 0.99], [-2.5, 1.2, 0.97]],
-      cab: { z0: 1.72, z1: 1.02, z2: -2.38, z3: -2.47, y1: 2.12, y2: 2.18, top: 0.86 },
-      pillars: [0.45], doors: [1.6, 0.45, -0.95], handles: [0.65, -0.75], lamp: 0.92, tailY: 1.02, panelFrom: 0.45,
+      sill: 0.34, fender: 0.02,
+      top: [[2.52, 0.78, 0.76], [2.47, 0.92, 0.86], [2.34, 1.04, 0.93], [2.12, 1.15, 0.97], [1.7, 1.27, 0.99], [0.8, 1.31, 1], [-2.36, 1.32, 0.99], [-2.46, 1.28, 0.96], [-2.5, 1.14, 0.92]],
+      cab: { z0: 1.74, z1: 0.98, z2: -2.32, z3: -2.45, y1: 2.12, y2: 2.16, top: 0.85 },
+      pillars: [0.45], doors: [1.6, 0.45, -0.95], handles: [0.65, -0.75], lamp: 0.9, tailY: 1.02, grille: 0.22, panelFrom: 0.45,
     },
   };
 
@@ -107,20 +119,35 @@
   }
 
   const mirrorRing = half => half.concat(half.slice(1, -1).reverse().map(([x, y]) => [-x, y]));
-  function sample(keys, z) { // keys run front (+z) to back
-    if (z >= keys[0][0]) return keys[0];
-    for (let i = 1; i < keys.length; i++) if (z >= keys[i][0]) {
-      const a = keys[i - 1], b = keys[i], t = (z - b[0]) / (a[0] - b[0]);
-      return [z, b[1] + (a[1] - b[1]) * t, b[2] + (a[2] - b[2]) * t];
-    }
-    return keys[keys.length - 1];
+  function sample(keys, z) { // keys run front (+z) to back; a smooth monotone curve through them
+    const k = keys.slice().reverse(), n = k.length;
+    if (z <= k[0][0]) return k[0];
+    if (z >= k[n - 1][0]) return k[n - 1];
+    let i = 0; while (z > k[i + 1][0]) i++;
+    const a = k[i], b = k[i + 1], h = b[0] - a[0], t = (z - a[0]) / h, t2 = t * t, t3 = t2 * t;
+    const value = c => {
+      const slope = j => (k[j + 1][c] - k[j][c]) / (k[j + 1][0] - k[j][0]);
+      const tangent = j => {
+        if (j === 0) return slope(0);
+        if (j === n - 1) return slope(n - 2);
+        const p = slope(j - 1), q = slope(j);
+        return p * q <= 0 ? 0 : 2 * p * q / (p + q);
+      };
+      return (2 * t3 - 3 * t2 + 1) * a[c] + (t3 - 2 * t2 + t) * h * tangent(i) + (3 * t2 - 2 * t3) * b[c] + (t3 - t2) * h * tangent(i + 1);
+    };
+    return [z, value(1), value(2)];
   }
 
   const C = {
     paint: [1, 1, 1], black: [0.012, 0.012, 0.014], dark: [0.04, 0.042, 0.048], seam: [0.006, 0.006, 0.008],
     chrome: [0.72, 0.74, 0.78], steel: [0.36, 0.38, 0.41], plate: [0.82, 0.82, 0.76], amber: [0.9, 0.4, 0.03],
-    rubber: [0.016, 0.016, 0.018], tread: [0.006, 0.006, 0.007], wall: [0.03, 0.03, 0.033], red: [0.45, 0.02, 0.02],
+    seat: [0.075, 0.06, 0.05], rubber: [0.016, 0.016, 0.018], tread: [0.006, 0.006, 0.007], wall: [0.03, 0.03, 0.033], red: [0.45, 0.02, 0.02],
   };
+
+  // tinted, see-through and mirror-like enough to pick up the sky
+  function glass(T) {
+    return glassMaterial || (glassMaterial = new T.MeshPhysicalMaterial({ color: 0x101c24, roughness: 0.03, metalness: 0.8, envMapIntensity: 2.4, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.66, depthWrite: false }));
+  }
 
   function geos(T, t, key) {
     const kind = BODY[key];
@@ -139,51 +166,77 @@
 
     const body = Kit(T), trim = Kit(T), head = Kit(T), tail = Kit(T);
 
-    // ---- painted lower body
+    // ---- painted lower body: rounded sides, a shoulder crease and fenders that swell over the wheels
     const zs = new Set(S.top.map(k => k[0]));
-    for (let z = rearZ; z < frontZ; z += 0.3) zs.add(+z.toFixed(3));
-    for (const a of axles) for (let i = 0; i <= 12; i++) zs.add(+(a - R * Math.cos(Math.PI * i / 12)).toFixed(3));
+    for (let z = rearZ; z < frontZ; z += 0.12) zs.add(+z.toFixed(3));
+    for (const a of axles) for (let i = 0; i <= 20; i++) zs.add(+(a - R * Math.cos(Math.PI * i / 20)).toFixed(3));
     const rings = [...zs].filter(z => z >= rearZ && z <= frontZ).sort((a, b) => a - b).map(z => {
-      const { deck, hw } = at(z), yb = Math.min(floor(z), deck - 0.1), mid = Math.max(yb + 0.04, (S.sill + deck) / 2 + 0.03);
+      const { deck, hw } = at(z), yb = Math.min(floor(z), deck - 0.1);
+      const lift = axles.reduce((sum, a) => sum + S.fender * Math.exp(-(((z - a) / 0.42) ** 2)), 0);
+      const shoulder = Math.max(yb + 0.075, deck - 0.13 + lift), mid = Math.max(yb + 0.06, Math.min((S.sill + deck) / 2 + 0.02, shoulder - 0.015));
       return {
-        z, pts: mirrorRing([[0, yb], [hw - 0.09, yb], [hw - 0.02, yb + 0.02], [hw - 0.004, Math.min(mid, deck - 0.08)],
-          [hw - 0.022, deck - 0.075], [hw - 0.085, deck - 0.012], [hw * 0.62, deck + 0.012], [0, deck + 0.028]]),
+        z, pts: mirrorRing([[0, yb], [hw - 0.11, yb], [hw - 0.04, yb + 0.012], [hw - 0.012, yb + 0.04], [hw, mid], [hw - 0.008, shoulder],
+          [hw - 0.03, deck - 0.055 + lift], [hw - 0.065, deck - 0.018 + lift], [hw - 0.14, deck + 0.004 + lift], [hw * 0.55, deck + 0.018], [hw * 0.28, deck + 0.03], [0, deck + 0.035]]),
       };
     });
     body.loft(rings, true, true, C.paint);
 
-    // ---- glasshouse: glass shell, painted roof skin and pillars
+    // ---- glasshouse: curved see-through shell, painted roof skin and pillars
     const beltW = z => at(z).hw - 0.11, topW = H * cab.top, deck = z => at(z).deck - 0.01;
-    const roofY = z => cab.y2 + (cab.y1 - cab.y2) * (z - cab.z2) / (cab.z1 - cab.z2);
-    const cring = (z, wb, wt, yb, yt) => ({ z, pts: [[wb, yb], [(wb + wt) / 2 + 0.012, (yb + yt) / 2], [wt, yt - 0.045], [wt - 0.09, yt], [0, yt + 0.022], [-(wt - 0.09), yt], [-wt, yt - 0.045], [-(wb + wt) / 2 - 0.012, (yb + yt) / 2], [-wb, yb]] });
-    const d3 = deck(cab.z3), d0 = deck(cab.z0);
-    const gh = Kit(T).loft([
-      cring(cab.z3, beltW(cab.z3), beltW(cab.z3) - 0.05, d3, d3 + 0.03),
-      cring(cab.z2, beltW(cab.z2), topW, deck(cab.z2), cab.y2),
-      cring(cab.z1, beltW(cab.z1), topW, deck(cab.z1), cab.y1),
-      cring(cab.z0, beltW(cab.z0), beltW(cab.z0) - 0.05, d0, d0 + 0.03),
-    ], false, false, C.paint).geometry();
-    const roofRing = z => { const y = roofY(z); return { z, pts: [[topW + 0.008, y - 0.04], [topW - 0.08, y + 0.014], [0, y + 0.038], [-(topW - 0.08), y + 0.014], [-(topW + 0.008), y - 0.04]] }; };
-    body.loft([cab.z2 - 0.02, (cab.z1 + cab.z2) / 2, cab.z1 + 0.03].map(roofRing), false, false, C.paint);
+    const roofY = z => { const t = (z - cab.z2) / (cab.z1 - cab.z2); return cab.y2 + (cab.y1 - cab.y2) * t + 0.035 * Math.sin(Math.PI * Math.max(0, Math.min(1, t))); };
+    const d3 = deck(cab.z3), d0 = deck(cab.z0), stations = [];
+    const glassRun = (from, to, fy, ty, fw, tw, bow, n) => { // windscreen / rear window, bowed outwards
+      for (let i = 0; i < n; i++) { const t = i / n, z = from + (to - from) * t; stations.push({ z, yt: fy + (ty - fy) * t + bow * Math.sin(Math.PI * t), wt: fw + (tw - fw) * t }); }
+    };
+    glassRun(cab.z3, cab.z2, d3 + 0.04, cab.y2, beltW(cab.z3) - 0.06, topW, 0.04, 5);
+    for (let i = 0; i < 6; i++) { const z = cab.z2 + (cab.z1 - cab.z2) * i / 6; stations.push({ z, yt: roofY(z), wt: topW }); }
+    glassRun(cab.z1, cab.z0, cab.y1, d0 + 0.04, topW, beltW(cab.z0) - 0.06, 0.035, 5);
+    stations.push({ z: cab.z0, yt: d0 + 0.04, wt: beltW(cab.z0) - 0.06 });
+    const corner = q => [q.wt, q.yt - Math.min(0.05, (q.yt - deck(q.z)) * 0.4)];
+    const cring = q => {
+      const wb = beltW(q.z), yb = deck(q.z), [wt, yc] = corner(q), inner = wt - 0.1;
+      const half = [[wb, yb], [wb + (wt - wb) * 0.42 + 0.018, yb + (yc - yb) * 0.45], [wt + 0.012, yb + (yc - yb) * 0.86], [wt - 0.025, yc + (q.yt - yc) * 0.75], [inner, q.yt + 0.006], [inner * 0.5, q.yt + 0.022], [0, q.yt + 0.028]];
+      return { z: q.z, pts: half.concat(half.slice(0, -1).reverse().map(([x, y]) => [-x, y])) };
+    };
+    const gh = Kit(T).loft(stations.map(cring), false, false, C.paint).geometry();
+    body.loft(stations.filter(q => q.z >= cab.z2 - 1e-6 && q.z <= cab.z1 + 1e-6).map(q => {
+      const { pts } = cring(q), over = pts.slice(2, -2).map(([x, y]) => [x * 1.006, y + 0.008]);
+      return { z: q.z, pts: over };
+    }), false, false, C.paint);
     for (const s of [-1, 1]) {
-      body.bar([s * beltW(cab.z0), d0, cab.z0], [s * topW, cab.y1 - 0.035, cab.z1], 0.065, 0.06, C.paint);   // A pillar
-      body.bar([s * beltW(cab.z3), d3, cab.z3], [s * topW, cab.y2 - 0.035, cab.z2], 0.09, 0.07, C.paint);    // C pillar
-      for (const z of S.pillars) trim.bar([s * (beltW(z) + 0.012), deck(z), z], [s * (topW + 0.012), roofY(z) - 0.045, z], 0.03, 0.09, C.black);
+      for (let i = 0; i < stations.length - 1; i++) { // A and C pillars follow the curve of the glass
+        const a = stations[i], b = stations[i + 1], rear = b.z <= cab.z2 + 1e-6, front = a.z >= cab.z1 - 1e-6;
+        const pt = q => [s * (corner(q)[0] + 0.004), corner(q)[1] + 0.004, q.z];
+        if (rear) body.bar(pt(a), pt(b), S.panelFrom === undefined ? 0.1 : 0.07, 0.05, C.paint);
+        else if (front) body.bar(pt(a), pt(b), 0.055, 0.045, C.paint);
+        else trim.bar(pt(a), pt(b), 0.02, 0.02, C.black);
+      }
+      for (const z of S.pillars) trim.bar([s * (beltW(z) + 0.02), deck(z), z], [s * (topW + 0.014), roofY(z) - 0.05, z], 0.022, 0.08, C.black);
       // bright belt strip under the windows
-      trim.bar([s * (beltW(cab.z3) + 0.012), d3 + 0.015, cab.z3 + 0.04], [s * (beltW(cab.z0) + 0.012), d0 + 0.015, cab.z0 - 0.04], 0.016, 0.022, C.chrome);
+      for (let i = 0; i < 8; i++) {
+        const z0 = cab.z3 + 0.06 + (cab.z0 - cab.z3 - 0.12) * i / 8, z1 = cab.z3 + 0.06 + (cab.z0 - cab.z3 - 0.12) * (i + 1) / 8;
+        trim.bar([s * (beltW(z0) + 0.012), deck(z0) + 0.015, z0], [s * (beltW(z1) + 0.012), deck(z1) + 0.015, z1], 0.014, 0.02, C.chrome);
+      }
       // vans: solid painted cargo sides behind the cab
       if (S.panelFrom !== undefined) {
-        const z0 = S.panelFrom, z1 = cab.z2, x = z => s * (beltW(z) + topW) / 2, y = z => (deck(z) + roofY(z) - 0.045) / 2;
-        body.bar([x(z1) + s * 0.012, y(z1), z1], [x(z0) + s * 0.012, y(z0), z0], 0.04, 0.05, C.paint);
-        const p = Kit(T), w = z => [[s * (beltW(z) + 0.014), deck(z)], [s * (topW + 0.014), roofY(z) - 0.035]];
-        const ring = z => ({ z, pts: s > 0 ? w(z) : w(z).reverse() });
-        p.loft([ring(z1), ring(z0)], false, false, C.paint);
-        body.add(p.geometry(), C.paint);
+        const skin = q => { const p = cring(q).pts.slice(0, 4).map(([x, y]) => [s * (x + 0.012), y]); return { z: q.z, pts: s > 0 ? p : p.reverse() }; };
+        const run = stations.filter(q => q.z >= cab.z2 - 1e-6 && q.z < S.panelFrom);
+        run.push({ z: S.panelFrom, yt: roofY(S.panelFrom), wt: topW });
+        body.loft(run.map(skin), false, false, C.paint);
       }
     }
+    // ---- what you see through the glass: seats, headrests, dashboard and steering wheel
+    const rows = kind === 'sports' ? [cab.z1 - 0.32] : kind === 'van' ? [cab.z1 - 0.5] : [cab.z1 - 0.3, Math.max(cab.z2 + 0.05, cab.z1 - 1.05)];
+    const seatTop = Math.min(cab.y1, cab.y2) - 0.16;
+    for (const z of rows) for (const x of [-0.37, 0.37]) {
+      const base = at(z).deck + 0.02, h = Math.max(0.1, seatTop - 0.14 - base);
+      trim.box(0.42, h, 0.12, C.seat, x, base + h / 2, z, -0.16).box(0.2, 0.13, 0.09, C.seat, x, base + h + 0.085, z - 0.05);
+    }
+    trim.box(beltW(cab.z0 - 0.3) * 1.8, 0.07, 0.3, C.dark, 0, at(cab.z0 - 0.3).deck + 0.06, cab.z0 - 0.3);
+    trim.add(new T.TorusGeometry(0.15, 0.022, 6, 18), C.black, 0.37, at(cab.z0 - 0.45).deck + 0.12, cab.z0 - 0.48, -0.35);
     // wipers, lying on the lower windscreen
     const slope = (cab.y1 - d0) / (cab.z0 - cab.z1);
-    for (const x of [-0.42, 0.14]) trim.bar([x, d0 + 0.06, cab.z0 - 0.02], [x + 0.34, d0 + 0.06 + 0.1 * slope, cab.z0 - 0.12], 0.018, 0.018, C.black);
+    for (const x of [-0.42, 0.14]) trim.bar([x, d0 + 0.09, cab.z0 - 0.03], [x + 0.34, d0 + 0.09 + 0.1 * slope, cab.z0 - 0.13], 0.018, 0.018, C.black);
 
     // ---- sides: door seams, handles, mirrors, sills, arch trim
     const side = z => at(z).hw - 0.004;
@@ -214,18 +267,22 @@
     trim.box(t.W - 0.7, 0.1, t.L - 0.5, C.black, 0, S.sill - 0.01, 0);   // floor pan
 
     // ---- nose: grille, intake, splitter, headlamp units, plate
-    const nose = frontZ + 0.002, ly = S.lamp, lx = at(frontZ).hw - 0.25, gw = lx * 2 - 0.5;
-    const gh2 = kind === 'van' ? 0.24 : 0.16, gy = ly - (kind === 'van' ? 0.05 : 0.01);
+    const nose = frontZ + 0.002, ly = S.lamp, lx = at(frontZ).hw - 0.22, gw = lx * 2 - 0.48;
+    const gh2 = S.grille, gy = ly - (S.grille > 0.2 ? 0.05 : 0.01);
     trim.box(gw + 0.05, gh2 + 0.04, 0.03, C.chrome, 0, gy, nose).box(gw, gh2, 0.03, C.black, 0, gy, nose + 0.012);
-    for (let i = 1; i < 4; i++) trim.box(gw - 0.02, 0.012, 0.016, C.steel, 0, gy - gh2 / 2 + i * gh2 / 4, nose + 0.028);
-    trim.tube(0.045, 0.02, C.chrome, 0, gy, nose + 0.036);
+    for (let i = 1; i < 4 && gh2 > 0.08; i++) trim.box(gw - 0.02, 0.012, 0.016, C.steel, 0, gy - gh2 / 2 + i * gh2 / 4, nose + 0.028);
+    trim.tube(Math.min(0.045, gh2 / 2), 0.02, C.chrome, 0, gy, nose + 0.036);
     const low = S.sill + 0.14;
     trim.box(gw + 0.16, 0.12, 0.04, C.black, 0, low, nose - 0.004).box(t.W * 0.78, 0.06, 0.16, C.dark, 0, S.sill + 0.03, frontZ - 0.05);
     trim.box(0.36, 0.11, 0.012, C.plate, 0, low + 0.01, nose + 0.024).box(0.22, 0.035, 0.014, C.dark, 0, low + 0.01, nose + 0.026);
-    for (const s of [-1, 1]) {
+    if (kind === 'sports') for (const s of [-1, 1]) { // slim swept headlamps set into the sloping nose
+      const z = frontZ - 0.15, x = s * (at(z).hw - 0.24), y = at(z).deck + 0.012;
+      trim.box(0.34, 0.03, 0.14, C.black, x, y, z, 0.3, s * 0.34);
+      head.box(0.3, 0.02, 0.05, C.paint, x, y + 0.016, z + 0.03, 0.3, s * 0.34);
+    } else for (const s of [-1, 1]) {
       trim.box(0.4, 0.17, 0.08, C.black, s * lx, ly, frontZ - 0.026, 0, s * 0.16);
       trim.box(0.42, 0.014, 0.05, C.chrome, s * lx, ly + 0.09, frontZ - 0.012, 0, s * 0.16);
-      for (const d of [-0.085, 0.085]) head.tube(0.055, 0.03, C.paint, s * (lx + d), ly - 0.008, frontZ + 0.016 - s * s * d * 0.16);
+      for (const d of [-0.085, 0.085]) head.tube(0.043, 0.03, C.paint, s * (lx + d), ly - 0.008, frontZ + 0.016 - s * s * d * 0.16);
       head.box(0.34, 0.02, 0.02, C.paint, s * lx, ly + 0.062, frontZ + 0.016, 0, s * 0.16);
       trim.tube(0.035, 0.03, C.steel, s * (lx + 0.04), low, nose);   // fog lamp
     }
@@ -267,8 +324,17 @@
       }
     }
 
+    if (kind === 'sports') {
+      trim.box(t.W * 0.66, 0.025, 0.14, C.black, 0, at(rearZ + 0.1).deck + 0.04, rearZ + 0.1, 0.12);   // lip spoiler
+      for (const s of [-1, 1]) trim.box(0.02, 0.2, 0.42, C.black, s * (at(-0.85).hw + 0.002), 0.54, -0.85, -0.12);   // side intakes
+    }
+    if (kind === 'suv') for (const s of [-1, 1]) {
+      trim.box(0.045, 0.04, 2.3, C.steel, s * (topW - 0.12), cab.y2 + 0.1, -0.8);
+      for (const z of [0.2, -0.8, -1.8]) trim.box(0.05, 0.08, 0.06, C.dark, s * (topW - 0.12), cab.y2 + 0.055, z);
+    }
+
     const out = {
-      body: body.geometry(), gh, trim: trim.geometry(), head: head.geometry(), tail: tail.geometry(),
+      body: body.geometry(), gh, glass: glass(T), trim: trim.geometry(), head: head.geometry(), tail: tail.geometry(),
       rev: [tx - 0.08, ty - 0.036, back - 0.02], kit: true,
     };
     geoCache.set(id, out);
@@ -282,7 +348,7 @@
     const [spokes, twin] = RIMS[key] || RIMS.sedan, id = r + ':' + spokes + ':' + twin;
     if (wheelCache.has(id)) return wheelCache.get(id);
     const kit = Kit(T), W = 0.26, rim = r * 0.68;
-    const ring = (profile, c, seg = 20) => { // profile: [radius, x]
+    const ring = (profile, c, seg = 28) => { // profile: [radius, x]
       const g = new T.LatheGeometry(profile.map(([a, x]) => new T.Vector2(a, x)), seg); g.rotateZ(-Math.PI / 2); kit.add(g, c);
     };
     ring([[rim, -W / 2 + 0.015], [r * 0.9, -W / 2], [r * 0.975, -W / 2 + 0.025], [r, -W / 2 + 0.055]], C.wall);
