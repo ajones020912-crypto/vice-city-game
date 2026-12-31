@@ -63,7 +63,9 @@ Shader "ViceCity/Water"
                 float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0) * 0.85 + 0.05;
                 float3 shallow = lerp(float3(0.12, 0.72, 0.76), float3(0.22, 0.36, 0.2), sw);
                 float3 deep = lerp(float3(0.02, 0.17, 0.34), float3(0.08, 0.2, 0.14), sw);
-                float3 base = lerp(shallow, deep, smoothstep(0.0, 0.9, d)) * (1.0 - _Night * 0.82);
+                // COAST_SURF_V1: pale aqua over the sand bar, turquoise, then deep blue
+                float3 base = lerp(shallow, deep, smoothstep(0.3, 1.0, d));
+                base = lerp(float3(0.42, 0.86, 0.74), base, max(smoothstep(0.02, 0.32, d), sw)) * (1.0 - _Night * 0.82);
                 float3 r = reflect(-v, n);
                 float3 refl = lerp(_SkyHor.xyz, _SkyTop.xyz, pow(saturate(r.y), 0.5));
                 if (_VCReflOn > 0.5)
@@ -78,9 +80,13 @@ Shader "ViceCity/Water"
                 float3 col = lerp(base, refl, fres);
                 float3 hv = normalize(normalize(_SunDir.xyz) + v);
                 col += pow(max(dot(n, hv), 0.0), 220.0) * float3(1.0, 0.9, 0.7) * 2.2 * (1.0 - _Night);
-                float foam = smoothstep(0.1, 0.0, d) * (0.55 + 0.45 * sin(p.x * 0.7 + p.y * 0.55 + t * 2.0 + g.x * 5.0)) * (1.0 - sw * 0.7);
-                col = lerp(col, float3(0.95, 0.95, 0.95), foam * 0.6);
-                float a = clamp(0.42 + d * 0.7 + fres * 0.3, 0.0, 0.96);
+                float foam = smoothstep(0.1 + 0.05 * sin(t * 0.9 + p.x * 0.05 + p.y * 0.04), 0.0, d) * (0.55 + 0.45 * sin(p.x * 0.7 + p.y * 0.55 + t * 2.0 + g.x * 5.0)) * (1.0 - sw * 0.7);
+                // breaker lines roll in toward the beach, broken up along the shore
+                float crest = pow(max(sin(d * 16.0 + t * 1.6 + sin(p.x * 0.045) * 1.3 + sin(p.y * 0.038) * 1.3), 0.0), 10.0);
+                float surf = crest * smoothstep(0.03, 0.14, d) * (1.0 - smoothstep(0.35, 0.85, d)) * (0.65 + 0.35 * sin(p.x * 0.9 + g.y * 4.0) * sin(p.y * 0.8 + g.x * 4.0)) * (1.0 - sw);
+                foam = max(foam, surf);
+                col = lerp(col, float3(0.95, 0.95, 0.95) * (1.0 - _Night * 0.75), foam * 0.7);
+                float a = clamp(max(0.42 + d * 0.7 + fres * 0.3, surf * 0.85), 0.0, 0.96);
                 float fd = length(camPos - wp);
                 col = lerp(col, _FogColor.xyz, smoothstep(_FogNear, _FogFar, fd));
                 return float4(col, a);

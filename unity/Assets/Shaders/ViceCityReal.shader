@@ -171,6 +171,12 @@ Shader "ViceCity/Real"
                 albedo *= 1 - 0.35 * max(puddle, damp);
                 smooth = max(smooth, lerp(damp * 0.75, 0.95, puddle));
                 nrm = normalize(lerp(nrm, float3(0, 0, 1), puddle));
+                // COAST_SURF_V1: wind ripples on dry sand and a darker wet strip along the waterline (water is at -0.35)
+                float beach = smoothstep(0.02, 0.1, albedo.r - albedo.g) * step(albedo.b, albedo.g) * (1 - smoothstep(0.35, 2.15, p.y));
+                float wetSand = beach * (1 - smoothstep(-0.21, -0.05, p.y + 0.025 * sin(p.x * 0.21) * sin(p.z * 0.17)));
+                albedo *= (1 + 0.07 * sin(p.x * -2.3 + sin(p.z * 0.7) * 2 + p.z * 0.9) * beach * (1 - wetSand))
+                          * lerp(float3(1, 1, 1), float3(0.42, 0.37, 0.33), wetSand);
+                smooth = lerp(smooth, 0.6, wetSand);
                 // REFLECTIONS_V1: the mirror, blurred by roughness, faded off street level and at the picture's edges
                 if (_VCReflOn > 0.5)
                 {
