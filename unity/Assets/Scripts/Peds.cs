@@ -20,7 +20,7 @@ public partial class Peds : MonoBehaviour
         public bool active, dead, cop, gang, hostile, aimNow, mission;
         public string state = "idle", gun;
         public float x, y, z, vx, vz, dir, hp, t, tx, tz, speed = 1.4f, scale = 1, fx, fz, punchT, fireT, bust;
-        public HumanModels.Look look;
+        public HumanModels.Look look; public object ride;   // TAXI_FARES_V1
         public Walk walk = new Walk();   // CROWD_V1 (PedCrowd.cs)
     }
     public readonly List<Ped> peds = new List<Ped>();
@@ -220,6 +220,13 @@ public partial class Peds : MonoBehaviour
                     float rx = p.x - c.x, rz = p.z - c.z;
                     if (rx * rx + rz * rz < 64) { float f = rx * c.vx + rz * c.vz; if (f > 0 && Mathf.Sqrt(rx * rx + rz * rz) < 7 && Mathf.Abs(rx * c.vz - rz * c.vx) < 2.4f * c.Speed) { Flee(p, c.x, c.z, 3); break; } }
                 }
+        }
+        else if (p.state == "hail")
+        {   // TAXI_FARES_V1: walk to the kerb, wait, then step to the taxi door
+            float dx = p.tx - p.x, dz = p.tz - p.z, l = Mathf.Sqrt(dx * dx + dz * dz); p.t -= dt;
+            if (l > .4f) { float v = Mathf.Max(1.6f, p.speed); p.vx = dx / l * v; p.vz = dz / l * v; p.dir = Mathf.Atan2(dx, dz); }
+            else { p.vx = p.vz = 0; p.dir = Mathf.Atan2(p.fx - p.x, p.fz - p.z); }
+            if (p.t < 0) { p.state = "walk"; Pick(p); }
         }
         else if (p.state == "chase") { CopUpdate(p, dt); aim = p.aimNow; }
         else if (p.state == "gang") { GangUpdate(p, dt); aim = p.aimNow; }
