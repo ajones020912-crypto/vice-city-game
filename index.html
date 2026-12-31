@@ -341,7 +341,7 @@ small{color:#b9cce0}
 <script src="js/building-detail.js?v=1"></script>
 <script src="js/storefronts.js?v=1"></script>
 <script src="js/night-lights.js?v=2"></script>
-<script src="js/reflections.js?v=1"></script>
+<script src="js/reflections.js?v=2"></script>
 <script src="js/characters.js"></script>
 <script src="js/reference-characters.js?v=lucia-restored-1"></script>
 <script src="js/story.js?v=1"></script>
@@ -1395,7 +1395,7 @@ function initMaterials(){
   ['roadC_h',[roadTexture('city',1),.84],1],['roadC_v',[roadTexture('city',0),.84],1],
   ['roadH_h',[roadTexture('hwy',1),.82],1],['roadH_v',[roadTexture('hwy',0),.82],1],
   ['roadD_h',[roadTexture('dirt',1),.92],1],['roadD_v',[roadTexture('dirt',0),.92],1]
- ]){const m=new T.MeshStandardMaterial(roadMat(args[0],args[1]));m.userData.baseRough=args[1];m.userData.baseMetal=.04;m.userData.baseEnv=.4;_rm.push(m);defMat(key,POFF(m,po),false)}
+ ]){const m=new T.MeshStandardMaterial(roadMat(args[0],args[1]));m.userData.baseRough=args[1];m.userData.baseMetal=.04;m.userData.baseEnv=.4;m.userData.vcAcross=key.endsWith('_h')?'y':'x';_rm.push(m);defMat(key,POFF(m,po),false)} // PUDDLE_MASK_V1
  {const m=new T.MeshStandardMaterial({map:intersectionAsphaltTexture(),vertexColors:true,roughness:.84,metalness:.04,envMapIntensity:.4});m.userData.baseRough=.84;m.userData.baseMetal=.04;m.userData.baseEnv=.4;_rm.push(m);defMat('asph',POFF(m,1),false)}
  roadMats.push(..._rm);
  defMat('mark',POFF(new T.MeshStandardMaterial({vertexColors:true,roughness:.7,envMapIntensity:.25,opacity:.5}),4),false); // opacity .5 = 'road paint' tag for Ultra reflections (material stays opaque)
@@ -7256,7 +7256,7 @@ async function boot(){
  const startBtn=$('#start'),startHTML=startBtn&&startBtn.innerHTML;if(startBtn){startBtn.disabled=true;startBtn.textContent='LOADING…'}
  try{await buildWorldStaged([['Interiors, shops and missions',4,()=>{buildAllInteriors();buildHospitalExterior();buildMarkers();buildGivers()}],['Wildlife, weather and extras',4,()=>{initRain();spawnGators();buildExtras();initBoatSpots()}]]);
  G.stats={nodes:nodes.length,roads:roads.length};
- if(window.VCRefl){try{VCRefl.init({T,renderer,scene,camera,G,WX,SK,hdrOK,heightAt,WL,roadMats:roadMats.concat(['mark','walk'].filter(k=>MATS[k]).map(k=>MATS[k].mat)),hide:[water,G.rainPts,...canalMeshes],canals:canalMeshes});VCRefl.setSky(skyDome)}catch(e){console.warn('REFL init failed',e)}} // REFLECTIONS_V1
+ if(window.VCRefl){try{if(MATS.walk)MATS.walk.mat.userData.vcAcross='walk';VCRefl.init({T,renderer,scene,camera,G,WX,SK,hdrOK,heightAt,WL,roadMats:roadMats.concat(['mark','walk'].filter(k=>MATS[k]).map(k=>MATS[k].mat)),hide:[water,G.rainPts,...canalMeshes],canals:canalMeshes});VCRefl.setSky(skyDome)}catch(e){console.warn('REFL init failed',e)}} // REFLECTIONS_V1
  skyUpdate(8);updateEnv();setQuality(1);resizePost();bindMapControls();
  const sv=readSave();if(sv){$('#cont').style.display='block'}
  }catch(e){console.error('boot subsystem error',e);const lm=document.getElementById('loadmsg');if(lm)lm.innerHTML='<small>Loaded with warnings — tap Singleplayer</small>';}
