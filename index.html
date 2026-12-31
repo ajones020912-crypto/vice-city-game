@@ -349,6 +349,7 @@ small{color:#b9cce0}
 <script src="js/sport-suv.js"></script>
 <script src="js/suv-details-live.js?v=2"></script>
 <script src="js/car-kit.js?v=2"></script>
+<script src="js/suspension.js?v=1"></script>
 <script src="js/punch-visual-fix.js?v=1"></script>
 <script src="js/one-hand-hit.js?v=1"></script>
 <script src="js/gun-animation.js?v=1"></script>
@@ -6164,6 +6165,7 @@ function simulate(dt){updateWaypoint();updateBreakin(dt);updateFlightHud();updat
    if(c.speed>1.5)carHitPeds(c)}
   collideNearbyCars();
   for(const c of cars)c.place();
+  window.VCSuspension&&window.VCSuspension.update(cars,dt,pl.x,pl.z,c=>c===pl.car||c.owned?(x,z)=>travelGround(x,z,c.y):heightAt); // SUSPENSION_V1
   for(const c of cars){const v=c.v;if(c.dead&&c.mode==='wreck')continue;for(const w of v.wheels){if(w.w)w.w.rotation.x=c.wheelRot;if(w.front&&w.piv)w.piv.rotation.y=c.steer}
    if(!c.t.aircraft){const eng=!!c.occ&&!c.dead,af=alarmFlash(c),lo=carLightsOn(c)||af,vf=c.vx*Math.sin(c.h)+c.vz*Math.cos(c.h);
     c.lightsOn=lo;c.reversing=eng&&c.inp.thr<0&&vf<-.3;
