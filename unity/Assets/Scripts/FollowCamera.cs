@@ -38,7 +38,10 @@ public class FollowCamera : MonoBehaviour
     {
         if (!target) return;
         float dt = Time.deltaTime;
-        if (Input.GetMouseButtonDown(0)) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
+        // SHOP_MOUSE_V1: a click on a shop, map or phone button must not capture the cursor
+        bool menu = (Shops.Instance && Shops.Instance.Consumed) || Hud.MapOpen || Phone.Open;
+        if (menu) { if (Cursor.lockState != CursorLockMode.None) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } }
+        else if (Input.GetMouseButtonDown(0)) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
         if (Input.GetKeyDown(KeyCode.Escape)) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
         bool locked = Cursor.lockState == CursorLockMode.Locked;
         float mx = Input.GetAxis("Mouse X") + TouchControls.Look.x, my = Input.GetAxis("Mouse Y") + TouchControls.Look.y;

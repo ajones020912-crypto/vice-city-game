@@ -17,20 +17,22 @@ public class BuildingDetail : MonoBehaviour
     int cellSize = 200;
     readonly Dictionary<int, GameObject> live = new Dictionary<int, GameObject>();
     Material[] mats;
+    public string file = "bdetail.bin";   // STOREFRONT_V1 reuses this loader for storefronts.bin
+    public float yOffset;                 // added to heights by the exporter (storefronts.bin: 5)
     float radius, unload;
     bool shadows;
     public bool Ready { get; private set; }
 
     async void Start()
     {
-        string url = Application.streamingAssetsPath + "/World/real/bdetail.bin";
+        string url = Application.streamingAssetsPath + "/World/real/" + file;
         using (var r = UnityWebRequest.Get(url))
         {
             var op = r.SendWebRequest(); while (!op.isDone) await System.Threading.Tasks.Task.Yield();
             if (r.result != UnityWebRequest.Result.Success) { Debug.LogWarning("BuildingDetail: " + r.error); return; }
             data = r.downloadHandler.data;
         }
-        if (this == null || data == null || data.Length < 12 || data[0] != 'B' || data[1] != 'D' || data[2] != 'T' || data[3] != '1') { Debug.LogWarning("BuildingDetail: bad bdetail.bin"); return; }
+        if (this == null || data == null || data.Length < 12 || data[0] != 'B' || data[1] != 'D' || data[2] != 'T' || data[3] != '1') { Debug.LogWarning("BuildingDetail: bad " + file); return; }
         cellSize = System.BitConverter.ToInt32(data, 4);
         int n = System.BitConverter.ToInt32(data, 8), o = 12;
         cells = new Cell[n];
@@ -42,11 +44,11 @@ public class BuildingDetail : MonoBehaviour
             c.center = new Vector2(-(c.cx + .5f) * cellSize, (c.cz + .5f) * cellSize);
             cells[i] = c;
             o = c.start + c.count * 16;
-            if (o > data.Length) { Debug.LogWarning("BuildingDetail: truncated bdetail.bin"); System.Array.Resize(ref cells, i); break; }
+            if (o > data.Length) { Debug.LogWarning("BuildingDetail: truncated " + file); System.Array.Resize(ref cells, i); break; }
         }
         bool lite = GameState.Lite;
         radius = lite ? 380 : 720; unload = radius + 160; shadows = !lite;
-        mats = new[] { Mat("trim", .8f, 0, 2), Mat("dark", .7f, .05f, 2), Mat("metal", .38f, .75f, 2), Mat("glass", .06f, .35f, 4) };
+        mats = new[] { Mat("trim", .8f, 0, 2), Mat("dark", .7f, .05f, 2), Mat("metal", .38f, .75f, 2), Mat("glass", .06f, .35f, 4), Glow() };
         Ready = true;
         StartCoroutine(Stream());
     }
@@ -63,6 +65,13 @@ public class BuildingDetail : MonoBehaviour
         }
         else { m.SetFloat("_Glossiness", 1 - rough); m.SetFloat("_Metallic", metal); }
         return m;
+    }
+
+    // material 4: lit shop windows and lanterns
+    static Material Glow()
+    {
+        var sh = Shader.Find("ViceCity/Neon");
+        return sh ? new Material(sh) { name = "BuildingDetail glow" } : Mat("glow", .5f, 0, 2);
     }
 
     System.Collections.IEnumerator Stream()
@@ -118,15 +127,15 @@ public class BuildingDetail : MonoBehaviour
         var go = new GameObject("BuildingDetail " + c.cx + "_" + c.cz);
         go.transform.SetParent(transform, false);
         float ox = c.cx * cellSize, oz = c.cz * cellSize;
-        var V = new List<Vector3>[4]; var N = new List<Vector3>[4]; var C = new List<Color32>[4]; var I = new List<int>[4];
-        for (int m = 0; m < 4; m++) { V[m] = new List<Vector3>(); N[m] = new List<Vector3>(); C[m] = new List<Color32>(); I[m] = new List<int>(); }
+        var V = new List<Vector3>[5]; var N = new List<Vector3>[5]; var C = new List<Color32>[5]; var I = new List<int>[5];
+        for (int m = 0; m < 5; m++) { V[m] = new List<Vector3>(); N[m] = new List<Vector3>(); C[m] = new List<Color32>(); I[m] = new List<int>(); }
         for (int b = 0; b < c.count; b++)
         {
             int o = c.start + b * 16;
             float x0 = U16(o) / 100f - 50 + ox, z0 = U16(o + 2) / 100f - 50 + oz, x1 = U16(o + 4) / 100f - 50 + ox, z1 = U16(o + 6) / 100f - 50 + oz;
-            float y0 = U16(o + 8) / 100f, y1 = U16(o + 10) / 100f;
+            float y0 = U16(o + 8) / 100f - yOffset, y1 = U16(o + 10) / 100f - yOffset;
             var col = new Color32(data[o + 12], data[o + 13], data[o + 14], 255);
-            int m = Mathf.Clamp(data[o + 15], 0, 3);
+            int m = Mathf.Clamp(data[o + 15], 0, 4);
             // game -> Unity: x flips, so the box spans -x1..-x0
             float ux0 = -x1, ux1 = -x0;
             var lo = new Vector3(ux0, y0, z0); var size = new Vector3(ux1 - ux0, y1 - y0, z1 - z0);
@@ -143,7 +152,7 @@ public class BuildingDetail : MonoBehaviour
                 I[m].Add(vb); I[m].Add(vb + 1); I[m].Add(vb + 2); I[m].Add(vb); I[m].Add(vb + 2); I[m].Add(vb + 3);
             }
         }
-        for (int m = 0; m < 4; m++)
+        for (int m = 0; m < 5; m++)
         {
             if (V[m].Count == 0) continue;
             var mesh = new Mesh { name = go.name + " " + m };
@@ -155,7 +164,7 @@ public class BuildingDetail : MonoBehaviour
             part.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = part.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mats[m];
-            mr.shadowCastingMode = shadows && m != 3 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            mr.shadowCastingMode = shadows && m < 3 ? ShadowCastingMode.On : ShadowCastingMode.Off;
             mr.receiveShadows = shadows;
         }
         return go;
