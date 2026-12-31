@@ -179,7 +179,7 @@ public class Phone : MonoBehaviour
         }
         if (bd > 60) { GameState.Toast("Deke: \"I can't get a truck out there.\""); return; }
         GameState.cash -= 40;
-        c.sim.x = best.x; c.sim.z = best.y; c.sim.vx = c.sim.vz = 0; c.sim.y = CarSim.Surface != null ? CarSim.Surface(best.x, best.y) : 0;
+        c.sim.flip = null; c.sim.x = best.x; c.sim.z = best.y; c.sim.vx = c.sim.vz = 0; c.sim.y = CarSim.Surface != null ? CarSim.Surface(best.x, best.y) : 0;
         c.sim.h = Mathf.Atan2(pp.x - best.x, pp.y - best.y) + Mathf.PI / 2;
         c.hp = c.sim.t.hp > 0 ? c.sim.t.hp : 100; c.Unbend(); c.Place(); c.keep = true;
         GameState.Toast($"Scooter Bros dropped your {c.sim.t.name} nearby", 2500);

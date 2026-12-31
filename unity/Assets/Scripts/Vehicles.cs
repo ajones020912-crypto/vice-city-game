@@ -319,12 +319,17 @@ public class Vehicles : MonoBehaviour
             else if (c.driver != null) c.driver(c, dt);
             else if (c.ai != null && !c.dead) TrafficAI.Control(c, dt, px, pz, onFoot);
             else { s.thr = 0; s.steerIn = 0; if (c.occ == null) s.hb = s.Speed < 8f ? 1 : 0; }
-            if (c == PlayerCar || c.ai != null || c.driver != null || s.Speed > .05f || s.thr != 0)
+            s.keepUpright = c.keep && c != PlayerCar && !c.dead;
+            if (c == PlayerCar || c.ai != null || c.driver != null || s.Speed > .05f || s.thr != 0 || s.flip != null)
             {
                 s.Step(dt);
                 if (s.hit > 1f) c.Crumple(s.hit, s.hitX, s.hitZ, s.hitNx, s.hitNz, true);
                 if (s.t.aircraft && s.crashed && !c.dead) ExplodeCar(c, "crash");
                 if (s.hit > 2.5f) CarImpact(c, s.hit);
+                if (s.hit > 1f) Flip(c, s.hit, s.hitNx, s.hitNz, 0);
+                if (s.landed > 0) DamageCar(c, s.landed * 4, "crash");
+                // the driver gives up on a car that ends up on its side or roof
+                if (s.flip != null && s.flip.rest && c != PlayerCar && !c.keep && !c.dead && c.ai != null) { c.ai = null; c.occ = null; c.mode = "parked"; }
             }
             CarEffects(c, dt);
             if (s.Speed > 1.5f)
@@ -338,7 +343,7 @@ public class Vehicles : MonoBehaviour
             {
                 var a = cars[i]; var b = cars[j];
                 float imp = CarSim.Collide(a.sim, b.sim);
-                if (imp > 1) { a.Crumple(imp, CarSim.CX, CarSim.CZ, CarSim.CNx, CarSim.CNz, true); b.Crumple(imp, CarSim.CX, CarSim.CZ, -CarSim.CNx, -CarSim.CNz, true); }
+                if (imp > 1) { a.Crumple(imp, CarSim.CX, CarSim.CZ, CarSim.CNx, CarSim.CNz, true); b.Crumple(imp, CarSim.CX, CarSim.CZ, -CarSim.CNx, -CarSim.CNz, true); Flip(a, imp, CarSim.CNx, CarSim.CNz, b.sim.t.mass); Flip(b, imp, -CarSim.CNx, -CarSim.CNz, a.sim.t.mass); }
                 if (imp > 3)
                 {
                     float ma = a.sim.t.mass, mb = b.sim.t.mass;
@@ -483,6 +488,15 @@ public class Vehicles : MonoBehaviour
     }
 
     // ---- carImpact / damageCar / explodeCar
+    // CAR_FLIP_V1: hard hits roll road cars
+    void Flip(CarController c, float imp, float nx, float nz, float mass)
+    {
+        bool was = c.sim.flip != null;
+        if (!CarFlip.Hit(c.sim, imp, nx, nz, mass) || c != PlayerCar) return;
+        if (!was) GameState.Toast("Flipped! Once it stops, hold a direction to flip it back", 2500);
+        GameState.shake = Mathf.Max(GameState.shake, .8f);
+    }
+
     void CarImpact(CarController c, float imp)
     {
         DamageCar(c, (imp - 2.5f) * (c == PlayerCar ? 3 : 2.6f), "crash");
