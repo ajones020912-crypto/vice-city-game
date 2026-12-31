@@ -59,7 +59,7 @@
     for (const c of cars) {
       const t = c.t, v = c.v;
       if (t.aircraft || t.boat || t.bike || !v.wheels || v.wheels.length !== 4) continue;
-      const near = !c.dead && Math.abs(c.x - px) < RANGE && Math.abs(c.z - pz) < RANGE;
+      const near = !c.dead && !c.flip && Math.abs(c.x - px) < RANGE && Math.abs(c.z - pz) < RANGE;
       if (near) step(c, h, groundFor(c)); else if (c.sus) rest(c);
     }
   }

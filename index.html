@@ -349,7 +349,8 @@ small{color:#b9cce0}
 <script src="js/sport-suv.js"></script>
 <script src="js/suv-details-live.js?v=2"></script>
 <script src="js/car-kit.js?v=2"></script>
-<script src="js/suspension.js?v=1"></script>
+<script src="js/car-flip.js?v=1"></script>
+<script src="js/suspension.js?v=2"></script>
 <script src="js/punch-visual-fix.js?v=1"></script>
 <script src="js/one-hand-hit.js?v=1"></script>
 <script src="js/gun-animation.js?v=1"></script>
@@ -4358,7 +4359,7 @@ function updateFlightHud(){let el=document.getElementById('flightHud');const c=p
  el.innerHTML=`<span>ALT ${Math.round(alt)} ft</span><span>VS ${vs>=0?'+':''}${Math.round(vs/10)*10} fpm</span><span>THR ${bar} ${thr}%</span>${gear?`<span>${gear}</span>`:''}${stall?'<span style="color:#ff4d5e">⚠ STALL</span>':''}${hint?`<span style="color:#8df3ba">${hint}</span>`:''}`;
 }
 function stepCar(c,dt){
- const t=c.t,inp=c.inp;if(t.aircraft)return stepAircraft(c,dt);if(t.boat)return stepBoat(c,dt);c.age+=dt;const up=c.up||{},pw=1+.15*(up.eng||0)+.18*(up.turbo||0),tw=1+.07*(up.eng||0);
+ const t=c.t,inp=c.inp;if(t.aircraft)return stepAircraft(c,dt);if(t.boat)return stepBoat(c,dt);c.age+=dt;if(c.flip)return stepFlipped(c,dt);const up=c.up||{},pw=1+.15*(up.eng||0)+.18*(up.turbo||0),tw=1+.07*(up.eng||0);
  const usesDeck=c===pl.car||c.owned;
  const surface=usesDeck?(x,z)=>travelGround(x,z,c.y):heightAt;
  if(c.dead){inp.thr=0;inp.hb=0;inp.steer=0}
@@ -4413,11 +4414,41 @@ function stepCar(c,dt){
    const vn=c.vx*ct.nx+c.vz*ct.nz;if(vn<0){c.vx-=(1.3)*vn*ct.nx;c.vz-=(1.3)*vn*ct.nz;c.vx*=.985;c.vz*=.985;const imp=-vn;if(imp>hit)crumpleContact={x:p[0]-ct.nx*r,z:p[1]-ct.nz*r,nx:ct.nx,nz:ct.nz};hit=Math.max(hit,imp);
     const nl=ct.nx*cs-ct.nz*sn,off=(k-1)*-(t.L/2-.95);c.yr+=off*nl*imp*.035;}}}
  if(hit>1)crumpleCrash(c,hit,crumpleContact);if(hit>2.5){carImpact(c,hit)}
+ if(hit>1&&crumpleContact)flipHit(c,hit,crumpleContact.nx,crumpleContact.nz,0); // CAR_FLIP_V1
  // world bounds
  c.x=clamp(c.x,-WS+150,WS-150);c.z=clamp(c.z,-WS+150,WS-150);
  // tire smoke / drift
  if(!c.dead&&Math.abs(vl)>3.2&&Math.abs(vf)>4&&Math.random()<dt*28&&water<=.1){emit(c.x-sn*1.4,c.y+.2,c.z-cs*1.4,(Math.random()-.5)*1.5,.6,(Math.random()-.5)*1.5,1.1,.5,2,DUST,DUST,-.2,.5)}
  if(c.hp<40&&!c.dead&&Math.random()<dt*10*(1-c.hp/40)){emit(c.x+sn*1.8,c.y+1,c.z+cs*1.8,0,1.5,0,1.6,.4,1.8,SMK,SMK2,-.6,.6)}
+ if(c.fire>0){c.fire-=dt;emit(c.x+(Math.random()-.5)*1.5,c.y+.8,c.z+(Math.random()-.5)*1.5,0,2+Math.random()*2,0,.6,.7,.2,FIRE,FIRE2,-1,.8);if(Math.random()<dt*8)emit(c.x,c.y+1.4,c.z,0,2,0,2,.8,2.5,SMK,SMK2,-.6,.5)}
+}
+// CAR_FLIP_V1: hard hits roll road cars (physics in js/car-flip.js)
+function flipHit(c,imp,nx,nz,mass){if(!window.VCFlip||!window.VCFlip.hit(c,imp,nx,nz,mass))return;
+ c.steer=0;if(c.c_flipSeen!==c.flip){c.c_flipSeen=c.flip;if(c===pl.car)toast('🙃 Flipped!',1500)}
+ if(Math.hypot(c.x-pl.x,c.z-pl.z)<60)audio.thud(1);if(c===pl.car)G.shake=Math.max(G.shake||0,.8)}
+function stepFlipped(c,dt){
+ const t=c.t,usesDeck=c===pl.car||c.owned,surface=usesDeck?(x,z)=>travelGround(x,z,c.y):heightAt,F=c.flip,wasRest=F.rest;
+ // the driver can only rock it back onto its wheels once it has stopped
+ if(F.rest&&!c.dead){const push=c.occ==='player'?!!(c.inp.thr||c.inp.steer):!!c.keep;F.push=push?F.push+dt:0;if(F.push>(c.occ==='player'?.8:3))window.VCFlip.right(c)}
+ const r=window.VCFlip.step(c,dt),oldX=c.x,oldZ=c.z;
+ // slide to a stop: fast while the body is on the ground, barely slowed in the air
+ const sp=c.speed,air=c.flip&&!c.flip.rest&&!r.scrape&&c.flip.vy!==0,k=sp>0?Math.max(0,sp-(air?1:9)*dt)/sp:0;c.vx*=k;c.vz*=k;c.yr*=Math.exp(-(air?.5:4)*dt);
+ c.x+=c.vx*dt;c.z+=c.vz*dt;c.h+=c.yr*dt;c.vf=c.vx*Math.sin(c.h)+c.vz*Math.cos(c.h);c.vl=0;c.braking=false;
+ if(usesDeck)G.cityExpressways?.edge(c,oldX,oldZ,t.W/2);
+ let hit=0,hx=0,hz=0;carCircles(c,_cc);const rad=t.W/2+.08;
+ for(const p of _cc)for(const col of queryCols(p[0],p[1],rad+1)){if(usesDeck&&c.y>heightAt(p[0],p[1])+col.h+.25)continue;const ct=circleBox(p,rad,col);if(!ct)continue;
+  c.x+=ct.nx*ct.pen;c.z+=ct.nz*ct.pen;p[0]+=ct.nx*ct.pen;p[1]+=ct.nz*ct.pen;const vn=c.vx*ct.nx+c.vz*ct.nz;if(vn<0){c.vx-=1.3*vn*ct.nx;c.vz-=1.3*vn*ct.nz;if(-vn>hit){hit=-vn;hx=ct.nx;hz=ct.nz}}}
+ if(hit>2.5){carImpact(c,hit);flipHit(c,hit,hx,hz,0)}
+ const g=surface(c.x,c.z);c.y=c.y<g?g:lerp(c.y,g,Math.min(1,dt*10));
+ c.x=clamp(c.x,-WS+150,WS-150);c.z=clamp(c.z,-WS+150,WS-150);
+ if(WL-g>1.6&&!c.dead){c.drown+=dt;if(c.drown>2.2)damageCar(c,999,'water')}
+ if(r.land>0){damageCar(c,r.land*4,'crash');audio.thud(Math.min(1,r.land/5));if(c===pl.car)G.shake=Math.max(G.shake||0,Math.min(1,r.land/6))}
+ if((r.land>0||(r.scrape&&c.speed>3&&Math.random()<dt*40)))for(let i=0;i<(r.land>0?8:1);i++)emit(c.x+(Math.random()-.5)*2,c.y+.15,c.z+(Math.random()-.5)*2,(Math.random()-.5)*6,Math.random()*3,(Math.random()-.5)*6,.4,.18,.05,SPK,FIRE2,9,1);
+ if(r.done==='stopped'&&!wasRest){
+  if(c===pl.car&&!c.dead)toast('Hold a direction to flip it back, or press F to get out',3000);
+  else if(c!==pl.car&&!c.keep&&!c.dead){c.ai=null;c.occ=null;c.mode='parked'} // the driver gives up on it
+ }
+ if(c.hp<40&&!c.dead&&Math.random()<dt*10*(1-c.hp/40))emit(c.x,c.y+1,c.z,0,1.5,0,1.6,.4,1.8,SMK,SMK2,-.6,.6);
  if(c.fire>0){c.fire-=dt;emit(c.x+(Math.random()-.5)*1.5,c.y+.8,c.z+(Math.random()-.5)*1.5,0,2+Math.random()*2,0,.6,.7,.2,FIRE,FIRE2,-1,.8);if(Math.random()<dt*8)emit(c.x,c.y+1.4,c.z,0,2,0,2,.8,2.5,SMK,SMK2,-.6,.5)}
 }
 function carImpact(c,imp){
@@ -4446,7 +4477,7 @@ function carCarCollide(a,b){
  for(let i=0;i<3;i++)for(let j=0;j<3;j++){let nx=_ca[i][0]-_cb[j][0],nz=_ca[i][1]-_cb[j][1];const d=Math.hypot(nx,nz);if(d>=r||d<1e-4)continue;nx/=d;nz/=d;const pen=(r-d)*.5;
   const ma=a.t.mass,mb=b.t.mass,ta=mb/(ma+mb),tb=ma/(ma+mb);a.x+=nx*pen*2*ta*.5;a.z+=nz*pen*2*ta*.5;b.x-=nx*pen*2*tb*.5;b.z-=nz*pen*2*tb*.5;
   const vrel=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz;if(vrel<0){const j2=-(1.25)*vrel/(1/ma+1/mb);a.vx+=j2/ma*nx;a.vz+=j2/ma*nz;b.vx-=j2/mb*nx;b.vz-=j2/mb*nz;any=true;
-   const imp=-vrel;if(imp>1){const crumplePoint={x:(_ca[i][0]+_cb[j][0])*.5,z:(_ca[i][1]+_cb[j][1])*.5,nx,nz};crumpleCrash(a,imp,crumplePoint);crumpleCrash(b,imp,{x:crumplePoint.x,z:crumplePoint.z,nx:-nx,nz:-nz});}if(imp>3){damageCar(a,(imp-3)*2.2*mb/ma,'crash');damageCar(b,(imp-3)*2.2*ma/mb,'crash');if(a.occ==='player'||b.occ==='player'){G.shake=Math.max(G.shake||0,Math.min(1,imp/12));audio.thud(Math.min(1,imp/10))}
+   const imp=-vrel;if(imp>1){const crumplePoint={x:(_ca[i][0]+_cb[j][0])*.5,z:(_ca[i][1]+_cb[j][1])*.5,nx,nz};crumpleCrash(a,imp,crumplePoint);crumpleCrash(b,imp,{x:crumplePoint.x,z:crumplePoint.z,nx:-nx,nz:-nz});flipHit(a,imp,nx,nz,mb);flipHit(b,imp,-nx,-nz,ma);}if(imp>3){damageCar(a,(imp-3)*2.2*mb/ma,'crash');damageCar(b,(imp-3)*2.2*ma/mb,'crash');if(a.occ==='player'||b.occ==='player'){G.shake=Math.max(G.shake||0,Math.min(1,imp/12));audio.thud(Math.min(1,imp/10))}
     if(imp>5){emit((a.x+b.x)/2,a.y+.8,(a.z+b.z)/2,0,1,0,.5,.3,.1,SPK,FIRE2,8,1)}
     // cop ram -> wanted
     if((a.occ==='player'&&b.mode==='cop')||(b.occ==='player'&&a.mode==='cop'))addWanted(0,'ram')}}
@@ -6161,7 +6192,7 @@ function simulate(dt){updateWaypoint();updateBreakin(dt);updateFlightHud();updat
   if(pl.car&&pl.car.dead&&!pl.car.fallWithPlayer)ejectPlayer(true);
   // vehicles
   for(const c of cars){if(c.mode==='player'){}else if(c.ai)controlAI(c,dt);else if(c.mode!=='parked'||c.speed>.05||c.dead){c.inp.thr=0;if(!c.occ){c.inp.hb=c.speed<8?1:0}}
-   if(c.t.aircraft||c.t.boat||c.speed>.05||c.inp.thr||c.mode==='player'||c.ai||c.dead||c.fire>0||Math.abs(c.pV)>.01){stepCar(c,dt)}
+   if(c.t.aircraft||c.t.boat||c.speed>.05||c.inp.thr||c.mode==='player'||c.ai||c.dead||c.fire>0||c.flip||Math.abs(c.pV)>.01){stepCar(c,dt)}
    if(c.speed>1.5)carHitPeds(c)}
   collideNearbyCars();
   for(const c of cars)c.place();
@@ -6388,7 +6419,7 @@ function takeOut(e,at){
  if(aircraft){if(!airport){toast('Airport unavailable');return}p=[airport.takeout.x,airport.takeout.z];h=airport.takeout.h}
  else if(boat){p=findWater(at.x,at.z,450);if(!p){toast('No water nearby — try a waterfront property',2400);return}}
  else{const rs=roadSpotNear(at.x,at.z);p=[rs.x,rs.z];h=rs.h}
- if(c){if(c===pl.car){toast("You're already in it");return}c.x=p[0];c.z=p[1];c.h=h;c.vx=c.vz=0;c.vy=0;c.airborne=false;c.inp={thr:0,steer:0,hb:0};c.mode='parked';c.y=boat?Math.max(WL-.08,heightAt(p[0],p[1])):heightAt(p[0],p[1]);c.place()}
+ if(c){if(c===pl.car){toast("You're already in it");return}c.flip=null;c.x=p[0];c.z=p[1];c.h=h;c.vx=c.vz=0;c.vy=0;c.airborne=false;c.inp={thr:0,steer:0,hb:0};c.mode='parked';c.y=boat?Math.max(WL-.08,heightAt(p[0],p[1])):heightAt(p[0],p[1]);c.place()}
  else{c=boat?spawnBoat(e.tk,p[0],p[1],h,e.color):spawnCar(e.tk,p[0],p[1],h,'parked',e.color);c.gid=e.gid;c.up=e.up||null;c.hp=maxHp(c);c.fuel=100;c.owned=true;c.keep=true}
  if(!boat&&!aircraft)G.ownedCar=c;toast(aircraft?'✈ '+c.t.name+' is waiting at Vice City International Airport':boat?'⛵ '+c.t.name+' is waiting on the water nearby':'🚗 '+c.t.name+' is waiting at the curb',2600)}
 function renderVehiclePanel(){const box=$('#vehicleList');box.innerHTML='';if(!pl.garage||!pl.garage.length){const msg=document.createElement('div');msg.className='vehicle-empty';msg.textContent='You have not purchased any vehicles yet. Visit Sunshine Autos 🚘 on the map to buy your first vehicle.';box.appendChild(msg);return}for(const e of pl.garage){const t=CAR_TYPES[e.tk];if(!t)continue;const row=document.createElement('div');row.className='vehicle-entry';const label=document.createElement('span');label.textContent=(t.aircraft?'✈ ':t.boat?'⛵ ':'🚗 ')+t.name;const btn=document.createElement('button');btn.textContent='SPAWN';btn.onclick=()=>{if(pl.car||pl.inside){toast('Exit your vehicle and go outside first');return}takeOut(e,{x:pl.x,z:pl.z});$('#vehiclePanel').style.display='none'};row.append(label,btn);box.appendChild(row)}}
@@ -7306,7 +7337,7 @@ async function boot(){
    $('#phScootGo').onclick=()=>{
     if(!G.ownedCar||G.ownedCar.dead){toast('No personal vehicle registered');return}
     if(pl.cash<40){toast('Need $40');return}
-    if(pl.car||pl.inside||G.busy){toast('Go outside and exit your vehicle first');return}const c=G.ownedCar,spot=safeDeliverySpot(c);if(!spot){toast('No clear road nearby');return}pl.cash-=40;c.x=spot.x;c.z=spot.z;c.h=spot.h;c.y=heightAt(c.x,c.z);c.vx=c.vz=c.vf=c.vl=c.yr=c.steer=c.pV=c.rV=0;c.pitch=c.roll=0;c.ai=null;c.occ=null;c.mode='parked';c.inp={thr:0,steer:0,hb:1};c.fuel=100;c.place();
+    if(pl.car||pl.inside||G.busy){toast('Go outside and exit your vehicle first');return}const c=G.ownedCar,spot=safeDeliverySpot(c);if(!spot){toast('No clear road nearby');return}pl.cash-=40;c.flip=null;c.x=spot.x;c.z=spot.z;c.h=spot.h;c.y=heightAt(c.x,c.z);c.vx=c.vz=c.vf=c.vl=c.yr=c.steer=c.pV=c.rV=0;c.pitch=c.roll=0;c.ai=null;c.occ=null;c.mode='parked';c.inp={thr:0,steer:0,hb:1};c.fuel=100;c.place();
     toast('Scooter Bros dropped your ride nearby',2500);G.hudDirty=true;closePhone()};
    $('#phScootBack').onclick=back;return}
   if(app==='waink'){
@@ -7639,6 +7670,8 @@ function crumpleCrash(c,imp,contact){
  }
  state.dirty=true;state.morph=true;state.start=G.time;
 }
+const flipOriginalPlace=Car.prototype.place; // CAR_FLIP_V1
+Car.prototype.place=function(){const r=flipOriginalPlace.apply(this,arguments);window.VCFlip&&window.VCFlip.place(this);return r};
 const crumpleOriginalPlace=Car.prototype.place;
 Car.prototype.place=function(){
  const result=crumpleOriginalPlace.apply(this,arguments),state=this._crumple;if(!state||!state.dirty)return result;

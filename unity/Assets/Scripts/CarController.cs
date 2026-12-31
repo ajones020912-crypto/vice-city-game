@@ -268,9 +268,17 @@ public class CarController : MonoBehaviour
             transform.rotation *= Quaternion.Euler(0, 0, Lean * Mathf.Rad2Deg) * tilt;
         }
         if (box) { box.size = new Vector3(sim.t.W, sim.t.bike ? 1.1f : 1.4f, sim.t.L); box.center = new Vector3(0, sim.t.bike ? .55f : .75f, 0); }
+        if (sim.flip != null)
+        {   // CAR_FLIP_V1: roll about the middle of the body
+            float mid = CarFlip.HalfHeight(sim.t);
+            var roll = Quaternion.Euler(0, 0, -sim.flip.q * Mathf.Rad2Deg);
+            var pivot = new Vector3(0, mid, 0);
+            transform.position += Vector3.up * (sim.flip.y - mid) + transform.rotation * (pivot - roll * pivot);
+            transform.rotation *= roll;
+        }
         float spinDeg = sim.wheelRot * Mathf.Rad2Deg, steerDeg = -sim.steer * Mathf.Rad2Deg;
         foreach (var w in spin) w.t.localRotation = w.rest * Quaternion.Euler(spinDeg, 0, 0);
         foreach (var p in steerPivots) p.t.localRotation = p.rest * Quaternion.Euler(0, steerDeg, 0);
-        susp?.Update(transform, sim, dead);
+        susp?.Update(transform, sim, dead || sim.flip != null);
     }
 }
